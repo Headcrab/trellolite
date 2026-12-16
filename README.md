@@ -23,13 +23,15 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 Resolve an exact code using `resolve_card_code` with `{"code":"TL-98"}` or `GET /api/v1/card-refs/TL-98`. Use the returned numeric `id` and current `list_id` for subsequent operations. The `code` field is read-only.
 
-The 16 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
+The 18 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
 
 - “On the Release board, find cards about migration and return their IDs and deadlines. Read only.”
 - “Create a Launch board with Queue, In Progress and Done. Add ‘Check sign-in’ to Queue. Return the IDs.”
 - “Move this card to In Progress, comment that verification started, then check the board snapshot. On conflict, show the current state.”
 
 Use IDs returned by TrelloLite. Retrying a write uses the **same** request ID and payload (`Idempotency-Key` in REST). A move checks the observed source column; on a conflict, reload rather than force the operation. See the [setup guide](integrations/agent/README.md) for MCP configuration, CLI examples and a staging demo.
+
+To change colors on existing items, use `set_board_color`, `update_list` or `update_card` with `color: "#3b82f6"` (RGB hex) or `color: ""` to reset. The key needs write access to the board; changing the board color also requires the key issuer to own it. See [color examples](integrations/agent/README.md#5-изменить-цвет).
 
 ## People and agent assignments
 

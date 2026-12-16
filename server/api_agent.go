@@ -123,6 +123,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
 		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},
+		"PATCH /api/v1/boards/{id}":        {"board.updated", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/agents":   {"agents", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/members":  {"members", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/cards":    {"search", boardResourceID, 200},
@@ -237,6 +238,17 @@ func (c *agentCall) authorize() error {
 	if !ok {
 		return forbidden
 	}
+	// The browser only permits the owner to change a board's appearance.
+	// Check on both the normal mutation path and replays of a past write.
+	if c.action == "board.updated" {
+		owns, err := isBoardOwner(c.ctx, c.tx, c.boardID, c.key.ownerID)
+		if err != nil {
+			return err
+		}
+		if !owns {
+			return forbidden
+		}
+	}
 	return nil
 }
 
@@ -334,7 +346,7 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	case "list.moved":
 		event.ListID = &c.id
 		event.Payload = map[string]any{"id": c.id, "new_index": c.movedIndex}
-	case "card.moved", "card.updated", "list.updated":
+	case "board.updated", "card.moved", "card.updated", "list.updated":
 		event.Payload = map[string]int64{"id": c.id}
 	}
 	bus.Publish(event)

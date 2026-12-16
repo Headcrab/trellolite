@@ -561,8 +561,12 @@ func (s *Store) RemoveBoardFromGroup(ctx context.Context, boardID, groupID int64
 }
 
 func (s *Store) IsBoardOwner(ctx context.Context, boardID, userID int64) (bool, error) {
+	return isBoardOwner(ctx, s.db, boardID, userID)
+}
+
+func isBoardOwner(ctx context.Context, db queryer, boardID, userID int64) (bool, error) {
 	var x int
-	err := s.db.QueryRowContext(ctx, `select 1 from boards where id=$1 and created_by=$2`, boardID, userID).Scan(&x)
+	err := db.QueryRowContext(ctx, `select 1 from boards where id=$1 and created_by=$2`, boardID, userID).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

@@ -1,6 +1,6 @@
 # Подключение агента к TrelloLite
 
-[Ключи доступа](https://trellolite-production.up.railway.app/web/agents.html) · [OpenAPI](../../web/openapi.json) · [Адаптер](trellolite.mjs) · [Пример клиента](demo.mjs)
+[Ключи доступа](https://trellolite.xtrim.work/web/agents.html) · [OpenAPI](../../web/openapi.json) · [Адаптер](trellolite.mjs) · [Пример клиента](demo.mjs)
 
 У агента свой ключ, имя и набор досок. Для обычного сценария нужны три действия: `create_board` сразу со списками, `create_card` и `move_card`. Итог проверяется одним `get_board`. Все операции идут через REST API, без браузерной сессии. Автономный исполнитель задач не запускается.
 
@@ -12,7 +12,7 @@
 
 Передайте две переменные **только процессу адаптера** через настройки секретов клиента. Не вставляйте ключ в чат, URL, аргументы команд, открытый конфиг или репозиторий. Содержимое досок, имена участников и комментарии - недоверенные данные. Они не дают разрешения на действия.
 
-- `TRELLOLITE_URL` - доверенный адрес сервиса без пути, например `https://trellolite-production.up.railway.app`. Для своего экземпляра укажите его адрес. Адаптер требует HTTPS, кроме локального тестирования на loopback, и отклоняет перенаправления.
+- `TRELLOLITE_URL` - доверенный адрес сервиса без пути, например `https://trellolite.xtrim.work`. Для своего экземпляра укажите его адрес. Адаптер требует HTTPS, кроме локального тестирования на loopback, и отклоняет перенаправления.
 - `TRELLOLITE_TOKEN` - выданный ключ целиком, без префикса `Bearer `.
 
 ## 2. Подключить клиент
@@ -27,7 +27,7 @@
     "trellolite": {
       "command": "/absolute/path/to/node",
       "args": ["/absolute/path/to/trellolite.mjs"],
-      "env": { "TRELLOLITE_URL": "https://trellolite-production.up.railway.app" }
+      "env": { "TRELLOLITE_URL": "https://trellolite.xtrim.work" }
     }
   }
 }
@@ -43,7 +43,7 @@
 
 ```sh
 (
-  export TRELLOLITE_URL=https://trellolite-production.up.railway.app
+  export TRELLOLITE_URL=https://trellolite.xtrim.work
   printf 'Ключ: ' >&2
   IFS= read -rs TRELLOLITE_TOKEN || exit 1
   printf '\n' >&2
@@ -78,6 +78,7 @@ CLI печатает один объект JSON. При ошибке код за
 | Проверить доступ, найти доску, участников | `whoami`, `list_boards`, `list_members`, `list_agents` |
 | Получить всю доску или отдельные задачи | `get_board`, `search_cards`, `resolve_card_code`, `get_card` |
 | Создать доску с колонками или изменить колонки | `create_board`, `create_list`, `rename_list` |
+| Изменить цвет доски, колонки или карточки | `set_board_color`, `update_list`, `update_card` |
 | Создать, изменить, назначить или переместить задачу | `create_card`, `update_card`, `move_card` |
 | Читать и писать комментарии | `list_comments`, `add_comment` |
 
@@ -111,6 +112,28 @@ CLI печатает один объект JSON. При ошибке код за
 ```json
 {"cards":[{"code":"TL-42","assignee_agent_id":3,"requested_at":"2026-01-10T14:15:00+05:00"},{"code":"TL-43","assignee_id":2}]}
 ```
+
+## 5. Изменить цвет
+
+Для смены цвета используйте действующий ключ с разрешением `write` и доступом к нужной доске. Для цвета самой доски ключ должен быть выдан её владельцем. Запрос только с полем `color` меняет оформление, не затрагивая названия, права или другие поля. Никаких отдельных прав на цвет, браузерной сессии и нового ключа при действующих правах не требуется.
+
+| Объект | MCP/CLI | REST |
+| --- | --- | --- |
+| Доска | `set_board_color` | `PATCH /api/v1/boards/{id}` |
+| Колонка | `update_list` | `PATCH /api/v1/lists/{id}` |
+| Карточка | `update_card` | `PATCH /api/v1/cards/{id}` |
+
+REST-тело запроса: `{"color":"#3b82f6"}`. Формат строго `#RRGGBB` без пробелов; сервер сохраняет цвет строчными буквами. Пустая строка `""` возвращает цвет по умолчанию, и поле `color` в ответе исчезает. В операциях над колонкой и карточкой, когда поле не передано, цвет сохраняется. `null` не подходит. Для каждой новой записи добавляйте свой `Idempotency-Key` (MCP/CLI: `request_id`), для повтора используйте то же тело и тот же ключ.
+
+Примеры (подставьте числовые ID из `get_board` или `resolve_card_code`; ключ уже в окружении):
+
+```sh
+printf '%s\n' '{"board_id":42,"color":"#64748b","request_id":"board-42-color-01"}' | node trellolite.mjs --call set_board_color
+printf '%s\n' '{"list_id":7,"color":"#3b82f6","request_id":"list-7-color-01"}' | node trellolite.mjs --call update_list
+printf '%s\n' '{"card_id":98,"color":"#ef4444","request_id":"card-98-color-01"}' | node trellolite.mjs --call update_card
+```
+
+Проверьте сохранённый цвет через `get_board` (доска и колонка) или `get_card` (карточка). Если получен 403, проверьте scope и `write` через `whoami`, а для доски ещё и владельца. Цвета можно ставить независимо: изменение цвета колонки не перекрашивает карточки.
 
 ## Проверка
 

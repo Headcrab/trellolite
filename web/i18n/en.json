@@ -234,6 +234,7 @@
     "revokeError": "Could not confirm revocation. Close this dialog and refresh the list.",
     "actions": {
       "board_created": "created board",
+      "board_updated": "changed board color",
       "list_created": "created list",
       "list_updated": "updated list",
       "card_created": "created card",

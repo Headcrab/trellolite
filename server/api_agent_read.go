@@ -55,6 +55,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 
 func (c *agentCall) result() (any, error) {
 	switch c.action {
+	case "board.updated":
+		return getBoard(c.ctx, c.tx, c.boardID)
 	case "board", "board.created":
 		board, err := getBoard(c.ctx, c.tx, c.boardID)
 		if err != nil {

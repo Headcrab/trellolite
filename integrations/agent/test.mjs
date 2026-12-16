@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +47,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   t.after(mcp.close);
   await mcp.start();
   const { tools } = await mcp.request('tools/list');
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 18);
   for (const { inputSchema, annotations } of tools) {
     assert.equal(inputSchema.additionalProperties, false);
     assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
@@ -97,6 +98,53 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await assert.rejects(write('update_card', { card_id: 3, requested_at: 1234 }), /invalid_arguments/);
   await assert.rejects(write('update_card', { card_id: 3, email: 'person@example.invalid' }), /invalid_arguments/);
   assert.equal(seen.length, 16);
+});
+
+test('MCP/CLI: board, list and card colors keep exact payloads and strict validation', async t => {
+  const { seen, env } = await fixture(t, (req, res) => {
+    if (req.headers['idempotency-key'] === 'clear-list-color') {
+      res.setHeader('Idempotency-Replayed', 'true');
+      return { id: 2 };
+    }
+    return { id: Number(req.url.split('/').pop()) };
+  });
+  const mcp = connect(env);
+  t.after(mcp.close);
+  await mcp.start();
+  const { tools } = await mcp.request('tools/list');
+  const openapi = JSON.parse(await readFile(new URL('../../web/openapi.json', import.meta.url), 'utf8'));
+  const declared = openapi.components.schemas.WriteColor;
+  const calls = [
+    ['set_board_color', 'board_id', 'boards', 1, '#AbcDEF', 'set-board-color'],
+    ['update_list', 'list_id', 'lists', 2, '', 'clear-list-color'],
+    ['update_card', 'card_id', 'cards', 3, '#ef4444', 'set-card-color'],
+  ];
+  for (const [name, id, path, number, color, request_id] of calls) {
+    const { inputSchema } = tools.find(t => t.name === name);
+    assert.equal(inputSchema.properties.color.pattern, declared.pattern);
+    assert.equal(inputSchema.properties.color.maxLength, declared.maxLength);
+    assert.ok(openapi.paths['/' + path + '/{id}'].patch);
+    const result = await mcp.call(name, { [id]: number, color, request_id });
+    assert.equal(result.id, number);
+    assert.equal(result.replayed, request_id === 'clear-list-color' ? true : undefined);
+  }
+  assert.deepEqual(seen, calls.map(([, , path, number, color, request_id]) =>
+    ['PATCH', '/api/v1/' + path + '/' + number, request_id, { color }]));
+  for (const [name, id, , number] of calls) {
+    for (const color of [null, 123456, 'red', '#aBc', '#12345678', '#ú23456', ' #123ab4', ' ', '\n', '#123ab4\n', '#123ab_']) {
+      await assert.rejects(mcp.call(name, { [id]: number, color, request_id: 'invalid-color' }), /invalid_arguments/);
+    }
+    await assert.rejects(mcp.call(name, { [id]: number, request_id: 'missing-change' }), /invalid_arguments/);
+  }
+  await assert.rejects(mcp.call('set_board_color', { board_id: 1, color: '', title: 'Rename', request_id: 'no-rename' }), /invalid_arguments/);
+  assert.equal(seen.length, 3);
+
+  await mcp.call('update_list', { list_id: 2, title: 'Column', color: '#f59e0b', request_id: 'color-and-title' });
+  assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/lists/2', 'color-and-title', { title: 'Column', color: '#f59e0b' }]);
+  const cli = await run(env, script, ['--call', 'set_board_color'], JSON.stringify({ board_id: 1, color: '', request_id: 'clear-board-color' }));
+  assert.equal(cli.exit, 0);
+  assert.deepEqual(JSON.parse(cli.stdout), { id: 1 });
+  assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/boards/1', 'clear-board-color', { color: '' }]);
 });
 
 test('modern stdio: discovery, protocol errors and conflict returned as tool error', async t => {

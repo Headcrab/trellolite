@@ -12,6 +12,26 @@ func agentText(s string, maxChars int) bool {
 	return strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= maxChars
 }
 
+// The browser sends a palette value, a six-digit CSS hex color, or an empty
+// string to clear it. Agent inputs use the same wire format, not arbitrary CSS.
+func agentColor(color *string) error {
+	if color == nil || *color == "" {
+		return nil
+	}
+	s := *color
+	if len(s) != 7 || s[0] != '#' {
+		return badInput
+	}
+	for i := 1; i < len(s); i++ {
+		b := s[i]
+		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F') {
+			return badInput
+		}
+	}
+	*color = strings.ToLower(s)
+	return nil
+}
+
 // After a successful mutation id identifies the resource returned by result().
 func (c *agentCall) apply(body []byte) error {
 	switch c.action {
@@ -42,20 +62,39 @@ func (c *agentCall) apply(body []byte) error {
 			}
 		}
 		return nil
-	case "list.created", "list.updated":
+	case "board.updated":
+		var req struct {
+			Color *string `json:"color"`
+		}
+		if agentDecode(body, &req) != nil || req.Color == nil || agentColor(req.Color) != nil {
+			return badInput
+		}
+		_, err := c.tx.ExecContext(c.ctx, "update boards set color=$1 where id=$2 and created_by=$3", req.Color, c.boardID, c.key.ownerID)
+		return err
+	case "list.created":
 		var req struct {
 			Title string `json:"title"`
 		}
 		if agentDecode(body, &req) != nil || !agentText(req.Title, 200) {
 			return badInput
 		}
-		title := strings.TrimSpace(req.Title)
-		if c.action == "list.created" {
-			l, err := createList(c.ctx, c.tx, c.boardID, title)
-			c.id = l.ID
-			return err
+		l, err := createList(c.ctx, c.tx, c.boardID, strings.TrimSpace(req.Title))
+		c.id = l.ID
+		return err
+	case "list.updated":
+		var req struct {
+			Title *string `json:"title"`
+			Color *string `json:"color"`
 		}
-		_, err := c.tx.ExecContext(c.ctx, "update lists set title=$1 where id=$2 and board_id=$3", title, c.id, c.boardID)
+		if agentDecode(body, &req) != nil || (req.Title == nil && req.Color == nil) ||
+			(req.Title != nil && !agentText(*req.Title, 200)) || agentColor(req.Color) != nil {
+			return badInput
+		}
+		if req.Title != nil {
+			*req.Title = strings.TrimSpace(*req.Title)
+		}
+		_, err := c.tx.ExecContext(c.ctx, `update lists set title=coalesce($1,title),color=coalesce($2,color)
+            where id=$3 and board_id=$4`, req.Title, req.Color, c.id, c.boardID)
 		return err
 	case "list.moved":
 		var req struct {
@@ -91,6 +130,7 @@ func (c *agentCall) writeCard(body []byte) error {
 		Title       *string `json:"title"`
 		Description *string `json:"description"`
 		ParentID    *int64  `json:"parent_id"`
+		Color       *string `json:"color"`
 		assignmentInput
 		DueAt *string `json:"due_at"`
 	}
@@ -98,10 +138,10 @@ func (c *agentCall) writeCard(body []byte) error {
 		return err
 	}
 	create := c.action == "card.created"
-	if create && req.Title == nil || !create && req.ParentID != nil {
+	if create && (req.Title == nil || req.Color != nil) || !create && req.ParentID != nil || agentColor(req.Color) != nil {
 		return badInput
 	}
-	if req.Title == nil && req.Description == nil && req.assignmentInput.empty() && req.DueAt == nil {
+	if req.Title == nil && req.Description == nil && req.assignmentInput.empty() && req.DueAt == nil && req.Color == nil {
 		return badInput
 	}
 	if req.Title != nil {
@@ -145,11 +185,12 @@ func (c *agentCall) writeCard(body []byte) error {
 	if _, err := req.assignmentInput.apply(c.ctx, c.tx, c.boardID, c.id, false); err != nil {
 		return err
 	}
-	if create || req.Title == nil && req.Description == nil && req.DueAt == nil {
+	if create || req.Title == nil && req.Description == nil && req.DueAt == nil && req.Color == nil {
 		return nil
 	}
 	_, err := c.tx.ExecContext(c.ctx, `update cards set title=coalesce($1,title),description=coalesce($2,description),
-        due_at=case when $3 then $4 else due_at end where id=$5 and list_id=$6`, req.Title, req.Description, req.DueAt != nil, due, c.id, c.listID)
+        due_at=case when $3 then $4 else due_at end,color=coalesce($5,color)
+        where id=$6 and list_id=$7`, req.Title, req.Description, req.DueAt != nil, due, req.Color, c.id, c.listID)
 	return err
 }
 
