@@ -456,6 +456,7 @@
     "saving": "Saving…"
   },
   "settings": {
+    "material": {"title": "Liquid Glass", "hint": "Glass panels and soft highlights. Turn off to go back to the standard look. This setting applies in this browser.", "unsaved": "The browser could not save this setting. The new look lasts until you reload."},
     "title": "Settings",
     "back": "Back to boards",
     "theme": {

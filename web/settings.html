@@ -6,7 +6,9 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Настройки — Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
+  <script src="/web/material.js"></script>
   <link rel="stylesheet" href="/web/styles.css">
+  <link rel="stylesheet" href="/web/material.css">
   <script src="/web/i18n/i18n.js" defer></script>
 </head>
 <body>
@@ -32,6 +34,14 @@
           <option value="light" data-t-option="settings.theme.light">Светлая</option>
           <option value="dark" data-t-option="settings.theme.dark">Тёмная</option>
         </select>
+      </div>
+      <div id="materialField" class="field">
+        <div class="material-toggle">
+          <input id="glassMaterial" type="checkbox" role="switch" aria-describedby="materialHint">
+          <label for="glassMaterial" data-t="settings.material.title">Liquid Glass</label>
+        </div>
+        <small id="materialHint" data-t="settings.material.hint">Стеклянные панели и мягкие блики. Выключите, чтобы вернуть обычный вид. Настройка действует в этом браузере.</small>
+        <small id="glassStatus" role="status" hidden data-t="settings.material.unsaved">Браузер не сохранил настройку. Новый вид действует до перезагрузки.</small>
       </div>
       <div class="field">
         <label for="langSelect" data-t="settings.language.title">Язык</label>
