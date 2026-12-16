@@ -95,7 +95,7 @@ func (c *agentCall) result() (any, error) {
 			return nil, missing
 		}
 		return items[0], nil
-	case "card", "card.created", "card.updated", "card.moved":
+	case "card", "card.created", "card.updated", "card.moved", "card.parent_changed":
 		cards, err := c.cards(" and x.id=$2", c.id)
 		if err != nil {
 			return nil, err

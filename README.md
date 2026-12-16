@@ -23,6 +23,8 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 Resolve an exact code using `resolve_card_code` with `{"code":"TL-98"}` or `GET /api/v1/card-refs/TL-98`. Use the returned numeric `id` and current `list_id` for subsequent operations. The `code` field is read-only.
 
+Nest an existing card with `POST /api/v1/cards/{id}/parent` and `{"parent_id":57,"expected_parent_id":0}`. Both fields are required; use `0` for the list root. The parent must be in the same list, and the operation keeps the card's status, position and descendants. The request needs write access and an `Idempotency-Key`; refresh the card if the expected parent is stale (409).
+
 The 18 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
 
 - “On the Release board, find cards about migration and return their IDs and deadlines. Read only.”

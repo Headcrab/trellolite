@@ -110,6 +110,7 @@ type agentCall struct {
 	key                 agentKey
 	id, boardID, listID int64
 	movedIndex          int
+	parentChanged       bool
 }
 
 func (a *api) agentRoutes(mux *http.ServeMux) {
@@ -136,6 +137,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"POST /api/v1/lists/{id}/cards":    {"card.created", listResourceID, 201},
 		"PATCH /api/v1/cards/{id}":         {"card.updated", cardResourceID, 200},
 		"POST /api/v1/cards/{id}/move":     {"card.moved", cardResourceID, 200},
+		"POST /api/v1/cards/{id}/parent":   {"card.parent_changed", cardResourceID, 200},
 		"POST /api/v1/cards/{id}/comments": {"comment.created", cardResourceID, 201},
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
@@ -346,6 +348,13 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	case "list.moved":
 		event.ListID = &c.id
 		event.Payload = map[string]any{"id": c.id, "new_index": c.movedIndex}
+	case "card.parent_changed":
+		if !c.parentChanged {
+			return
+		}
+		// Existing web clients refetch and render the card tree on this event.
+		event.Type = "card.updated"
+		event.Payload = map[string]int64{"id": c.id}
 	case "board.updated", "card.moved", "card.updated", "list.updated":
 		event.Payload = map[string]int64{"id": c.id}
 	}

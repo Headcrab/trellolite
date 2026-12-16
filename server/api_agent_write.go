@@ -111,6 +111,8 @@ func (c *agentCall) apply(body []byte) error {
 		return c.writeCard(body)
 	case "card.moved":
 		return c.move(body)
+	case "card.parent_changed":
+		return c.reparentCard(body)
 	case "comment.created":
 		var req struct {
 			Body string `json:"body"`

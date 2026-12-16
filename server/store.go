@@ -1097,10 +1097,32 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 	if err = setHumanHistory(ctx, tx); err != nil {
 		return err
 	}
-	if parentID != nil && *parentID != 0 {
-		var n int64
-		if err = tx.QueryRowContext(ctx, "select id from cards where id=$1 and list_id=(select list_id from cards where id=$2) for share", *parentID, id).Scan(&n); err != nil {
+	if parentID != nil {
+		// Serialize with agent parent changes and archive. Preserve the
+		// browser's same-board cross-list gesture, but commit the relocation
+		// and the parent edge together.
+		if err = lockListBoard(ctx, tx, bid); err != nil {
 			return err
+		}
+		var list int64
+		err = tx.QueryRowContext(ctx, `select l.id from cards c join lists l on l.id=c.list_id
+            where c.id=$1 and l.board_id=$2 for update of c for share of l`, id, bid).Scan(&list)
+		if errors.Is(err, sql.ErrNoRows) {
+			return conflict
+		}
+		if err != nil {
+			return err
+		}
+		if *parentID != 0 {
+			target, err := validateCardParent(ctx, tx, bid, 0, id, *parentID)
+			if err != nil {
+				return err
+			}
+			if target != list {
+				if err = moveCardTx(ctx, tx, id, list, target, 1<<30); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if pos != nil {

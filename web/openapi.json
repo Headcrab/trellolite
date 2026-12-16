@@ -240,6 +240,25 @@
         }
       }
     },
+    "/cards/{id}/parent": {
+      "post": {
+        "operationId": "setCardParent",
+        "summary": "Nest an existing card or promote it to the list root. Requires write access.",
+        "description": "Only active cards in the same list can be selected as the parent. The card's list, position and descendants are unchanged. Move to another list separately before nesting there. Retries replay the current card.",
+        "parameters": [{"$ref":"#/components/parameters/resourceId"},{"$ref":"#/components/parameters/idempotencyKey"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CardParentChange"}}}},
+        "responses": {
+          "200": {
+            "description": "OK. The returned card omits parent_id when it is at the list root.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Card"}}},
+            "headers": {"Idempotency-Replayed":{"description":"true on replay","schema":{"type":"boolean"}}}
+          },
+          "400": {"$ref":"#/components/responses/Error"},
+          "409": {"$ref":"#/components/responses/Error"},
+          "default": {"$ref":"#/components/responses/Error"}
+        }
+      }
+    },
     "/cards/{id}/comments": {
       "get": {
         "operationId": "listComments",
@@ -502,6 +521,15 @@
           "assignee_id": {"type":"integer","format":"int64","minimum":0,"description":"Human ID from listMembers. Replaces an agent. Zero unassigns. A new assignment queues an email with a private card link."}
         },
         "minProperties": 1
+      },
+      "CardParentChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parent_id", "expected_parent_id"],
+        "properties": {
+          "parent_id": {"type":"integer","format":"int64","minimum":0,"description":"An active card in the same list, not the child or any of its descendants. Zero promotes the child to the list root."},
+          "expected_parent_id": {"type":"integer","format":"int64","minimum":0,"description":"The child's observed parent ID, or zero when the child is at the list root. A stale value returns 409 conflict."}
+        }
       },
       "CardMove": {
         "type": "object",

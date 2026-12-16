@@ -101,40 +101,6 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		agentFailure(w, err)
 		return
 	}
-	// The legacy parent move is a separate transaction. Check any requested
-	// destination before moving a subtree, then recheck when writing.
-	if req.ParentID != nil && *req.ParentID != 0 && (idValue(req.AssigneeID) > 0 || idValue(req.AgentID) > 0) {
-		if _, err := assignmentRecipient(r.Context(), a.store.db, s.boardID, idValue(req.AssigneeID), idValue(req.AgentID)); err != nil {
-			agentFailure(w, err)
-			return
-		}
-	}
-
-	// A parent can move a subtree between lists, but never between boards.
-	if req.ParentID != nil && *req.ParentID != 0 {
-		parentBoard, parentList, err := a.store.BoardAndListByCard(r.Context(), *req.ParentID)
-		if err != nil || parentBoard != s.boardID || *req.ParentID == id {
-			writeError(w, 400, "invalid parent")
-			return
-		}
-		var cycle bool
-		q := `with recursive sub(id) as (select id from cards where parent_card_id=$1 union select c.id from cards c join sub s on c.parent_card_id=s.id) select exists(select 1 from sub where id=$2)`
-		if err := a.store.db.QueryRowContext(r.Context(), q, id, *req.ParentID).Scan(&cycle); err != nil {
-			writeError(w, 500, "internal error")
-			return
-		}
-		if cycle {
-			writeError(w, 400, "cannot set parent to descendant")
-			return
-		}
-		if s.listID != parentList {
-			if err := a.store.MoveCard(humanActor(r.Context(), s.user), id, parentList, 1<<30); err != nil {
-				writeError(w, 500, "internal error")
-				return
-			}
-		}
-	}
-
 	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID); err != nil {
 		var inputErr *agentError
 		if errors.As(err, &inputErr) {
