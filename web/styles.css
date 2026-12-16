@@ -529,10 +529,12 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 
 /* Card view & create dialog: стабильная ширина, без рывков; контент прокручивается */
 #dlgCardView, #dlgCard{ width:min(680px, calc(100vw - 24px)); min-width:0; max-width:none; max-height:calc(100dvh - 24px) }
+/* Use the dialog as the only scrollport. Its padding leaves room for
+   focus rings around the first, last and full-width controls. */
+#dlgCardView, #dlgCard{ overflow:auto; scroll-padding:6px }
 #dlgCardView .dialog-body, #dlgCard .dialog-body{
   max-width:100%;
   overflow-wrap:anywhere;
-  overflow:auto;
 }
 /* Let description textareas resize horizontally too and drive dialog width */
 #cvDescription,

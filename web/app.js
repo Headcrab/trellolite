@@ -1090,12 +1090,7 @@ async function moveCardPrompt(cardId, currentListId){
   const idx = await selectDialog({ title:'Переместить карточку', label:'Список назначения', options: lists.map((l,i)=>({value: String(i), label: l.title})) });
   if(idx === undefined || idx === null) return;
   const target = lists[parseInt(idx,10)]; if(!target) return;
-  try {
-    // Если переносим через меню — делаем карточку корневой в целевом списке
-    await api.updateCardFields(cardId, { parent_id: 0 });
-    await api.moveCard(cardId, target.id, 1<<30); renderBoard(state.currentBoardId);
-  }
-  catch(err){ alert('Не удалось переместить карточку: ' + err.message); }
+  await moveDroppedCard(cardId, target.id, 0, null);
 }
 
 // Prompt-driven list move to another board (to end)
@@ -1272,13 +1267,24 @@ async function openBoard(id){
 }
 
 let sse;
+let boardRequest = 0;
+const pendingCardMoves = new Map(); // card ID -> board ID
 async function renderBoard(id){
-  els.boardTitle.textContent = (typeof t==='function'? t('app.board.loading') : 'Загрузка...');
+  // A PATCH or an unrelated SSE can request a snapshot before /move commits.
+  // Keep the optimistic order until the last write settles, then read once.
+  if(!els.lists.childElementCount) els.boardTitle.textContent = typeof t === 'function' ? t('app.board.loading') : 'Загрузка...';
+  if([...pendingCardMoves.values()].includes(id)) return;
+  const request = ++boardRequest;
+  const stale = () => state.currentBoardId !== id || request !== boardRequest;
   try {
     const full = await api.getBoardFull(id);
+    if(stale()) return;
     // Preload board members for assignee select and card badges
-    try { const members = await api.boardMembers(full.board.id); state.boardMembers.set(full.board.id, members||[]); } catch(e){ console.warn('board members load failed', e.message); }
-    if(state.currentBoardId !== id) return;
+    try {
+      const members = await api.boardMembers(full.board.id);
+      if(!stale()) state.boardMembers.set(full.board.id, members||[]);
+    } catch(e){ console.warn('board members load failed', e.message); }
+    if(stale()) return;
     els.boardTitle.title = els.boardTitle.textContent = full.board.title;
     state.lists = full.lists || []; state.cards.clear();
     for(const l of state.lists){ state.cards.set(l.id, (full.cards && full.cards[l.id]) || []); }
@@ -1287,7 +1293,7 @@ async function renderBoard(id){
     if(sse) { sse.close(); sse = null; }
     sse = new EventSource(`/api/boards/${id}/events`);
     sse.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch{} };
-  } catch(err){ if(state.currentBoardId !== id) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); alert((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
+  } catch(err){ if(stale()) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); alert((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
 }
 
 function onEvent(ev){
@@ -1540,6 +1546,8 @@ async function openCard(c){
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
+  // The reused description can retain another card's scroll position while hidden.
+  els.cvDescription.scrollTop = 0;
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
     await loadComments(c.id);
@@ -1895,7 +1903,9 @@ function enableCardsDnD(container){
   if(container.dataset.dndCardsAttached) return;
   container.dataset.dndCardsAttached = '1';
   container.addEventListener('dragstart', e => {
-    const card = e.target.closest('.card'); if(!card) return; card.classList.add('dragging');
+    const card = e.target.closest('.card'); if(!card) return;
+    if(pendingCardMoves.has(Number(card.dataset.id))){ e.preventDefault(); return; }
+    card.classList.add('dragging');
     const cardId = card.dataset.id;
     // Determine listId from nearest container with data-list-id
     const listId = (container.closest('[data-list-id]')?.dataset.listId) || container.dataset.listId;
@@ -1906,7 +1916,14 @@ function enableCardsDnD(container){
       e.dataTransfer.effectAllowed = 'move';
     }
   });
-  container.addEventListener('dragend', e => { const card = e.target.closest('.card'); if(card) card.classList.remove('dragging'); });
+  container.addEventListener('dragend', e => {
+    // An accepted drop already replaced the preview. Undo a cancelled one.
+    const card = e.target.closest('.card.dragging');
+    if(!card) return;
+    const source = findCardInState(Number(card.dataset.id));
+    card.remove();
+    if(source) redrawCardList(source.listId);
+  });
   container.addEventListener('dragover', e => {
     // Разрешаем drop и локально двигаем, если перетаскивание внутри окна
     const types = (e.dataTransfer && e.dataTransfer.types) || [];
@@ -1915,6 +1932,7 @@ function enableCardsDnD(container){
     const dragging = document.querySelector('.card.dragging');
     if(dragging){
       e.stopPropagation(); // Nested drop zones own their reorder.
+      if(dragging.contains(container)) return;
       const afterEl = getDragAfterElement(container, e.clientY);
       if(afterEl == null) container.appendChild(dragging); else container.insertBefore(dragging, afterEl);
     } else {
@@ -1926,62 +1944,15 @@ function enableCardsDnD(container){
     e.preventDefault();
     const listId = parseInt((container.closest('[data-list-id]')?.dataset.listId) || container.dataset.listId, 10);
     const parentId = parseInt(container.dataset.parentId || '0', 10) || 0;
-    // Попытка внутреннего dnd
     const dragging = document.querySelector('.card.dragging');
-    if(dragging){
-      e.stopPropagation();
-      dragging.classList.remove('dragging');
-      const cardId = parseInt(dragging.dataset.id, 10);
-      const newIndex = (() => {
-        const after = getDragAfterElement(container, e.clientY);
-        const cards = [...container.children].filter(x=>x!==dragging && x.classList && x.classList.contains('card'));
-        return (after ? cards.indexOf(after) : cards.length);
-      })();
-      try {
-        // Update parent first, then reorder within list
-  // Optimistic local update to avoid flicker / disappearance
-  const srcListId = applyLocalCardMove(cardId, listId, parentId) || listId;
-  // Re-render both source and destination containers
-  const destEl = document.querySelector(`.cards[data-list-id="${listId}"]`);
-  if(destEl) renderListCardsTree(destEl, listId);
-  if(srcListId !== listId){ const srcEl = document.querySelector(`.cards[data-list-id="${srcListId}"]`); if(srcEl) renderListCardsTree(srcEl, srcListId); }
-  await api.updateCardFields(cardId, { parent_id: parentId || 0 });
-  await api.moveCard(cardId, listId, newIndex);
-      } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
-      return;
-    }
-    // Внешний dnd из другого окна
-    let payload = null;
-    try{
-      if(e.dataTransfer && e.dataTransfer.getData){
-        // Сначала пробуем наш custom MIME
-        const raw = e.dataTransfer.getData(DND_MIME) || '';
-        if(raw){ try{ payload = JSON.parse(raw); }catch{} }
-        // Fallback: распознаём наш безопасный префикс
-        if(!payload){
-          const tp = e.dataTransfer.getData('text/plain') || '';
-          const m = /^trellolite:card:(\d+)$/.exec(tp);
-          if(m){ payload = { kind:'card', id: Number(m[1]) }; }
-        }
-      }
-    }catch{}
-    if(payload && payload.kind === 'card'){
-      e.stopPropagation();
-      const newIndex = (() => {
-        const after = getDragAfterElement(container, e.clientY);
-        const cards = [...container.children].filter(x=>x.classList && x.classList.contains('card'));
-        return (after ? cards.indexOf(after) : cards.length);
-      })();
-      try {
-  const cid = Number(payload.id);
-  const srcListId = applyLocalCardMove(cid, listId, parentId) || listId;
-  const destEl = document.querySelector(`.cards[data-list-id="${listId}"]`);
-  if(destEl) renderListCardsTree(destEl, listId);
-  if(srcListId !== listId){ const srcEl = document.querySelector(`.cards[data-list-id="${srcListId}"]`); if(srcEl) renderListCardsTree(srcEl, srcListId); }
-  await api.updateCardFields(cid, { parent_id: parentId || 0 });
-  await api.moveCard(cid, listId, newIndex);
-      } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
-    }
+    const cardId = droppedCardId(e, dragging);
+    if(!cardId) return;
+    e.stopPropagation();
+    if(dragging?.contains(container)) return;
+    // Resolve the sibling while the preview is still excluded from hit testing.
+    const before = getDragAfterElement(container, e.clientY);
+    dragging?.remove();
+    await moveDroppedCard(cardId, listId, parentId, Number(before?.dataset.id || 0));
   });
 }
 
@@ -2201,7 +2172,7 @@ function ensureNestDnDInitialized(){
   root.addEventListener('dragover', (e) => {
     const dragging = document.querySelector('.card.dragging');
     const card = e.target && e.target.closest && e.target.closest('.card');
-    if(!card || (dragging && card === dragging)){ clearHover(); return; }
+    if(!card || dragging?.contains(card)){ clearHover(); return; }
     // Determine middle third
     const r = card.getBoundingClientRect();
     const top = r.top, bottom = r.bottom; const h = r.height;
@@ -2225,41 +2196,13 @@ function ensureNestDnDInitialized(){
     e.preventDefault(); e.stopPropagation();
     const targetCardId = parseInt(hoverCard.dataset.id, 10) || 0;
     if(!targetCardId){ clearHover(); return; }
-    // Figure out source card id (in-window or external)
-    let sourceCardId = 0; let fromExternal = false;
     const dragging = document.querySelector('.card.dragging');
-    if(dragging){ sourceCardId = parseInt(dragging.dataset.id, 10) || 0; }
-    if(!sourceCardId && e.dataTransfer){
-      fromExternal = true;
-      try{
-        const raw = e.dataTransfer.getData(DND_MIME) || '';
-        if(raw){ const p = JSON.parse(raw); if(p && p.kind==='card' && p.id) sourceCardId = Number(p.id); }
-        if(!sourceCardId){
-          const tp = e.dataTransfer.getData('text/plain') || '';
-          const m = /^trellolite:card:(\d+)$/.exec(tp); if(m) sourceCardId = Number(m[1]);
-        }
-      }catch{}
-    }
-    if(!sourceCardId || sourceCardId === targetCardId){ clearHover(); return; }
-    // Determine target listId from closest list
-    const listEl = hoverCard.closest('section.list');
-    const listId = listEl ? parseInt(listEl.dataset.id, 10) : 0;
-    if(!listId){ clearHover(); return; }
-    // new index = at end of target's children
-    const childrenEl = hoverCard.querySelector('.children');
-  const newIndex = childrenEl ? [...childrenEl.children].filter(x => x.classList && x.classList.contains('card')).length : 1<<30;
-    try{
-      await api.updateCardFields(sourceCardId, { parent_id: targetCardId });
-      await api.moveCard(sourceCardId, listId, newIndex);
-    }catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
-    // refresh target list tree for responsiveness
-    const cardsEl = document.querySelector(`.cards[data-list-id="${listId}"]`);
-  if(cardsEl){ renderListCardsTree(cardsEl, listId); }
-  // Auto-expand target card to show newly nested child
-  const toggleBtn = hoverCard.querySelector('.btn-collapse');
-  const ch = hoverCard.querySelector('.children');
-  if(toggleBtn && ch){ toggleBtn.setAttribute('aria-expanded','true'); toggleBtn.textContent='▾'; ch.style.display=''; setCardCollapsed(targetCardId, false); }
+    const sourceCardId = droppedCardId(e, dragging);
+    const listId = Number(hoverCard.closest('section.list')?.dataset.id);
     clearHover();
+    if(!sourceCardId || sourceCardId === targetCardId || !listId) return;
+    dragging?.remove();
+    await moveDroppedCard(sourceCardId, listId, targetCardId, null);
   }, true);
 }
 
@@ -2272,21 +2215,84 @@ function findCardInState(cardId){
   return null;
 }
 
-function applyLocalCardMove(cardId, destListId, parentId){
-  const loc = findCardInState(cardId); if(!loc) return null;
-  const srcListId = loc.listId;
-  const c = loc.card;
-  if(srcListId !== destListId){
-    // remove from source
-    loc.arr.splice(loc.index, 1);
-    // add to destination
-    let destArr = state.cards.get(destListId);
-    if(!destArr){ destArr = []; state.cards.set(destListId, destArr); }
-    if(!destArr.some(x => x.id === c.id)) destArr.push(c);
+function droppedCardId(e, dragging){
+  if(dragging) return Number(dragging.dataset.id);
+  const raw = e.dataTransfer?.getData(DND_MIME);
+  if(raw){
+    try {
+      const payload = JSON.parse(raw);
+      if(payload.kind === 'card' && Number.isSafeInteger(payload.id) && payload.id > 0) return payload.id;
+    } catch{}
   }
-  c.parent_id = parentId || 0;
-  c.list_id = destListId;
-  return srcListId;
+  const id = Number(/^trellolite:card:(\d+)$/.exec(e.dataTransfer?.getData('text/plain'))?.[1]);
+  return Number.isSafeInteger(id) ? id : 0;
+}
+
+function redrawCardList(id){
+  const container = els.lists.querySelector(`.cards[data-list-id="${id}"]`);
+  if(container) renderListCardsTree(container, id);
+}
+
+function applyLocalCardMove(cardId, listId, parentId, beforeId){
+  const loc = findCardInState(cardId);
+  const dest = state.cards.get(listId);
+  if(loc){
+    loc.arr.splice(loc.index, 1);
+    if(loc.listId !== listId){
+      // The server moves the whole subtree. Descendants retain their pos.
+      const children = new Map();
+      for(const card of loc.arr){
+        if(!children.has(card.parent_id)) children.set(card.parent_id, []);
+        children.get(card.parent_id).push(card);
+      }
+      const moved = new Set([cardId]);
+      for(const id of moved){
+        for(const child of children.get(id) || []){ moved.add(child.id); child.list_id = listId; dest.push(child); }
+      }
+      if(moved.size > 1){
+        state.cards.set(loc.listId, loc.arr.filter(c => !moved.has(c.id)));
+        dest.sort((a,b) => a.pos - b.pos || a.id - b.id);
+      }
+    }
+    loc.card.parent_id = parentId;
+    loc.card.list_id = listId;
+  }
+  // The API indexes all cards in pos,id order, not just visible siblings.
+  const before = dest.findIndex(c => c.id === beforeId);
+  const index = before < 0 ? dest.length : before;
+  if(loc){
+    dest.splice(index, 0, loc.card);
+    if(loc.listId !== listId) redrawCardList(loc.listId);
+    redrawCardList(listId);
+  }
+  return index;
+}
+
+async function moveDroppedCard(cardId, listId, parentId, beforeId){
+  if(pendingCardMoves.has(cardId)) return;
+  const boardId = state.currentBoardId;
+  const source = findCardInState(cardId); // absent for a drop from another board
+  const parent = source?.card.parent_id || 0;
+  const next = source?.arr[source.index + 1]?.id;
+  pendingCardMoves.set(cardId, boardId);
+  ++boardRequest; // invalidate even reads started before the drop
+  try {
+    if(parentId) setCardCollapsed(parentId, false);
+    const index = applyLocalCardMove(cardId, listId, parentId, beforeId);
+    // Moving across lists already detaches the root in one transaction.
+    if(parent !== parentId && (parentId || source?.listId === listId)){
+      await api.updateCardFields(cardId, {parent_id: parentId});
+    }
+    await api.moveCard(cardId, listId, index);
+  } catch(err){
+    if(boardId === state.currentBoardId && source && state.cards.has(source.listId)){
+      applyLocalCardMove(cardId, source.listId, parent, next);
+    }
+    alert(t('app.errors.cant_move', {msg:err.message}));
+  } finally {
+    pendingCardMoves.delete(cardId);
+    if(boardId === state.currentBoardId) await renderBoard(boardId);
+  }
 }
 
 // Build and render hierarchical cards tree for a list into the provided container (.cards)
