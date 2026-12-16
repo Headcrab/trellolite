@@ -21,7 +21,7 @@ type cardRef struct {
 
 // Both paths use a repeatable-read snapshot for location and current access.
 // Codes are not public shares. Do not disclose whether a private code exists.
-func resolveCardRef(ctx context.Context, tx *sql.Tx, code string, uid, agentID int64) (cardRef, error) {
+func resolveCardRef(ctx context.Context, tx *sql.Tx, code string, uid int64, key *agentKey) (cardRef, error) {
 	var ref cardRef
 	if !cardCodeFormat.MatchString(code) {
 		return ref, badInput
@@ -33,19 +33,15 @@ func resolveCardRef(ctx context.Context, tx *sql.Tx, code string, uid, agentID i
 	if err != nil {
 		return cardRef{}, err
 	}
-	if agentID != 0 {
+	var ok bool
+	if key != nil {
 		if ref.Archived {
 			return cardRef{}, missing
 		}
-		var granted bool
-		if err = tx.QueryRowContext(ctx, "select exists(select 1 from agent_boards where agent_id=$1 and board_id=$2)", agentID, ref.BoardID).Scan(&granted); err != nil {
-			return cardRef{}, err
-		}
-		if !granted {
-			return cardRef{}, missing
-		}
+		ok, err = agentCanAccessBoard(ctx, tx, *key, ref.BoardID)
+	} else {
+		ok, err = canAccessBoard(ctx, tx, uid, ref.BoardID)
 	}
-	ok, err := canAccessBoard(ctx, tx, uid, ref.BoardID)
 	if err != nil {
 		return cardRef{}, err
 	}
@@ -69,7 +65,7 @@ func (a *api) handleCardRef(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	ref, err := resolveCardRef(ctx, tx, r.PathValue("code"), u.ID, 0)
+	ref, err := resolveCardRef(ctx, tx, r.PathValue("code"), u.ID, nil)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, missing):
 		writeError(w, 404, "card not found")

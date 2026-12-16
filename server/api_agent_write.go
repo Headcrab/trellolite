@@ -28,8 +28,10 @@ func (c *agentCall) apply(body []byte) error {
 			return err
 		}
 		c.boardID, c.id = b.ID, b.ID
-		if _, err = c.tx.ExecContext(c.ctx, "insert into agent_boards(agent_id,board_id) values($1,$2)", c.key.ID, b.ID); err != nil {
-			return err
+		if !c.key.AllBoards {
+			if _, err = c.tx.ExecContext(c.ctx, "insert into agent_boards(agent_id,board_id) values($1,$2)", c.key.ID, b.ID); err != nil {
+				return err
+			}
 		}
 		for _, title := range req.Lists {
 			if !agentText(title, 200) {

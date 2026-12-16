@@ -88,6 +88,33 @@
       ? tr('selected', {count: selected().length}) : tr('noMatches');
   }
 
+  function syncScope() {
+    const all = $('allBoards').checked;
+    $('boardPicker').hidden = all;
+    $('boardSearch').disabled = all;
+    for (const input of boardChoices.querySelectorAll('input')) input.disabled = all;
+    if (!all) updateSelection();
+  }
+
+  function syncLifetime() {
+    const never = $('lifetimeNever').checked;
+    $('expiresDays').disabled = never;
+    $('durationField').hidden = never;
+    $('lifetimeHint').hidden = !never;
+  }
+
+  function scopeLabel(key) {
+    if (key.all_boards === true) return tr('allBoardsLabel');
+    return (key.board_ids || []).map(boardName).join(', ') || tr('noAssigned');
+  }
+
+  function expiryLabel(key) {
+    if (key.never_expires === true) return tr('permanent');
+    const when = Date.parse(key.expires_at);
+    if (!Number.isFinite(when)) return tr('expiryUnknown');
+    return tr(when <= Date.now() ? 'expired' : 'expires', {date: date(key.expires_at)});
+  }
+
   function renderBoards() {
     const previous = new Set(selected());
     boardChoices.replaceChildren();
@@ -103,7 +130,7 @@
       boardChoices.append(label);
     }
     if (!boards.size) boardChoices.append(node('p', tr('noBoards'), 'muted'));
-    updateSelection();
+    syncScope();
   }
 
   function renderKeys() {
@@ -127,17 +154,14 @@
       const level = key.permissions.includes('write') ? 'editing' : 'reading';
       const permissions = [tr(level)];
       if (key.permissions.includes('create_boards')) permissions.push(tr('creating'));
-      const ids = key.board_ids || [];
-      const scope = node('p', ids.length ? ids.map(boardName).join(', ') : tr('noAssigned'), 'muted');
       const used = key.last_used_at ? tr('used', {date: date(key.last_used_at)}) : tr('unused');
-      const expires = new Date(key.expires_at) <= new Date() ? 'expired' : 'expires';
-      row.append(heading, node('strong', permissions.join(' · ')), scope,
-        node('p', tr(expires, {date: date(key.expires_at)}) + ' · ' + used, 'muted'));
+      row.append(heading, node('strong', permissions.join(' · ')), node('p', scopeLabel(key), 'muted'),
+        node('p', expiryLabel(key) + ' · ' + used, 'muted'));
       list.append(row);
     }
   }
 
-  const activeKeys = () => keys.filter(k => new Date(k.expires_at) > new Date());
+  const activeKeys = () => keys.filter(k => k.never_expires === true || Date.parse(k.expires_at) > Date.now());
   function renderProfiles(){
     const list = $('agentProfiles');
     list.replaceChildren();
@@ -179,7 +203,7 @@
       input.value = key.id;
       input.checked = !!profile?.key_ids?.includes(key.id);
       const detail = node('span',key.name + ' · #' + key.id);
-      detail.append(node('span',(key.board_ids || []).map(boardName).join(', ') || tr('noAssigned'),'muted'));
+      detail.append(node('span',scopeLabel(key) + ' · ' + expiryLabel(key),'muted'));
       label.append(input,detail);
       options.append(label);
     }
@@ -318,10 +342,12 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || unverified) return;
+    const all = $('allBoards').checked;
+    const never = $('lifetimeNever').checked;
     const payload = {
       name: $('agentName').value.trim(),
-      expires_days: $('expiresDays').valueAsNumber,
-      board_ids: selected(),
+      ...(never ? {never_expires: true} : {expires_days: $('expiresDays').valueAsNumber}),
+      ...(all ? {all_boards: true} : {board_ids: selected()}),
       write: $('allowWrite').checked,
       create_boards: $('allowCreate').checked
     };
@@ -330,8 +356,14 @@
       $('agentName').focus();
       return;
     }
-    if ((!payload.board_ids.length && !payload.create_boards) || payload.board_ids.length > 100) {
+    if (!never && (!Number.isInteger(payload.expires_days) || payload.expires_days < 1 || payload.expires_days > 365)) {
+      $('error').textContent = tr('durationError');
+      $('expiresDays').focus();
+      return;
+    }
+    if (!all && ((!payload.board_ids.length && !payload.create_boards) || payload.board_ids.length > 100)) {
       $('error').textContent = tr('scopeError');
+      $('allBoards').focus();
       return;
     }
     setBusy(true);
@@ -340,10 +372,12 @@
       const {token, agent} = await request(endpoint, 'POST', payload);
       if (!token || !agent) throw new Error('incomplete response');
       $('tokenValue').textContent = token;
+      $('tokenSummary').textContent = scopeLabel(agent) + ' · ' + expiryLabel(agent);
       tokenDialog.showModal();
       form.reset();
       syncWrite();
-      updateSelection();
+      syncLifetime();
+      syncScope();
       keys.unshift(agent);
       renderKeys();
     } catch (error) {
@@ -357,6 +391,7 @@
 
   function clearToken() {
     $('tokenValue').textContent = '';
+    $('tokenSummary').textContent = '';
     $('copyStatus').textContent = '';
   }
 
@@ -401,6 +436,10 @@
   $('origin').textContent = location.origin;
   form.addEventListener('input', () => { $('error').textContent = ''; });
   $('allowWrite').addEventListener('change', syncWrite);
+  $('lifetimeTimed').addEventListener('change', syncLifetime);
+  $('lifetimeNever').addEventListener('change', syncLifetime);
+  $('allBoards').addEventListener('change', syncScope);
+  syncLifetime();
   $('boardSearch').addEventListener('input', updateSelection);
   $('boardSearch').addEventListener('keydown', event => {
     if (event.key === 'Enter') event.preventDefault();

@@ -11,7 +11,7 @@ import (
 func (c *agentCall) read(r *http.Request) (any, error) {
 	switch c.action {
 	case "card.ref":
-		return resolveCardRef(c.ctx, c.tx, r.PathValue("code"), c.key.ownerID, c.key.ID)
+		return resolveCardRef(c.ctx, c.tx, r.PathValue("code"), c.key.ownerID, &c.key)
 	case "me", "boards":
 		boards, err := listBoards(c.ctx, c.tx, c.key.ownerID, "all")
 		if err != nil {
@@ -20,7 +20,7 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 		allowed := []Board{}
 		ids := []int64{}
 		for _, b := range boards {
-			if _, ok := slices.BinarySearch(c.key.BoardIDs, b.ID); ok {
+			if _, ok := slices.BinarySearch(c.key.BoardIDs, b.ID); ok || c.key.AllBoards {
 				allowed = append(allowed, b)
 				ids = append(ids, b.ID)
 			}

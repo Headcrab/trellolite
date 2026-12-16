@@ -27,8 +27,8 @@ create or replace view board_agent_directory as
     join users u on u.id=b.created_by and u.is_active and u.email_verified
     join agent_profiles p on p.user_id=u.id
     join agent_keys k on k.profile_id=p.id and k.user_id=u.id
-    join agent_boards g on g.agent_id=k.id and g.board_id=b.id
-    where k.revoked_at is null and k.expires_at>now();
+    where k.revoked_at is null and (k.expires_at is null or k.expires_at>now())
+      and (k.all_boards or exists (select 1 from agent_boards g where g.agent_id=k.id and g.board_id=b.id));
 
 -- A hash pins the destination at assignment time. Do not store another copy
 -- of any email address or any card/user-provided text in the outbox.

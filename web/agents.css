@@ -42,9 +42,11 @@ dd { margin: 2px 0 0; overflow-wrap: anywhere }
 }
 .panel { padding: clamp(16px, 2vw, 24px); border-radius: 16px; background: var(--panel); border: 1px solid var(--border) }
 .panel-heading { margin-block: -4px }
-.fields { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 12px; margin-top: 18px }
-.fields label { font-weight: 550; display: grid; gap: 6px; min-width: 0 }
-input:not([type="checkbox"]) {
+.key-field:not([hidden]) { font-weight: 550; display: grid; gap: 6px; min-width: 0 }
+.name-field { margin-top: 18px }
+.lifetime-options { display: flex; flex-wrap: wrap; column-gap: 18px }
+#durationField { max-width: 150px }
+input:not([type="checkbox"], [type="radio"]) {
   background: var(--panel);
   border: 1px solid color-mix(in srgb, var(--muted) 48%, var(--border));
   border-radius: 9px;
@@ -88,7 +90,6 @@ dialog p { margin-top: 10px }
 dialog menu { margin-top: 18px; flex-wrap: wrap }
 #tokenValue { display: block; user-select: all; background: var(--bg); border-radius: 8px; margin-top: 14px; padding: 12px }
 @media (max-width: 440px) {
-  .fields { grid-template-columns: minmax(0, 1fr) }
   .agent-bar .brand { font-size: 17px }
   .page-heading { margin-bottom: 14px }
   #workspace:not([hidden]), .overview { gap: 14px }

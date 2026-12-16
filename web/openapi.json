@@ -266,10 +266,12 @@
           "permissions": {"type":"array","items":{"type":"string","enum":["read","write","create_boards"]}},
           "board_ids": {"type":"array","items":{"type":"integer","format":"int64","minimum":1}},
           "created_at": {"type":"string","format":"date-time"},
-          "expires_at": {"type":"string","format":"date-time"},
+          "expires_at": {"type":"string","format":"date-time","nullable":true,"description":"Null only for a key with no expiry."},
+          "never_expires": {"type":"boolean","description":"Key remains valid until revoked or issuer loses eligibility."},
+          "all_boards": {"type":"boolean","description":"Includes all boards the issuer currently can access, including new boards."},
           "last_used_at": {"type":"string","format":"date-time"}
         },
-        "required": ["id","name","permissions","board_ids","created_at","expires_at"]
+        "required": ["id","name","permissions","board_ids","created_at","expires_at","never_expires","all_boards"]
       },
       "Board": {
         "type": "object",

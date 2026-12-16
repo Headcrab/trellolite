@@ -136,7 +136,7 @@ func (a *api) manageProfiles(w http.ResponseWriter, r *http.Request) {
 func (a *api) listProfiles(ctx context.Context, owner int64) ([]agentProfile, error) {
 	rows, err := a.store.db.QueryContext(ctx, `select p.id,p.name,p.email,
         coalesce((select json_agg(k.id order by k.id) from agent_keys k where k.profile_id=p.id
-            and k.user_id=p.user_id and k.revoked_at is null and k.expires_at>now()),'[]')
+            and k.user_id=p.user_id and k.revoked_at is null and (k.expires_at is null or k.expires_at>now())),'[]')
         from agent_profiles p where p.user_id=$1 order by p.id`, owner)
 	if err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ func (a *api) saveProfile(ctx context.Context, owner, id int64, body []byte) (ag
 	}
 	if len(p.KeyIDs) > 0 {
 		res, err := tx.ExecContext(ctx, `update agent_keys set profile_id=$1 where user_id=$2 and profile_id is null
-            and revoked_at is null and expires_at>now() and id=any($3::bigint[])`, p.ID, owner, p.KeyIDs)
+            and revoked_at is null and (expires_at is null or expires_at>now()) and id=any($3::bigint[])`, p.ID, owner, p.KeyIDs)
 		if err != nil {
 			return agentProfile{}, err
 		}

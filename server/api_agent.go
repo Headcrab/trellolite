@@ -168,7 +168,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	// Writers lock the key before looking up the receipt. A concurrent retry
 	// waits for the first commit; revocation takes the same lock.
 	query := agentSelect + ` join users u on u.id=k.user_id
-        where k.token_hash=$1 and k.revoked_at is null and k.expires_at>now() and u.is_active and u.email_verified`
+        where k.token_hash=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) and u.is_active and u.email_verified`
 	if write {
 		query += " for update of k"
 	}
@@ -228,15 +228,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 }
 
 func (c *agentCall) authorize() error {
-	var granted bool
-	err := c.tx.QueryRowContext(c.ctx, `select exists(select 1 from agent_boards where agent_id=$1 and board_id=$2)`, c.key.ID, c.boardID).Scan(&granted)
-	if err != nil {
-		return err
-	}
-	if !granted {
-		return forbidden
-	}
-	ok, err := canAccessBoard(c.ctx, c.tx, c.key.ownerID, c.boardID)
+	ok, err := agentCanAccessBoard(c.ctx, c.tx, c.key, c.boardID)
 	if err != nil {
 		return err
 	}

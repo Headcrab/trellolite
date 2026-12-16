@@ -49,28 +49,37 @@ create table if not exists agent_actions (
 create index if not exists agent_actions_agent_idx on agent_actions(agent_id,id desc);
 `
 
+const agentGrantSchema = `
+-- Existing keys keep both their expiry and their original selected-board scope.
+alter table agent_keys add column if not exists all_boards boolean not null default false;
+alter table agent_keys alter column expires_at drop not null;
+`
+
 type agentKey struct {
 	ID                  int64      `json:"id"`
 	Name                string     `json:"name"`
 	Permissions         []string   `json:"permissions"`
 	BoardIDs            []int64    `json:"board_ids"`
 	CreatedAt           time.Time  `json:"created_at"`
-	ExpiresAt           time.Time  `json:"expires_at"`
+	ExpiresAt           *time.Time `json:"expires_at"`
+	NeverExpires        bool       `json:"never_expires"`
+	AllBoards           bool       `json:"all_boards"`
 	LastUsedAt          *time.Time `json:"last_used_at,omitempty"`
 	ownerID             int64
 	write, createBoards bool
 }
 
-const agentSelect = `select k.id, k.name, k.user_id, k.can_write, k.create_boards, k.created_at, k.expires_at, k.last_used_at,
+const agentSelect = `select k.id, k.name, k.user_id, k.can_write, k.create_boards, k.created_at, k.expires_at, k.last_used_at, k.all_boards,
     coalesce((select json_agg(board_id order by board_id) from agent_boards where agent_id=k.id), '[]')
     from agent_keys k`
 
 func scanAgent(row interface{ Scan(...any) error }) (agentKey, error) {
 	var k agentKey
 	var boards []byte
-	if err := row.Scan(&k.ID, &k.Name, &k.ownerID, &k.write, &k.createBoards, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt, &boards); err != nil {
+	if err := row.Scan(&k.ID, &k.Name, &k.ownerID, &k.write, &k.createBoards, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt, &k.AllBoards, &boards); err != nil {
 		return k, err
 	}
+	k.NeverExpires = k.ExpiresAt == nil
 	k.Permissions = []string{"read"}
 	if k.write {
 		k.Permissions = append(k.Permissions, "write")
@@ -139,16 +148,25 @@ func (a *api) issueAgent(ctx context.Context, owner int64, body []byte) (any, er
 		BoardIDs     []int64 `json:"board_ids"`
 		Write        bool    `json:"write"`
 		CreateBoards bool    `json:"create_boards"`
-		ExpiresDays  int     `json:"expires_days"`
+		ExpiresDays  *int    `json:"expires_days"`
+		NeverExpires bool    `json:"never_expires"`
+		AllBoards    bool    `json:"all_boards"`
 	}
-	req.ExpiresDays = 30
 	if err := agentDecode(body, &req); err != nil {
 		return nil, err
 	}
+	days := 30
+	if req.ExpiresDays != nil {
+		if req.NeverExpires {
+			return nil, badInput
+		}
+		days = *req.ExpiresDays
+	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" || utf8.RuneCountInString(req.Name) > 80 || strings.ContainsAny(req.Name, "\r\n") ||
-		req.ExpiresDays < 1 || req.ExpiresDays > 365 || len(req.BoardIDs) > 100 ||
-		(!req.CreateBoards && len(req.BoardIDs) == 0) || (req.CreateBoards && !req.Write) {
+		days < 1 || days > 365 || len(req.BoardIDs) > 100 ||
+		(!req.CreateBoards && !req.AllBoards && len(req.BoardIDs) == 0) ||
+		(req.AllBoards && len(req.BoardIDs) != 0) || (req.CreateBoards && !req.Write) {
 		return nil, badInput
 	}
 	tx, err := a.store.db.BeginTx(ctx, nil)
@@ -164,7 +182,7 @@ func (a *api) issueAgent(ctx context.Context, owner int64, body []byte) (any, er
 		return nil, forbidden
 	}
 	var active int
-	if err = tx.QueryRowContext(ctx, "select count(*) from agent_keys where user_id=$1 and revoked_at is null and expires_at>now()", owner).Scan(&active); err != nil {
+	if err = tx.QueryRowContext(ctx, "select count(*) from agent_keys where user_id=$1 and revoked_at is null and (expires_at is null or expires_at>now())", owner).Scan(&active); err != nil {
 		return nil, err
 	}
 	if active >= 30 {
@@ -177,9 +195,9 @@ func (a *api) issueAgent(ctx context.Context, owner int64, body []byte) (any, er
 	token := "tla_" + base64.RawURLEncoding.EncodeToString(secret)
 	digest := sha256.Sum256([]byte(token))
 	var id int64
-	err = tx.QueryRowContext(ctx, `insert into agent_keys(user_id,name,token_hash,can_write,create_boards,expires_at)
-        values($1,$2,$3,$4,$5,now()+make_interval(days=>$6::int)) returning id`,
-		owner, req.Name, digest[:], req.Write, req.CreateBoards, req.ExpiresDays).Scan(&id)
+	err = tx.QueryRowContext(ctx, `insert into agent_keys(user_id,name,token_hash,can_write,create_boards,expires_at,all_boards)
+        values($1,$2,$3,$4,$5,case when $7::boolean then null else now()+make_interval(days=>$6::int) end,$8)
+        returning id`, owner, req.Name, digest[:], req.Write, req.CreateBoards, days, req.NeverExpires, req.AllBoards).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +229,7 @@ func (a *api) issueAgent(ctx context.Context, owner int64, body []byte) (any, er
 }
 
 func (a *api) listAgents(ctx context.Context, owner int64) ([]agentKey, error) {
-	rows, err := a.store.db.QueryContext(ctx, agentSelect+" where k.user_id=$1 and k.revoked_at is null and k.expires_at>now() order by k.id desc", owner)
+	rows, err := a.store.db.QueryContext(ctx, agentSelect+" where k.user_id=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) order by k.id desc", owner)
 	if err != nil {
 		return nil, err
 	}
@@ -251,4 +269,17 @@ func (a *api) agentAudit(ctx context.Context, owner int64) (any, error) {
 		out = append(out, x)
 	}
 	return out, rows.Err()
+}
+
+// Both explicit and dynamic grants remain limited to the issuer's current
+// board rights. Use the same check for ID and reference lookups.
+func agentCanAccessBoard(ctx context.Context, db queryer, k agentKey, boardID int64) (bool, error) {
+	if !k.AllBoards {
+		var granted bool
+		err := db.QueryRowContext(ctx, "select exists(select 1 from agent_boards where agent_id=$1 and board_id=$2)", k.ID, boardID).Scan(&granted)
+		if err != nil || !granted {
+			return false, err
+		}
+	}
+	return canAccessBoard(ctx, db, k.ownerID, boardID)
 }

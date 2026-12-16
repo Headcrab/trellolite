@@ -8,9 +8,9 @@
   <title data-t="agents.page">Доступ для агентов | Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png">
   <link rel="stylesheet" href="/web/styles.css?v=2">
-  <link rel="stylesheet" href="/web/agents.css?v=6">
+  <link rel="stylesheet" href="/web/agents.css?v=7">
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/agents.js?v=6" defer></script>
+  <script src="/web/agents.js?v=7" defer></script>
 </head>
 <body>
   <header class="agent-bar">
@@ -33,23 +33,43 @@
     <div id="workspace" hidden>
       <form id="agentForm" class="panel" aria-labelledby="newKey" autocomplete="off">
         <h2 id="newKey" data-t="agents.newKey">Новый ключ</h2>
-        <div class="fields">
-          <label><span data-t="agents.name">Имя агента</span>
-            <input type="text" id="agentName" required maxlength="80" data-t-placeholder="agents.example" placeholder="Например, Редактор">
+        <label class="key-field name-field"><span data-t="agents.name">Имя агента</span>
+          <input type="text" id="agentName" required maxlength="80" data-t-placeholder="agents.example" placeholder="Например, Редактор">
+        </label>
+        <fieldset>
+          <legend data-t="agents.lifetime">Срок действия</legend>
+          <div class="lifetime-options">
+            <label class="choice">
+              <input type="radio" name="lifetime" value="days" id="lifetimeTimed" checked>
+              <span data-t="agents.forDays">На указанный срок</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="lifetime" value="never" id="lifetimeNever" aria-describedby="lifetimeHint">
+              <span data-t="agents.permanent">Бессрочно</span>
+            </label>
+          </div>
+          <label class="key-field" id="durationField"><span data-t="agents.days">Срок в днях</span>
+            <input type="number" id="expiresDays" required min="1" max="365" value="30" inputmode="numeric">
           </label>
-          <label><span data-t="agents.days">Срок в днях</span>
-            <input type="number" id="expiresDays" required min="1" max="365" value="30">
-          </label>
-        </div>
+          <p class="muted" id="lifetimeHint" hidden data-t="agents.permanentHint">Ключ действует, пока вы его не отзовёте.</p>
+        </fieldset>
         <fieldset>
           <legend data-t="agents.boards">Доступ к доскам</legend>
-          <input type="search" id="boardSearch" hidden data-t-placeholder="agents.search" data-t-aria-label="agents.search">
-          <div id="boardChoices"></div>
-          <p class="muted" id="selection" role="status"></p>
+          <label class="choice">
+            <input type="checkbox" id="allBoards" aria-describedby="allBoardsHint">
+            <span><strong data-t="agents.allBoards">Все доступные мне доски</strong>
+              <span class="muted" id="allBoardsHint" data-t="agents.allBoardsHint">Включая будущие, пока у вашей учётной записи есть доступ.</span>
+            </span>
+          </label>
+          <div id="boardPicker">
+            <input type="search" id="boardSearch" hidden data-t-placeholder="agents.search" data-t-aria-label="agents.search">
+            <div id="boardChoices"></div>
+            <p class="muted" id="selection" role="status"></p>
+          </div>
         </fieldset>
         <fieldset>
           <legend data-t="agents.permissions">Права</legend>
-          <p class="muted" data-t="agents.read">По умолчанию доступно только чтение выбранных досок.</p>
+          <p class="muted" data-t="agents.read">По умолчанию доступно только чтение.</p>
           <label class="choice">
             <input id="allowWrite" type="checkbox">
             <span><strong data-t="agents.write">Разрешить изменения</strong>
@@ -132,8 +152,9 @@
       </menu>
     </form>
   </dialog>
-  <dialog id="tokenDialog" aria-labelledby="tokenTitle" aria-describedby="tokenHint">
+  <dialog id="tokenDialog" aria-labelledby="tokenTitle" aria-describedby="tokenSummary tokenHint">
     <h2 id="tokenTitle" data-t="agents.issued">Ключ создан</h2>
+    <p id="tokenSummary" class="muted"></p>
     <p id="tokenHint" data-t="agents.oneTime">Ключ виден только сейчас. Сохраните его в хранилище секретов для агента. Не отправляйте в чат.</p>
     <code id="tokenValue" dir="ltr" tabindex="0" translate="no" spellcheck="false"></code>
     <p class="muted" role="status" id="copyStatus"></p>
