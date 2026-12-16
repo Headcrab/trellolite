@@ -115,33 +115,26 @@ function showStatus(elementId, message, type = 'info') {
 }
 
 function confirmDialog(message) {
-  return new Promise((resolve) => {
-  const msg = message || (window.t ? t('app.dialogs.are_you_sure') : 'Вы уверены?');
-  $('confirmMessage').textContent = msg;
-    $('dlgConfirm').showModal();
-    
-    const handleResolve = (result) => {
-      $('dlgConfirm').close();
-      resolve(result);
+  const dialog = $('dlgConfirm');
+  if(dialog.open || dialog.dataset.pending) return Promise.resolve(false);
+  dialog.dataset.pending = '1';
+  const ok = $('btnConfirmOk'), cancel = $('btnCancelConfirm');
+  $('confirmMessage').textContent = message || (window.t ? t('app.dialogs.are_you_sure') : 'Вы уверены?');
+  return new Promise(resolve => {
+    const accept = () => dialog.close('ok');
+    const dismiss = () => dialog.close('cancel');
+    const closed = () => {
+      delete dialog.dataset.pending;
+      ok.removeEventListener('click', accept);
+      cancel.removeEventListener('click', dismiss);
+      resolve(dialog.returnValue === 'ok');
     };
-    
-    const btnOk = $('btnConfirmOk');
-    const btnCancel = $('btnCancelConfirm');
-    
-    const onOk = () => {
-      btnOk.removeEventListener('click', onOk);
-      btnCancel.removeEventListener('click', onCancel);
-      handleResolve(true);
-    };
-    
-    const onCancel = () => {
-      btnOk.removeEventListener('click', onOk);
-      btnCancel.removeEventListener('click', onCancel);
-      handleResolve(false);
-    };
-    
-    btnOk.addEventListener('click', onOk);
-    btnCancel.addEventListener('click', onCancel);
+    dialog.addEventListener('close', closed, {once:true});
+    ok.addEventListener('click', accept);
+    cancel.addEventListener('click', dismiss);
+    dialog.returnValue = '';
+    dialog.showModal();
+    cancel.focus();
   });
 }
 
@@ -551,7 +544,7 @@ function setupEventListeners() {
       await adminApi.logout();
       location.href = '/web/login.html';
     } catch (err) {
-  alert(((window.t ? t('app.errors.failed') : 'Ошибка') + ' ') + (window.t ? t('admin.logout') : 'выхода') + ': ' + err.message);
+  popupUI.error(((window.t ? t('app.errors.failed') : 'Ошибка') + ' ') + (window.t ? t('admin.logout') : 'выхода') + ': ' + err.message);
     }
   });
   
@@ -609,7 +602,7 @@ async function initAdmin() {
     }
     
     if (!me.user.is_admin) {
-      alert(window.t ? t('admin.access_denied') : 'Доступ запрещен. Требуются права администратора.');
+      await popupUI.message(window.t ? t('admin.access_denied') : 'Доступ запрещен. Требуются права администратора.');
       location.href = '/';
       return;
     }
@@ -626,7 +619,7 @@ async function initAdmin() {
   } catch (err) {
     console.error('Admin init failed:', err);
   const txt = (window.t ? t('app.errors.failed') : 'Ошибка') + ': ' + err.message;
-  alert(txt);
+  await popupUI.message(txt);
     location.href = '/';
   }
 }

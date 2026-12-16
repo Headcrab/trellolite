@@ -1,0 +1,176 @@
+/* Shared overlay rhythm. Glass lenses retain real labels and native modal behavior. */
+@keyframes tl-sheet-in {
+  0% { opacity:0; scale:.92 }
+  65% { opacity:1; scale:1.021 }
+  100% { opacity:1; scale:1 }
+}
+@keyframes tl-menu-in {
+  0% { opacity:0; scale:.90; translate:0 -6px }
+  70% { opacity:1; scale:1.025; translate:0 1px }
+  100% { opacity:1; scale:1; translate:0 0 }
+}
+@keyframes tl-lens-unfold {
+  0% { clip-path:inset(var(--tl-fold-start,0%) 11% var(--tl-fold-end,78%) 5% round 999px); opacity:.18; scale:.96 }
+  70% { clip-path:inset(0% 0% 0% 0% round 27px); opacity:1; scale:1.017 }
+  100% { clip-path:inset(0% 0% 0% 0% round 28px); opacity:1; scale:1 }
+}
+@keyframes tl-classic-in {
+  from { opacity:0; scale:.985; translate:0 7px }
+  to { opacity:1; scale:1; translate:0 0 }
+}
+@keyframes tl-shade-in { from { opacity:0 } to { opacity:1 } }
+@keyframes tl-toast-in {
+  0% { opacity:0; translate:-50% 15px; scale:.93 }
+  75% { opacity:1; translate:-50% -1px; scale:1.008 }
+  100% { opacity:1; translate:-50% 0; scale:1 }
+}
+dialog.popup-surface {
+  box-sizing:border-box;
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - 24px);
+  transform-origin:var(--tl-origin, 50% 60%);
+  border-radius:18px;
+}
+dialog.popup-surface[open] { opacity:1; scale:1; animation:tl-classic-in 180ms cubic-bezier(.21,.77,.29,1) backwards }
+dialog.popup-surface[open]::backdrop { animation:tl-shade-in 170ms ease both }
+html[data-material="glass"] dialog.popup-surface {
+  border-radius:28px;
+  border:1px solid color-mix(in srgb,var(--glass-glint) 52%,var(--border));
+  background:var(--glass-highlight),color-mix(in srgb,var(--panel) 95%,transparent);
+  box-shadow:var(--glass-rim),0 24px 82px color-mix(in srgb,var(--glass-shadow) 36%,transparent);
+}
+html[data-material="glass"] dialog.popup-surface[open] {
+  animation:tl-sheet-in 330ms cubic-bezier(.18,.72,.28,1) backwards;
+}
+html[data-material="glass"] dialog.popup-surface[open]::backdrop { background:var(--glass-scrim) }
+@supports (transition-behavior:allow-discrete) {
+  dialog.popup-surface:not(.popup-sensitive) { transition:opacity 140ms ease, scale 140ms ease, display 140ms allow-discrete, overlay 140ms allow-discrete }
+  dialog.popup-surface:not(.popup-sensitive):not([open]) {
+    opacity:0; scale:.985; pointer-events:none; user-select:none;
+  }
+  dialog.popup-surface:not(.popup-sensitive)::backdrop {
+    transition:opacity 140ms ease, display 140ms allow-discrete, overlay 140ms allow-discrete;
+  }
+  dialog.popup-surface:not(.popup-sensitive):not([open])::backdrop { opacity:0 }
+}
+.popup-menu-enter,.usermenu[open] > .menu-panel {
+  transform-origin:var(--tl-origin,95% 0);
+  animation:tl-classic-in 145ms ease-out both;
+}
+html[data-material="glass"] .popup-menu-enter,
+html[data-material="glass"] .usermenu[open] > .menu-panel {
+  animation:tl-menu-in 270ms cubic-bezier(.19,.82,.27,1) both;
+}
+.popup-select-model { display:none!important }
+.popup-select-trigger {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  text-align:start; font:inherit; color:var(--ink); min-height:42px; min-width:0;
+  width:100%; padding:8px 11px; background:var(--panel);
+  border:1px solid var(--border); border-radius:10px; cursor:pointer;
+}
+.popup-select-trigger[hidden] { display:none }
+.popup-select-trigger:disabled { opacity:.59; cursor:default }
+.popup-select-trigger[aria-invalid="true"] { border-color:var(--danger) }
+.popup-select-trigger::after {
+  content:""; width:7px; height:7px; flex:none; margin:0 3px 3px 0;
+  border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.popup-select-value { min-width:0; overflow-wrap:anywhere }
+.row > .popup-select-trigger { flex:1 1 130px }
+#dtHourPopup,#dtMinutePopup { flex:1 }
+#popupChoice,#popupMessage,#popupCopy { width:min(438px, calc(100vw - 24px)); padding:18px; }
+#popupChoice[open],#popupMessage[open],#popupCopy[open] { display:flex; flex-direction:column; gap:12px }
+#popupChoice.popup-choice-anchored { position:fixed; margin:0; inset:auto }
+#popupChoice.popup-choice-above { --tl-fold-start:78%; --tl-fold-end:0% }
+html[data-material="glass"] #popupChoice.popup-choice-anchored[open] {
+  animation:tl-lens-unfold 290ms cubic-bezier(.17,.74,.26,1) backwards;
+}
+.popup-title { margin:0; font-size:18px }
+.popup-actions { margin:2px 0 0 }
+.popup-actions .btn { min-height:42px }
+.popup-message { margin:0; overflow-wrap:anywhere }
+.popup-copy-field { width:100%; min-height:68px; resize:vertical }
+.popup-choices { overflow:auto; min-height:0; padding:4px; max-height:min(50dvh,430px); overscroll-behavior:contain }
+.popup-choice {
+  color:var(--ink); font:inherit; text-align:start; background:transparent; border:1px solid transparent;
+  min-height:44px; width:100%; padding:8px 11px; border-radius:12px; display:flex;
+  align-items:center; justify-content:space-between; gap:10px; cursor:pointer;
+}
+.popup-choice:not(:disabled):hover { background:var(--hover) }
+.popup-choice[aria-selected="true"] {
+  background:color-mix(in srgb,var(--accent) 13%,var(--panel));
+  border-color:color-mix(in srgb,var(--accent) 42%,var(--border));
+}
+.popup-choice[aria-selected="true"]::after { content:"✓"; color:var(--accent); font-weight:700 }
+.popup-choice:disabled { color:var(--muted); cursor:default }
+.popup-choice-text { min-width:0; overflow-wrap:anywhere }
+.popup-option-label { color:var(--muted); font-size:12px; font-weight:650; margin:9px 10px 3px }
+html[data-material="glass"] .popup-select-trigger {
+  border-radius:999px; background:var(--glass-highlight),var(--glass-dense);
+  box-shadow:var(--glass-rim),0 2px 6px color-mix(in srgb,var(--glass-shadow) 9%,transparent);
+}
+html[data-material="glass"] :is(.popup-choice,.assignee-option)[aria-selected="true"] {
+  border-radius:16px;
+  background:var(--glass-highlight),color-mix(in srgb,var(--accent) 16%,var(--panel));
+  box-shadow:var(--glass-rim),0 3px 7px color-mix(in srgb,var(--glass-shadow) 18%,transparent);
+}
+html[data-material="glass"] :is(.popup-select-trigger,.popup-choice,.assignee-option,dialog.popup-surface .btn,.menu-panel .item,.ctx-menu [role=menuitem]){
+  transition:scale 170ms cubic-bezier(.16,.8,.25,1.2), background-color 140ms ease, box-shadow 150ms ease;
+}
+html[data-material="glass"] :is(.popup-select-trigger,.popup-choice,.assignee-option,dialog.popup-surface .btn,.menu-panel .item,.ctx-menu [role=menuitem]):active:enabled {
+  scale:.97;
+  box-shadow:var(--glass-rim),0 0 0 2px color-mix(in srgb,var(--accent) 24%,transparent);
+}
+.popup-toast {
+  position:fixed; z-index:11000; bottom:max(14px,env(safe-area-inset-bottom));
+  left:50%; translate:-50% 0; max-width:min(560px,calc(100% - 32px)); width:max-content;
+  border-radius:16px; padding:10px 15px; font-size:14px;
+  color:var(--ink); background:var(--panel); border:1px solid var(--border);
+  box-shadow:0 6px 20px #09142b35; pointer-events:none; overflow-wrap:anywhere;
+  animation:tl-toast-in 230ms ease-out both;
+}
+dialog > .popup-toast { position:sticky; bottom:4px; align-self:center; margin:0 auto; left:auto; translate:none; animation:tl-classic-in 170ms ease-out both }
+html[data-material="glass"] .popup-toast {
+  border-radius:999px; background:var(--glass-highlight),color-mix(in srgb,var(--panel) 92%,transparent);
+  box-shadow:var(--glass-rim),var(--glass-cast);
+}
+.popup-toast.popup-error { color:var(--danger); border-color:var(--danger); border-radius:16px }
+.popup-toast.popup-toast-out { animation:tl-shade-in 150ms ease reverse both }
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  html[data-material="glass"] :is(dialog.popup-surface,.popup-select-trigger,.popup-toast,.popup-choice[aria-selected="true"],.assignee-option[aria-selected="true"]) {
+    background:var(--panel); box-shadow:none; backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+  }
+  .popup-choice[aria-selected="true"] { outline:1px solid var(--accent) }
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-material="glass"] :is(.usermenu[open] .menu-panel .item, .popup-menu-enter li[role=menuitem], #popupChoice[open] .popup-choice:nth-child(-n+8)){
+    animation:tl-classic-in 165ms cubic-bezier(.21,.75,.25,1) both;
+    animation-delay:calc(var(--tl-row,0) * 18ms + 45ms);
+  }
+  :is(.menu-panel,.ctx-menu,.popup-choices) :nth-child(2) { --tl-row:1 }
+  :is(.menu-panel,.ctx-menu,.popup-choices) :nth-child(3) { --tl-row:2 }
+  :is(.menu-panel,.ctx-menu,.popup-choices) :nth-child(4) { --tl-row:3 }
+  :is(.menu-panel,.ctx-menu,.popup-choices) :nth-child(5) { --tl-row:4 }
+  :is(.menu-panel,.ctx-menu,.popup-choices) :nth-child(n+6) { --tl-row:5 }
+}
+@media(prefers-reduced-motion:reduce){
+  :is(dialog.popup-surface,.popup-menu-enter,.menu-panel,.popup-toast,.popup-select-trigger,.popup-choice,.assignee-option) {
+    transition:none!important; animation:none!important; scale:1!important; translate:none;
+  }
+  dialog.popup-surface::backdrop { transition:none!important; animation:none!important }
+  .popup-toast { translate:-50% 0 }
+  dialog > .popup-toast { translate:none }
+}
+.popup-color { display:grid; grid-template-columns:minmax(0,1fr) 43px; gap:9px; align-items:stretch }
+.popup-color input { min-width:0; text-transform:uppercase }
+.popup-color span { min-height:42px; background:var(--preview-color,#3b82f6); border:1px solid var(--border); border-radius:10px }
+.popup-field-error { color:var(--danger); margin:5px 0 0 }
+.popup-field-error:empty { display:none }
+html[data-material="glass"] .popup-color span { border-radius:50%; box-shadow:var(--glass-rim),var(--glass-cast) }
+
+#dlgDateTime .dt-time[hidden], #btnDtClear[hidden] { display:none!important }
+.dates .popup-date-trigger { width:auto; flex:1 1 114px }
+/* Keep page-specific desktop widths; the common mobile cap must not widen them. */
+dialog.popup-surface.confirm-dialog { max-width:min(420px,calc(100vw - 24px)) }
+dialog.popup-surface.members-dialog { max-width:min(600px,calc(100vw - 24px)) }
+dialog.popup-surface.user-dialog { max-width:min(500px,calc(100vw - 24px)) }

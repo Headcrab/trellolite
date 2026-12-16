@@ -339,7 +339,7 @@ async function init(){
 
 function bindUI(){
   const btnLogout = document.getElementById('btnLogout');
-  if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ alert((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
+  if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ popupUI.error((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
   
   const btnAdmin = document.getElementById('btnAdmin');
   if(btnAdmin){ btnAdmin.addEventListener('click', () => { location.href = '/web/admin.html'; }); }
@@ -380,7 +380,7 @@ function bindUI(){
   if(btnNewProject){ btnNewProject.addEventListener('click', async () => {
   const name = await inputDialog({ title:(typeof t==='function'? t('app.dialogs.board_new.new_project') : 'Новый проект…'), label:(typeof t==='function'? t('app.dialogs.board_new.name') : 'Название') }); if(!name) return;
   try { await api.createProject(name.trim()); const sel=document.getElementById('projectSelect'); if(sel){ const items = await api.listProjects(); sel.innerHTML=''; const opt0=document.createElement('option'); opt0.value=''; opt0.textContent=(typeof t==='function'? t('app.dialogs.board_new.no_project') : '(без проекта)'); sel.appendChild(opt0); for(const p of (items||[])){ const o=document.createElement('option'); o.value=String(p.id); o.textContent=p.name; sel.appendChild(o);} sel.selectedIndex = 1; } }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать проект: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать проект: ' + err.message)); }
   }); }
 
   els.btnNewList.addEventListener('click', () => { if(!state.currentBoardId) return; els.formList.reset(); els.dlgList.returnValue=''; els.dlgList.showModal(); });
@@ -395,7 +395,7 @@ function bindUI(){
           const col = buildListColumn(l);
           els.lists.appendChild(col);
         }
-  } catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать список: ' + err.message)); }
+  } catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать список: ' + err.message)); }
     } else { els.formList.reset(); }
   });
   els.dlgList.querySelector('button[value="cancel"][type="button"]').addEventListener('click', () => { els.formList.reset(); els.dlgList.close('cancel'); });
@@ -439,7 +439,7 @@ function bindUI(){
       els.dlgCard.close();
       if(state.currentBoardId === board) await renderBoard(board);
     } catch(err){
-      alert(t('app.errors.cant_save',{msg: err.message}));
+      popupUI.error(t('app.errors.cant_save',{msg: err.message}));
     } finally {
       submit.disabled = false;
     }
@@ -452,14 +452,14 @@ function bindUI(){
   const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current });
     if(!name || name.trim() === current) return;
     try { await api.updateBoard(state.currentBoardId, name.trim()); els.boardTitle.title = els.boardTitle.textContent = name.trim(); await refreshBoards(); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
   });
   els.btnDeleteBoard.addEventListener('click', async () => {
     if(!state.currentBoardId) return;
     const ok = await confirmDialog('Удалить текущую доску безвозвратно?');
     if(!ok) return;
     try { await api.deleteBoard(state.currentBoardId); await refreshBoards(); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить доску: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить доску: ' + err.message)); }
   });
 
   // Board groups access dialog
@@ -473,7 +473,7 @@ function bindUI(){
       // Only board owner may manage access
       const board = state.boards.find(b => b.id === state.currentBoardId);
       if(!(state.user && board && board.created_by && state.user.id === board.created_by)){
-  alert(typeof t==='function'? t('app.errors.failed') : 'Только владелец доски может управлять доступом.');
+  popupUI.error(typeof t==='function'? t('app.errors.failed') : 'Только владелец доски может управлять доступом.');
         return;
       }
       groupsList.innerHTML = (typeof t==='function'? t('profile.loading') : 'Загрузка...'); dlgGroups.returnValue=''; dlgGroups.showModal();
@@ -570,7 +570,7 @@ function bindUI(){
       await api.updateCardFields(c.id, payload);
       if(state.currentCard === c) els.dlgCardView.close();
       renderBoard(state.currentBoardId);
-    } catch(err){ alert(t('app.errors.cant_save',{msg: err.message})); }
+    } catch(err){ popupUI.error(t('app.errors.cant_save',{msg: err.message})); }
     finally { els.btnSaveCardView.disabled = false; }
   });
   // Live preview on typing
@@ -579,7 +579,7 @@ function bindUI(){
     const c = state.currentCard; if(!c) return;
     const body = els.cvCommentText.value.trim(); if(!body) return;
     try { await api.addComment(c.id, body); els.cvCommentText.value=''; await loadComments(c.id); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить комментарий: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить комментарий: ' + err.message)); }
   });
 
   // Color dialog interactions
@@ -591,6 +591,27 @@ function bindUI(){
     });
     const clearBtn = els.formColor && els.formColor.querySelector('button[value="clear"]');
     if(clearBtn){ clearBtn.addEventListener('click', () => { els.dlgColor.dataset.selected = ''; els.dlgColor.close('ok'); }); }
+    const error = el('colorCustomError'), preview = el('colorCustomPreview');
+    const colorValue = () => /^#?[0-9a-f]{6}$/i.test(els.colorCustom.value.trim())
+      ? '#' + els.colorCustom.value.trim().replace(/^#/, '') : '';
+    function showColor(){
+      const color = colorValue();
+      preview.style.setProperty('--preview-color',color || 'transparent');
+      error.textContent = '';
+      els.colorCustom.removeAttribute('aria-invalid');
+    }
+    els.colorCustom.addEventListener('input', showColor);
+    els.formColor.addEventListener('submit', event => {
+      const color = colorValue();
+      if(!color){
+        event.preventDefault();
+        error.textContent = t('app.dialogs.color.invalid');
+        els.colorCustom.setAttribute('aria-invalid','true');
+        els.colorCustom.focus();
+        return;
+      }
+      els.colorCustom.value = color;
+    });
   }
 
   bindAssigneePicker();
@@ -666,7 +687,7 @@ async function openGroupsPanel(){
       userBtn.onclick = async () => {
         const name = (userNameEl.value||'').trim(); if(!name) return;
         try { await api.createMyGroup(name); userNameEl.value=''; await rerender(); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать группу: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать группу: ' + err.message)); }
       };
     }
   };
@@ -687,7 +708,7 @@ async function openGroupsPanel(){
         if(state.user && state.user.is_admin){ try { await api.adminDeleteGroup(id); } catch(e) { /* может не быть прав если это чужая группа */ } }
         await api.myDeleteGroup(id);
         await rerender();
-  }catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить: '+err.message)); }
+  }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить: '+err.message)); }
     }
     if(btn.dataset.act==='users'){
       // Открыть диалог управления участниками; если не админ системы — используем self-эндпоинты в обёртке
@@ -696,7 +717,7 @@ async function openGroupsPanel(){
     if(btn.dataset.act==='leave'){
   const ok = await confirmDialog(typeof t==='function'? t('app.groups_panel.confirm_leave') : 'Покинуть эту группу?'); if(!ok) return;
       try { await api.myLeaveGroup(id); await rerender(); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось выйти из группы: ' + err.message)); }
+  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось выйти из группы: ' + err.message)); }
     }
   };
 }
@@ -741,8 +762,8 @@ function openMembersDialogSelf(groupId){
   };
   list.onclick = async (e) => {
     const btn = e.target.closest('button'); if(!btn) return; const uid = parseInt(btn.dataset.id,10);
-  if(btn.dataset.act==='add'){ try{ await api.myAddUserToGroup(groupId, uid); await searchAndRender(); }catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить: '+err.message)); } }
-  if(btn.dataset.act==='rm'){ try{ await api.myRemoveUserFromGroup(groupId, uid); await searchAndRender(); }catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось убрать: '+err.message)); } }
+  if(btn.dataset.act==='add'){ try{ await api.myAddUserToGroup(groupId, uid); await searchAndRender(); }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить: '+err.message)); } }
+  if(btn.dataset.act==='rm'){ try{ await api.myRemoveUserFromGroup(groupId, uid); await searchAndRender(); }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось убрать: '+err.message)); } }
   };
   // Debounced search
   let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(searchAndRender, 250); };
@@ -788,8 +809,8 @@ function openMembersDialog(groupId){
   };
   list.onclick = async (e) => {
     const btn = e.target.closest('button'); if(!btn) return; const uid = parseInt(btn.dataset.id,10);
-  if(btn.dataset.act==='add'){ try{ await api.adminAddUserToGroup(groupId, uid); await searchAndRender(); }catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить: '+err.message)); } }
-  if(btn.dataset.act==='rm'){ try{ await api.adminRemoveUserFromGroup(groupId, uid); await searchAndRender(); }catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось убрать: '+err.message)); } }
+  if(btn.dataset.act==='add'){ try{ await api.adminAddUserToGroup(groupId, uid); await searchAndRender(); }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить: '+err.message)); } }
+  if(btn.dataset.act==='rm'){ try{ await api.adminRemoveUserFromGroup(groupId, uid); await searchAndRender(); }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось убрать: '+err.message)); } }
   };
   // Debounced search
   let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(searchAndRender, 250); };
@@ -882,6 +903,7 @@ function renderContextMenu(items, x, y){
   if(top + rect.height > window.innerHeight) top = Math.max(4, window.innerHeight - rect.height - 4);
   ctxMenuEl.style.left = left + 'px';
   ctxMenuEl.style.top = top + 'px';
+  popupUI.enter(ctxMenuEl,x,y);
   // focus first actionable item
   const first = ctxMenuEl.querySelector('li[role="menuitem"]:not(.disabled):not(.sep)');
   if(first) first.focus();
@@ -901,13 +923,13 @@ async function buildContextMenuItems(e){
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: async () => {
           const color = await pickColor(c?.color || ''); if(color === undefined) return;
           try { await api.updateCardFields(id, { color: color || '' }); if(c){ c.color = color || ''; const el = document.querySelector(`.card[data-id="${id}"]`); if(el){ if(c.color) el.style.setProperty('--clr', c.color); else el.style.removeProperty('--clr'); } } }
-          catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет карточки: ' + err.message)); }
+          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет карточки: ' + err.message)); }
         } },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_card') : 'Удалить карточку'), danger: true, action: async () => {
           const ok = await confirmDialog('Удалить карточку безвозвратно?'); if(!ok) return;
           try { await api.deleteCard(id); const el = document.querySelector(`.card[data-id="${id}"]`); if(el) el.remove(); const arr = state.cards.get(listId) || []; state.cards.set(listId, arr.filter(x=>x.id!==id)); }
-          catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить карточку: ' + err.message)); }
+          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить карточку: ' + err.message)); }
         } },
     ];
   }
@@ -922,20 +944,20 @@ async function buildContextMenuItems(e){
       const current = l?.title || targetList.querySelector('h3')?.textContent?.trim() || '';
       const name = await inputDialog({ title:'Переименование списка', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
           try { await api.updateList(listId, { title: name.trim() }); if(l){ l.title = name.trim(); } const h3 = targetList.querySelector('h3'); if(h3) h3.textContent = name.trim(); }
-          catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
+          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
         } },
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: async () => {
           const color = await pickColor(l?.color || ''); if(color === undefined) return;
           try { await api.updateList(listId, { color: color || '' }); if(l){ l.color = color || ''; } if(color) targetList.style.setProperty('--clr', color); else targetList.style.removeProperty('--clr'); }
-          catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет списка: ' + err.message)); }
+          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет списка: ' + err.message)); }
         } },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список'), danger: true, action: async () => {
           const ok = await confirmDialog('Удалить список и его карточки?'); if(!ok) return;
           try { await api.deleteList(listId); state.lists = state.lists.filter(x => x.id !== listId); state.cards.delete(listId); targetList.remove(); }
-          catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить список: ' + err.message)); }
+          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить список: ' + err.message)); }
         } },
     ];
   }
@@ -951,18 +973,18 @@ async function buildContextMenuItems(e){
       const current = b?.title || targetBoardLi.querySelector('.t')?.textContent?.trim() || '';
       const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
           try { await api.updateBoard(boardId, name.trim()); if(b){ b.title = name.trim(); } const t = targetBoardLi.querySelector('.t'); if(t) t.textContent = name.trim(); await refreshBoards(); }
-          catch(err){ alert('Не удалось переименовать: ' + err.message); }
+          catch(err){ popupUI.error('Не удалось переименовать: ' + err.message); }
         } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: async () => {
           const color = await pickColor(b?.color || ''); if(color === undefined) return;
           try { await api.setBoardColor(boardId, color || ''); if(b){ b.color = color || ''; } if(color) targetBoardLi.style.setProperty('--clr', color); else targetBoardLi.style.removeProperty('--clr'); }
-          catch(err){ alert('Не удалось сохранить цвет доски: ' + err.message); }
+          catch(err){ popupUI.error('Не удалось сохранить цвет доски: ' + err.message); }
         } },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_board') : 'Удалить доску'), danger: true, disabled: !isOwner, action: async () => {
           const ok = await confirmDialog('Удалить доску безвозвратно?'); if(!ok) return;
           try { await api.deleteBoard(boardId); await refreshBoards(); if(state.currentBoardId === boardId){ state.currentBoardId = null; els.boardTitle.textContent=''; els.lists.innerHTML=''; }
-          } catch(err){ alert('Не удалось удалить доску: ' + err.message); }
+          } catch(err){ popupUI.error('Не удалось удалить доску: ' + err.message); }
         } },
     ];
   }
@@ -985,18 +1007,18 @@ async function buildContextMenuItems(e){
       const current = els.boardTitle.textContent.trim();
       const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
             try { await api.updateBoard(boardId, name.trim()); els.boardTitle.title = els.boardTitle.textContent = name.trim(); await refreshBoards(); }
-            catch(err){ alert('Не удалось переименовать: ' + err.message); }
+            catch(err){ popupUI.error('Не удалось переименовать: ' + err.message); }
           } },
         { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: async () => {
             const color = await pickColor(b?.color || ''); if(color === undefined) return;
             try { await api.setBoardColor(boardId, color || ''); if(b){ b.color = color || ''; } await refreshBoards(); }
-            catch(err){ alert('Не удалось сохранить цвет доски: ' + err.message); }
+            catch(err){ popupUI.error('Не удалось сохранить цвет доски: ' + err.message); }
           } },
         { label: '---' },
         { label: (typeof t==='function'? t('app.ctx.delete_board') : 'Удалить доску'), danger: true, disabled: !isOwner, action: async () => {
             const ok = await confirmDialog('Удалить текущую доску безвозвратно?'); if(!ok) return;
             try { await api.deleteBoard(boardId); await refreshBoards(); }
-            catch(err){ alert('Не удалось удалить доску: ' + err.message); }
+            catch(err){ popupUI.error('Не удалось удалить доску: ' + err.message); }
           } },
       );
     } else {
@@ -1041,7 +1063,7 @@ async function duplicateCard(cardId, sourceListId, targetListId){
     }
     const cardsEl = document.querySelector(`.cards[data-list-id="${destListId}"]`);
     if(cardsEl){ renderListCardsTree(cardsEl, destListId); }
-  } catch(err){ alert('Не удалось дублировать карточку: ' + err.message); }
+  } catch(err){ popupUI.error('Не удалось дублировать карточку: ' + err.message); }
 }
 
 // Duplicate a list (title, color) and copy its cards
@@ -1074,7 +1096,7 @@ async function duplicateList(listId){
     // Copy cards sequentially
     const cards = state.cards.get(listId) || [];
     for(const c of cards){ try { await duplicateCard(c.id, listId, nl.id); } catch{} }
-  } catch(err){ alert('Не удалось дублировать список: ' + err.message); }
+  } catch(err){ popupUI.error('Не удалось дублировать список: ' + err.message); }
   finally { state.duplicationInProgress = false; }
 }
 
@@ -1094,7 +1116,7 @@ async function moveListPrompt(listId){
   if(idx === undefined || idx === null) return;
   const target = boards[parseInt(idx,10)]; if(!target) return;
   try { await api.moveList(listId, 1<<30, target.id); renderBoard(state.currentBoardId); }
-  catch(err){ alert('Не удалось переместить список: ' + err.message); }
+  catch(err){ popupUI.error('Не удалось переместить список: ' + err.message); }
 }
 
 // App-level dialogs
@@ -1135,7 +1157,7 @@ function selectDialog({ title, label, options }){
     const cancelBtn = els.formSelect.querySelector('button[value="cancel"][type="button"]');
     if(cancelBtn){ cancelBtn.onclick = () => { els.dlgSelect.close('cancel'); }; }
     els.dlgSelect.returnValue=''; els.dlgSelect.showModal();
-    setTimeout(()=>{ els.selectControl.focus(); }, 0);
+    setTimeout(()=>{ popupUI.focus(els.selectControl); }, 0);
   });
 }
 
@@ -1144,7 +1166,10 @@ function pickColor(current){
   return new Promise((resolve) => {
     if(!els.dlgColor){ resolve(undefined); return; }
   if('selected' in els.dlgColor.dataset){ delete els.dlgColor.dataset.selected; }
-    if(els.colorCustom){ els.colorCustom.value = (current && /^#([0-9a-f]{6})$/i.test(current)) ? current : '#3b82f6'; }
+    if(els.colorCustom){
+      els.colorCustom.value = (current && /^#([0-9a-f]{6})$/i.test(current)) ? current : '#3b82f6';
+      els.colorCustom.dispatchEvent(new Event('input',{bubbles:true}));
+    }
     const onClose = () => {
       els.dlgColor.removeEventListener('close', onClose);
       const rv = els.dlgColor.returnValue;
@@ -1201,7 +1226,7 @@ function renderBoardsList(){
         if(!(state.user && b.created_by && state.user.id === b.created_by)) return;
         const color = await pickColor(b.color || ''); if(color === undefined) return;
         try { await api.setBoardColor(b.id, color || ''); b.color = color || ''; if(b.color) li.style.setProperty('--clr', b.color); else li.style.removeProperty('--clr'); }
-        catch(err){ alert('Не удалось сохранить цвет: ' + err.message); }
+        catch(err){ popupUI.error('Не удалось сохранить цвет: ' + err.message); }
       });
       if(!(state.user && b.created_by && state.user.id === b.created_by)){
         colorBtn.disabled = true;
@@ -1287,7 +1312,7 @@ async function renderBoard(id, { preserveOnError = false } = {}){
     if(sse) { sse.close(); sse = null; }
     sse = new EventSource(`/api/boards/${id}/events`);
     sse.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch{} };
-  } catch(err){ if(stale() || preserveOnError) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); alert((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
+  } catch(err){ if(stale() || preserveOnError) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); popupUI.error((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
 }
 
 function onEvent(ev){
@@ -1401,7 +1426,7 @@ function buildListColumn(l){
     const title = titleEl.textContent.trim(); const old = l.title;
     if(title && title !== old){
       try { await api.updateList(l.id, {title}); l.title = title; }
-      catch(err){ alert('Не удалось сохранить заголовок: ' + err.message); titleEl.textContent = old; }
+      catch(err){ popupUI.error('Не удалось сохранить заголовок: ' + err.message); titleEl.textContent = old; }
     } else { titleEl.textContent = old; }
   });
 
@@ -1413,7 +1438,7 @@ function buildListColumn(l){
       state.lists = state.lists.filter(x => x.id !== l.id);
       state.cards.delete(l.id);
       col.remove();
-    } catch(err){ alert('Не удалось удалить список: ' + err.message); }
+    } catch(err){ popupUI.error('Не удалось удалить список: ' + err.message); }
   });
 
   col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
@@ -1427,7 +1452,7 @@ function buildListColumn(l){
       const color = await pickColor(l.color || '');
       if(color === undefined) return;
       try { await api.updateList(l.id, { color: color || '' }); l.color = color || ''; if(l.color) col.style.setProperty('--clr', l.color); else col.style.removeProperty('--clr'); }
-      catch(err){ alert('Не удалось сохранить цвет списка: ' + err.message); }
+      catch(err){ popupUI.error('Не удалось сохранить цвет списка: ' + err.message); }
     });
   }
 
@@ -1496,7 +1521,7 @@ function renderCard(c){
       const color = await pickColor(c.color || '');
       if(color === undefined) return;
       try { await api.updateCardFields(c.id, { color: color || '' }); c.color = color || ''; if(c.color) el.style.setProperty('--clr', c.color); else el.style.removeProperty('--clr'); }
-      catch(err){ alert('Не удалось сохранить цвет карточки: ' + err.message); }
+      catch(err){ popupUI.error('Не удалось сохранить цвет карточки: ' + err.message); }
     });
   }
   const shareBtn = el.querySelector('.btn-share');
@@ -1961,100 +1986,7 @@ function toLocalTextAndISO(iso){
   return { text, iso: d.toISOString() };
 }
 
-async function openDateTimePicker(initialISO){
-  return new Promise((resolve) => {
-    const initial = initialISO ? new Date(initialISO) : null;
-    const now = initial || new Date();
-    const localDay = (year, month, day) => {
-      const date = new Date(0);
-      date.setHours(0,0,0,0);
-      date.setFullYear(year, month, day);
-      return date;
-    };
-    let view = localDay(now.getFullYear(), now.getMonth(), 1);
-    let selected = initial ? localDay(now.getFullYear(), now.getMonth(), now.getDate()) : null;
-    const dialog = els.dlgDateTime;
-    // fill hours/minutes
-    els.dtHour.innerHTML = ''; els.dtMinute.innerHTML='';
-    for(let h=0; h<24; h++){ const o=document.createElement('option'); o.value=String(h); o.textContent=h.toString().padStart(2,'0'); els.dtHour.appendChild(o); }
-    for(let m=0; m<60; m+=1){ const o=document.createElement('option'); o.value=String(m); o.textContent=m.toString().padStart(2,'0'); els.dtMinute.appendChild(o); }
-    if(initial){ els.dtHour.value=String(initial.getHours()); els.dtMinute.value=String(initial.getMinutes()); }
-    else { els.dtHour.value=String(now.getHours()); els.dtMinute.value=String(Math.floor(now.getMinutes()/5)*5); }
-
-    const dayLabel = new Intl.DateTimeFormat(document.documentElement.lang || 'ru', {dateStyle:'full'});
-    const renderMonth = () => {
-      const monthNames = (typeof t==='function'? t('app.dialogs.datetime.month_names', null, true) : null) || ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-      els.dtMonth.textContent = `${monthNames[view.getMonth()]} ${view.getFullYear()}`;
-      const start = view;
-      const end = localDay(view.getFullYear(), view.getMonth()+1, 0);
-      els.dtPrev.disabled = view.getFullYear() <= 1 && view.getMonth() === 0;
-      els.dtNext.disabled = view.getFullYear() >= 9999 && view.getMonth() === 11;
-      const startDay = (start.getDay()+6)%7; // Mon=0
-      els.dtGrid.innerHTML = '';
-      const dows = (typeof t==='function'? t('app.dialogs.datetime.dow', null, true) : null) || ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-      for(const n of dows){ const s=document.createElement('div'); s.className='dow'; s.textContent=n; els.dtGrid.appendChild(s); }
-      for(let i=0;i<startDay;i++){ const sp=document.createElement('div'); els.dtGrid.appendChild(sp); }
-      const today = new Date(); today.setHours(0,0,0,0);
-      for(let day=1; day<=end.getDate(); day++){
-        const btn = document.createElement('button'); btn.type='button'; btn.textContent=String(day);
-        const cur = localDay(view.getFullYear(), view.getMonth(), day);
-        const active = selected?.getTime() === cur.getTime();
-        btn.setAttribute('aria-label', dayLabel.format(cur));
-        btn.setAttribute('aria-pressed', String(active));
-        btn.classList.toggle('selected', active);
-        if(cur.getTime()===today.getTime()){
-          btn.classList.add('today');
-          btn.setAttribute('aria-current','date');
-        }
-        btn.addEventListener('click', () => {
-          selected = cur;
-          const previous = els.dtGrid.querySelector('button.selected');
-          if(previous){
-            previous.classList.remove('selected');
-            previous.setAttribute('aria-pressed','false');
-          }
-          btn.classList.add('selected');
-          btn.setAttribute('aria-pressed','true');
-        });
-        els.dtGrid.appendChild(btn);
-      }
-    };
-    renderMonth();
-    els.dtPrev.onclick = () => { view = localDay(view.getFullYear(), view.getMonth()-1, 1); renderMonth(); };
-    els.dtNext.onclick = () => { view = localDay(view.getFullYear(), view.getMonth()+1, 1); renderMonth(); };
-    const finish = (result, returnValue) => {
-      dialog.removeEventListener('cancel', onCancel);
-      dialog.removeEventListener('close', onClose);
-      if(dialog.open) dialog.close(returnValue);
-      resolve(result);
-    };
-    const onCancel = event => { event.preventDefault(); finish(undefined, 'cancel'); };
-    const onClose = () => { if(!dialog.open) finish(undefined, 'cancel'); };
-    els.btnDtOk.onclick = () => {
-      const date = new Date(selected || view);
-      const hour = Number(els.dtHour.value), minute = Number(els.dtMinute.value);
-      // Applying an unchanged date must preserve the exact instant, including
-      // seconds and the offset of an ambiguous hour when DST ends.
-      if(initial && date.getFullYear() === initial.getFullYear() &&
-         date.getMonth() === initial.getMonth() && date.getDate() === initial.getDate() &&
-         hour === initial.getHours() && minute === initial.getMinutes()){
-        finish(initialISO, 'ok');
-      } else {
-        date.setHours(hour, minute, 0, 0);
-        finish(date.toISOString(), 'ok');
-      }
-    };
-    els.btnDtCancel.onclick = () => finish(undefined, 'cancel');
-    els.btnDtClear.onclick = () => finish('', 'ok');
-    // Settle explicit actions before another interaction can open the dialog.
-    // The queued close event may belong to an earlier invocation.
-    dialog.addEventListener('cancel', onCancel);
-    dialog.addEventListener('close', onClose);
-    dialog.returnValue=''; dialog.showModal();
-    const focusDay = els.dtGrid.querySelector('button.selected') || els.dtGrid.querySelector('button.today');
-    (focusDay || els.dtGrid.querySelector('button')).focus({preventScroll:true});
-  });
-}
+const openDateTimePicker = initialISO => popupCalendar.choose(initialISO);
 
 function getDragAfterElement(container, y){
   const els = [...container.children].filter(x => x.classList && x.classList.contains('card') && !x.classList.contains('dragging'));
@@ -2105,7 +2037,7 @@ function enableListsDnD(listColumn){
     const siblings = [...document.querySelectorAll('.lists .list')];
     const newIndex = siblings.findIndex(x => x.dataset.id == listColumn.dataset.id);
     const id = parseInt(listColumn.dataset.id, 10);
-    try { await api.moveList(id, newIndex); } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
+    try { await api.moveList(id, newIndex); } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     listColumn.draggable = false;
   });
   const container = document.querySelector('.lists');
@@ -2141,7 +2073,7 @@ function enableListsDnD(listColumn){
       const after = getDragAfterList(container, e.clientX);
       const cols = [...container.querySelectorAll('.list')];
       const newIndex = (after ? cols.indexOf(after) : cols.length);
-      try{ await api.moveList(Number(payload.id), newIndex, state.currentBoardId); }catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
+      try{ await api.moveList(Number(payload.id), newIndex, state.currentBoardId); }catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     });
     container.dataset.dndListsAttached = '1';
   }
@@ -2264,7 +2196,7 @@ function ensureTouchColumnDnD(){
           root.insertBefore(column, before);
         }
         await renderBoard(board, {preserveOnError: true});
-        if(board === state.currentBoardId) alert(t('app.errors.cant_move', {msg: err.message}));
+        if(board === state.currentBoardId) popupUI.error(t('app.errors.cant_move', {msg: err.message}));
       }
     } finally { saving = false; }
   });
@@ -2361,7 +2293,7 @@ function enableBoardsDnD(){
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){
       const listId = parseInt(draggingList.dataset.id, 10);
-      try { await api.moveList(listId, 1<<30, targetBoardId); state.dragListCrossDrop = true; } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
+      try { await api.moveList(listId, 1<<30, targetBoardId); state.dragListCrossDrop = true; } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
       return;
     }
     // Внешний dnd списка: принимаем только наш кастомный MIME или префиксованный fallback
@@ -2375,7 +2307,7 @@ function enableBoardsDnD(){
       }
     }catch{}
     if(payload && payload.kind==='list'){
-      try { await api.moveList(Number(payload.id), 1<<30, targetBoardId); } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
+      try { await api.moveList(Number(payload.id), 1<<30, targetBoardId); } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     }
   });
 }
@@ -2694,7 +2626,7 @@ async function moveDroppedCard(cardId, listId, parentId, beforeId){
     if(boardId === state.currentBoardId && source && state.cards.has(source.listId)){
       applyLocalCardMove(cardId, source.listId, parent, next);
     }
-    alert(t('app.errors.cant_move', {msg:err.message}));
+    popupUI.error(t('app.errors.cant_move', {msg:err.message}));
   } finally {
     pendingCardMoves.delete(cardId);
     if(boardId === state.currentBoardId) await renderBoard(boardId);
@@ -2735,13 +2667,13 @@ async function shareCard(card){
     const res = await api.getOrCreateShare(card.id);
     const url = res && (res.url || (location.origin + '/share/' + (res.token||'')));
     if(!url){ throw new Error('no url'); }
-    await copyToClipboard(url);
+    if(!await copyToClipboard(url)) return;
     // lightweight toast
     const msg = (typeof t==='function'? t('app.share.link_copied') : 'Ссылка скопирована');
     showToast(msg);
   }catch(err){
     const fallback = (typeof t==='function'? t('app.share.copy_failed',{msg: err.message}) : ('Не удалось скопировать ссылку: '+err.message));
-    alert(fallback);
+    popupUI.error(fallback);
   }
 }
 
@@ -2750,7 +2682,7 @@ async function copyToClipboard(text){
   try{
     if(navigator.clipboard && navigator.clipboard.writeText){
       await navigator.clipboard.writeText(String(text));
-      return;
+      return true;
     }
   }catch{}
   // Fallback via hidden textarea
@@ -2758,18 +2690,10 @@ async function copyToClipboard(text){
   ta.value = String(text);
   ta.style.position='fixed'; ta.style.opacity='0'; ta.style.left='-9999px'; ta.setAttribute('readonly','readonly');
   document.body.appendChild(ta); ta.select();
-  try{ if(!document.execCommand('copy')) throw new Error(t('app.share.clipboard')); } finally { document.body.removeChild(ta); }
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch {} finally { ta.remove(); }
+  if(!copied) await popupUI.copy(t('app.refs.manual'), text);
+  return copied;
 }
 
-function showToast(message){
-  const div = document.createElement('div');
-  div.className = 'toast';
-  div.setAttribute('role', 'status');
-  div.textContent = message;
-  // minimal styling inline to avoid CSS changes
-  div.style.position='fixed'; div.style.bottom='16px'; div.style.left='50%'; div.style.transform='translateX(-50%)';
-  div.style.background='rgba(0,0,0,0.8)'; div.style.color='#fff'; div.style.padding='8px 12px'; div.style.borderRadius='8px';
-  div.style.fontSize='13px'; div.style.zIndex='10000'; div.style.pointerEvents='none';
-  document.body.appendChild(div);
-  setTimeout(()=>{ div.style.transition='opacity .3s ease'; div.style.opacity='0'; setTimeout(()=>div.remove(), 350); }, 900);
-}
+function showToast(message){ popupUI.notice(message); }

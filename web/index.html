@@ -9,8 +9,10 @@
   <script src="/web/material.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css?v=10">
   <link rel="stylesheet" href="/web/material.css?v=3">
+  <link rel="stylesheet" href="/web/popups.css?v=1">
+  <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/card-refs.js" defer></script>
+  <script src="/web/card-refs.js?v=2" defer></script>
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
@@ -376,9 +378,12 @@
         <button type="button" class="swatch" data-color="#14b8a6" style="--c:#14b8a6" title="" data-t-title="app.dialogs.color.teal"></button>
         <button type="button" class="swatch" data-color="#f43f5e" style="--c:#f43f5e" title="" data-t-title="app.dialogs.color.crimson"></button>
       </div>
-      <label><span data-t="app.dialogs.color.custom">Произвольный цвет</span>
-        <input id="colorCustom" type="color" value="#3b82f6">
-      </label>
+      <label for="colorCustom" data-t="app.dialogs.color.custom">Произвольный цвет</label>
+      <div class="popup-color">
+        <input id="colorCustom" type="text" maxlength="7" autocomplete="off" autocapitalize="none" spellcheck="false" value="#3b82f6" placeholder="#RRGGBB" aria-describedby="colorCustomError">
+        <span id="colorCustomPreview" aria-hidden="true"></span>
+      </div>
+      <p id="colorCustomError" class="popup-field-error" role="alert"></p>
       <menu>
         <button type="button" value="clear" class="btn" data-t="app.dialogs.datetime.clear">Сбросить</button>
         <button value="ok" class="btn primary" data-t="app.dialogs.apply">Применить</button>
@@ -447,6 +452,7 @@
   </svg>
 
   <script src="/web/card-history.js" defer></script>
-  <script src="/web/app.js?v=12" defer></script>
+  <script src="/web/calendar-popup.js?v=1" defer></script>
+  <script src="/web/app.js?v=13" defer></script>
 </body>
 </html>

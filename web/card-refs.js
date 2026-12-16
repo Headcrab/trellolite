@@ -47,21 +47,14 @@
         field.select();
         if (!document.execCommand('copy')) throw new Error();
       } catch {
-        window.prompt(tr('manual'), text);
+        await popupUI.copy(tr('manual'), text);
         return;
       } finally {
         field.remove();
         button.focus({preventScroll:true});
       }
     }
-    const status = document.createElement('div');
-    status.className = 'ref-status';
-    status.setAttribute('role','status');
-    const parent = button.closest('dialog') || document.body;
-    parent.querySelector(':scope > .ref-status')?.remove();
-    parent.append(status);
-    status.textContent = link ? tr('linkCopied') : tr('copied',{code});
-    setTimeout(() => status.remove(), 1800);
+    popupUI.notice(link ? tr('linkCopied') : tr('copied',{code}));
   }
 
   function button(code, link = false) {

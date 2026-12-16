@@ -11,9 +11,12 @@
   <link rel="stylesheet" href="/web/styles.css?v=6">
   <link rel="stylesheet" href="/web/analytics.css">
   <link rel="stylesheet" href="/web/material.css?v=2">
+  <link rel="stylesheet" href="/web/popups.css?v=1">
+  <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/card-refs.js" defer></script>
-  <script src="/web/analytics.js?v=6" defer></script>
+  <script src="/web/card-refs.js?v=2" defer></script>
+  <script src="/web/calendar-popup.js?v=1" defer></script>
+  <script src="/web/analytics.js?v=7" defer></script>
 </head>
 <body>
   <header class="mast">
@@ -40,9 +43,9 @@
         <button type="button" data-preset="quarter" data-t="report.quarter">Квартал</button>
       </div>
       <div class="dates">
-        <input type="date" id="from" data-t-aria-label="report.from" required min="0001-01-01" max="9999-12-31">
+        <input type="date" id="from" data-calendar-field data-t-aria-label="report.from" required min="0001-01-01" max="9999-12-31">
         <span aria-hidden="true">→</span>
-        <input type="date" id="to" data-t-aria-label="report.to" required min="0001-01-01" max="9999-12-31">
+        <input type="date" id="to" data-calendar-field data-t-aria-label="report.to" required min="0001-01-01" max="9999-12-31">
         <button class="btn primary" id="applyRange" data-t="report.apply">Показать</button>
       </div>
     </form>
@@ -133,8 +136,8 @@
     <form id="scheduleForm">
       <h3 id="scheduleTitle" data-t="report.edit">Плановые даты</h3>
       <p id="taskName"></p>
-      <label><span data-t="report.start">Начало</span><input type="date" min="0001-01-01" max="9999-12-31" id="startDate"></label>
-      <label><span id="dueLabel"></span><input type="datetime-local" id="dueAt" min="0001-01-01T00:00" max="9999-12-31T23:59"></label>
+      <label><span data-t="report.start">Начало</span><input type="date" min="0001-01-01" max="9999-12-31" id="startDate" data-calendar-field></label>
+      <label><span id="dueLabel"></span><input type="datetime-local" id="dueAt" data-calendar-field min="0001-01-01T00:00" max="9999-12-31T23:59"></label>
       <p class="note" data-t="report.clear"></p>
       <p role="alert" id="scheduleError"></p>
       <menu>
@@ -143,5 +146,30 @@
       </menu>
     </form>
   </dialog>
+  <dialog aria-labelledby="dlgDateTimeHeading" id="dlgDateTime">
+    <div class="dialog-body">
+      <h3 id="dlgDateTimeHeading" data-t="app.dialogs.datetime.title">Дата и время</h3>
+      <div class="dt-header">
+        <button type="button" class="btn icon" id="dtPrev" title="" data-t-title="app.dialogs.datetime.prev" aria-label="" data-t-aria-label="app.dialogs.datetime.prev">‹</button>
+        <div class="dt-month" id="dtMonth" aria-live="polite"></div>
+        <button type="button" class="btn icon" id="dtNext" title="" data-t-title="app.dialogs.datetime.next" aria-label="" data-t-aria-label="app.dialogs.datetime.next">›</button>
+      </div>
+      <div class="dt-grid" id="dtGrid"></div>
+      <div class="dt-time">
+        <label><span data-t="app.dialogs.datetime.hours">Часы</span>
+          <select id="dtHour"></select>
+        </label>
+        <label><span data-t="app.dialogs.datetime.minutes">Минуты</span>
+          <select id="dtMinute"></select>
+        </label>
+      </div>
+      <menu>
+        <button type="button" id="btnDtClear" class="btn" data-t="app.dialogs.datetime.clear">Сбросить</button>
+        <button type="button" id="btnDtCancel" class="btn" data-t="app.dialogs.datetime.cancel">Отмена</button>
+        <button type="button" id="btnDtOk" class="btn primary" data-t="app.dialogs.datetime.apply">Применить</button>
+      </menu>
+    </div>
+  </dialog>
+
 </body>
 </html>

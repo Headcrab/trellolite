@@ -403,7 +403,12 @@
       if (tokenDialog.open) $('copyStatus').textContent = tr('copyHint');
     }
   });
-  $('doneKey').addEventListener('click', () => tokenDialog.close());
+  function closeToken(){
+    clearToken();
+    tokenDialog.close();
+  }
+  $('doneKey').addEventListener('click', closeToken);
+  tokenDialog.addEventListener('cancel', event => { event.preventDefault(); closeToken(); });
   tokenDialog.addEventListener('close', clearToken);
   window.addEventListener('pagehide', () => {
     clearToken();

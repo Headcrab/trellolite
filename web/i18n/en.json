@@ -316,6 +316,7 @@
       "input": { "title": "Input", "label": "Value" },
       "select": { "title": "Selection", "label": "Select" },
       "color": {
+        "invalid": "Enter six hex digits, for example #3B82F6.",
         "title": "Color",
         "none": "No color",
         "red": "Red",

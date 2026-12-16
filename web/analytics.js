@@ -50,6 +50,8 @@
   }
   function setDates(name) {
     [$('from').value, $('to').value] = preset(name);
+    popupCalendar.sync('from');
+    popupCalendar.sync('to');
   }
   function rangeSelection() {
     for (const b of document.querySelectorAll('[data-preset]')) {
@@ -343,6 +345,8 @@
     $('startDate').value = card.start_date || '';
     $('dueLabel').textContent = tr('due') + ' · ' + zone;
     $('dueAt').value = localTime(card.due_at);
+    popupCalendar.sync('startDate');
+    popupCalendar.sync('dueAt');
     $('scheduleError').textContent = '';
     $('schedule').showModal();
   }
