@@ -100,8 +100,9 @@ func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request, s boardScop
 		writeError(w, 403, "forbidden")
 		return
 	}
-	if err := a.store.MoveList(humanActor(r.Context(), s.user), id, req.TargetBoardID, req.NewIndex); err != nil {
-		if errors.Is(err, ineligibleAssignee) {
+	appliedIndex, err := a.store.moveList(humanActor(r.Context(), s.user), id, srcBid, req.TargetBoardID, req.NewIndex)
+	if err != nil {
+		if errors.Is(err, ineligibleAssignee) || errors.Is(err, conflict) {
 			agentFailure(w, err)
 			return
 		}
@@ -115,7 +116,7 @@ func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request, s boardScop
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 	if dstBid, e := a.store.BoardIDByList(r.Context(), id); e == nil {
-		a.bus.Publish(Event{Type: "list.moved", Entity: "list", BoardID: dstBid, ListID: &id, Payload: map[string]any{"id": id, "new_index": req.NewIndex}})
+		a.bus.Publish(Event{Type: "list.moved", Entity: "list", BoardID: dstBid, ListID: &id, Payload: map[string]any{"id": id, "new_index": appliedIndex}})
 		if srcBid != 0 && srcBid != dstBid {
 			a.bus.Publish(Event{Type: "list.deleted", Entity: "list", BoardID: srcBid, ListID: &id, Payload: map[string]any{"id": id}})
 		}

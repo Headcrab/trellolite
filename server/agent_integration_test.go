@@ -43,7 +43,7 @@ func TestAgentContract(t *testing.T) {
 			}
 		}
 	}
-	if ops != 16 {
+	if ops != 17 {
 		t.Fatalf("spec has %d operations", ops)
 	}
 }

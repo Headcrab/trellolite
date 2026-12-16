@@ -109,6 +109,7 @@ type agentCall struct {
 	agentOp
 	key                 agentKey
 	id, boardID, listID int64
+	movedIndex          int
 }
 
 func (a *api) agentRoutes(mux *http.ServeMux) {
@@ -130,6 +131,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"POST /api/v1/boards":              {"board.created", -1, 201},
 		"POST /api/v1/boards/{id}/lists":   {"list.created", boardResourceID, 201},
 		"PATCH /api/v1/lists/{id}":         {"list.updated", listResourceID, 200},
+		"POST /api/v1/lists/{id}/move":     {"list.moved", listResourceID, 200},
 		"POST /api/v1/lists/{id}/cards":    {"card.created", listResourceID, 201},
 		"PATCH /api/v1/cards/{id}":         {"card.updated", cardResourceID, 200},
 		"POST /api/v1/cards/{id}/move":     {"card.moved", cardResourceID, 200},
@@ -329,6 +331,9 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	switch c.action {
 	case "board.created":
 		return // new boards have no subscribers
+	case "list.moved":
+		event.ListID = &c.id
+		event.Payload = map[string]any{"id": c.id, "new_index": c.movedIndex}
 	case "card.moved", "card.updated", "list.updated":
 		event.Payload = map[string]int64{"id": c.id}
 	}

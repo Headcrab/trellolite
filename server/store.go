@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -333,7 +334,19 @@ func listsByBoard(ctx context.Context, db queryer, boardID int64) ([]List, error
 }
 
 func (s *Store) CreateList(ctx context.Context, boardID int64, title string) (List, error) {
-	return createList(ctx, s.db, boardID, title)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return List{}, err
+	}
+	defer tx.Rollback()
+	if err = lockListBoard(ctx, tx, boardID); err != nil {
+		return List{}, err
+	}
+	list, err := createList(ctx, tx, boardID, title)
+	if err != nil {
+		return List{}, err
+	}
+	return list, tx.Commit()
 }
 
 func createList(ctx context.Context, db queryer, boardID int64, title string) (List, error) {
@@ -1266,108 +1279,115 @@ update cards set list_id=$2, parent_card_id=case when id=$1 then null else paren
 	return errors.New("move failed after renumber")
 }
 
-// MoveList moves a list within its board or to another board at given index
-func (s *Store) MoveList(ctx context.Context, listID int64, targetBoardID int64, newIndex int) error {
-	attempts := 0
-retry:
-	var boardID int64
-	var pos int64
-	if err := s.db.QueryRowContext(ctx, `select board_id, pos from lists where id=$1`, listID).Scan(&boardID, &pos); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
+// MoveList moves a list within its board or to another board at a given index.
+func (s *Store) MoveList(ctx context.Context, listID, targetBoardID int64, newIndex int) error {
+	_, err := s.moveList(ctx, listID, 0, targetBoardID, newIndex)
+	return err
+}
+
+func lockListBoard(ctx context.Context, tx *sql.Tx, boardID int64) error {
+	var id int64
+	err := tx.QueryRowContext(ctx, "select id from boards where id=$1 for update", boardID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
 	}
+	return err
+}
+
+// Cookie writers share the same board locks and ordering rule as bearer
+// writers. Cross-board moves remain limited to the existing human route.
+func (s *Store) moveList(ctx context.Context, listID, sourceBoardID, targetBoardID int64, newIndex int) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	if err = setHumanHistory(ctx, tx); err != nil {
-		return err
+		return 0, err
 	}
-	// change board if requested
-	if targetBoardID != 0 && targetBoardID != boardID {
-		if _, err = tx.ExecContext(ctx, `update lists set board_id=$1 where id=$2`, targetBoardID, listID); err != nil {
-			_ = tx.Rollback()
-			return err
+	if sourceBoardID == 0 {
+		err = tx.QueryRowContext(ctx, "select board_id from lists where id=$1", listID).Scan(&sourceBoardID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if targetBoardID == 0 {
+		targetBoardID = sourceBoardID
+	}
+	if err = lockListBoard(ctx, tx, min(sourceBoardID, targetBoardID)); err != nil {
+		return 0, err
+	}
+	if sourceBoardID != targetBoardID {
+		if err = lockListBoard(ctx, tx, max(sourceBoardID, targetBoardID)); err != nil {
+			return 0, err
+		}
+	}
+	var currentBoard int64
+	err = tx.QueryRowContext(ctx, "select board_id from lists where id=$1 for update", listID).Scan(&currentBoard)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if currentBoard != sourceBoardID {
+		return 0, conflict
+	}
+	if targetBoardID != sourceBoardID {
+		if _, err = tx.ExecContext(ctx, "update lists set board_id=$1 where id=$2", targetBoardID, listID); err != nil {
+			return 0, err
 		}
 		if err = checkMovedAssignments(ctx, tx, targetBoardID, listID, 0); err != nil {
-			return err
+			return 0, err
 		}
-		boardID = targetBoardID
 	}
-	rows, err := tx.QueryContext(ctx, `select pos from lists where board_id=$1 and id<>$2 order by pos, id`, boardID, listID)
+	index, err := reorderListTx(ctx, tx, targetBoardID, listID, newIndex, nil)
 	if err != nil {
-		_ = tx.Rollback()
-		return err
+		return 0, err
+	}
+	return index, tx.Commit()
+}
+
+// The caller holds the destination board lock. The index is zero-based in
+// the final order; positions are normalized atomically without sparse gaps
+// or ambiguity when old sibling positions were identical.
+func reorderListTx(ctx context.Context, tx *sql.Tx, boardID, listID int64, newIndex int, expectedIndex *int) (int, error) {
+	rows, err := tx.QueryContext(ctx, "select id from lists where board_id=$1 order by pos,id for update", boardID)
+	if err != nil {
+		return 0, err
 	}
 	defer rows.Close()
-	var positions []int64
+	var ids []int64
 	for rows.Next() {
-		var p int64
-		if err = rows.Scan(&p); err != nil {
-			_ = tx.Rollback()
-			return err
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			return 0, err
 		}
-		positions = append(positions, p)
+		ids = append(ids, id)
 	}
 	if err = rows.Err(); err != nil {
-		_ = tx.Rollback()
-		return err
+		return 0, err
 	}
-	if newIndex < 0 {
-		newIndex = 0
+	rows.Close()
+	from := slices.Index(ids, listID)
+	if from < 0 {
+		return 0, ErrNotFound
 	}
-	if newIndex > len(positions) {
-		newIndex = len(positions)
+	if expectedIndex != nil && *expectedIndex != from {
+		return 0, conflict
 	}
-	var beforePos, afterPos *int64
-	if newIndex > 0 {
-		v := positions[newIndex-1]
-		beforePos = &v
+	newIndex = max(0, min(newIndex, len(ids)-1))
+	if from != newIndex {
+		ids = slices.Insert(slices.Delete(ids, from, from+1), newIndex, listID)
 	}
-	if newIndex < len(positions) {
-		v := positions[newIndex]
-		afterPos = &v
-	}
-	var newPos int64
-	switch {
-	case beforePos == nil && afterPos == nil:
-		newPos = 1000
-	case beforePos != nil && afterPos == nil:
-		newPos = *beforePos + 1000
-	case beforePos == nil && afterPos != nil:
-		newPos = *afterPos - 500
-		if newPos <= 0 {
-			newPos = 1
-		}
-	default:
-		gap := (*afterPos - *beforePos)
-		if gap <= 1 {
-			if err = renumberListPositions(ctx, tx, boardID); err != nil {
-				_ = tx.Rollback()
-				return err
-			}
-			if err = tx.Commit(); err != nil {
-				return err
-			}
-			attempts++
-			if attempts < 2 {
-				goto retry
-			}
-			return errors.New("move list failed after renumber")
-		}
-		newPos = *beforePos + gap/2
-	}
-	if _, err = tx.ExecContext(ctx, `update lists set pos=$1 where id=$2`, newPos, listID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return nil
+	_, err = tx.ExecContext(ctx, `
+        update lists l set pos=o.n*1000
+        from unnest($2::bigint[]) with ordinality o(id,n)
+        where l.board_id=$1 and l.id=o.id and l.pos<>o.n*1000`, boardID, ids)
+	return newIndex, err
 }
 
 // MoveBoard reorders a board among all boards
@@ -1478,33 +1498,6 @@ func renumberPositions(ctx context.Context, tx *sql.Tx, listID int64) error {
 	pos := int64(1000)
 	for _, id := range ids {
 		if _, err := tx.ExecContext(ctx, `update cards set pos=$1 where id=$2`, pos, id); err != nil {
-			return err
-		}
-		pos += 1000
-	}
-	return nil
-}
-
-func renumberListPositions(ctx context.Context, tx *sql.Tx, boardID int64) error {
-	rows, err := tx.QueryContext(ctx, `select id from lists where board_id=$1 order by pos, id`, boardID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	pos := int64(1000)
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `update lists set pos=$1 where id=$2`, pos, id); err != nil {
 			return err
 		}
 		pos += 1000

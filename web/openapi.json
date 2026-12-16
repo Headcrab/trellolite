@@ -140,6 +140,23 @@
         }
       }
     },
+    "/lists/{id}/move": {
+      "post": {
+        "operationId": "moveList",
+        "summary": "Reorder a list within its current board. Requires write access.",
+        "parameters": [{"$ref":"#/components/parameters/resourceId"},{"$ref":"#/components/parameters/idempotencyKey"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ListMove"}}}},
+        "responses": {
+          "200": {
+            "description":"OK",
+            "content":{"application/json":{"schema":{"$ref":"#/components/schemas/List"}}},
+            "headers":{"Idempotency-Replayed":{"description":"true on replay","schema":{"type":"boolean"}}}
+          },
+          "409": {"$ref":"#/components/responses/Error"},
+          "default": {"$ref":"#/components/responses/Error"}
+        }
+      }
+    },
     "/lists/{id}/cards": {
       "post": {
         "operationId": "createCard",
@@ -402,6 +419,15 @@
           }
         },
         "required": ["title"]
+      },
+      "ListMove": {
+        "type":"object",
+        "additionalProperties":false,
+        "required":["new_index"],
+        "properties":{
+          "new_index":{"type":"integer","minimum":0,"description":"Zero-based final index among lists on this board; beyond the end appends."},
+          "expected_index":{"type":"integer","minimum":0,"description":"Observed current index of the dragged list. Returns 409 if stale."}
+        }
       },
       "ListName": {
         "type": "object",

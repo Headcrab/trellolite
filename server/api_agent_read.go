@@ -79,7 +79,7 @@ func (c *agentCall) result() (any, error) {
 			groups[card.ListID] = append(groups[card.ListID], card)
 		}
 		return map[string]any{"board": board, "lists": lists, "cards": groups}, nil
-	case "list.created", "list.updated":
+	case "list.created", "list.updated", "list.moved":
 		var l List
 		err := c.tx.QueryRowContext(c.ctx, `select id,board_id,title,coalesce(color,''),pos,created_at
             from lists where board_id=$1 and id=$2`, c.boardID, c.id).Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt)

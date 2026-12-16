@@ -57,6 +57,17 @@ func (c *agentCall) apply(body []byte) error {
 		}
 		_, err := c.tx.ExecContext(c.ctx, "update lists set title=$1 where id=$2 and board_id=$3", title, c.id, c.boardID)
 		return err
+	case "list.moved":
+		var req struct {
+			NewIndex      *int `json:"new_index"`
+			ExpectedIndex *int `json:"expected_index"`
+		}
+		if agentDecode(body, &req) != nil || req.NewIndex == nil || *req.NewIndex < 0 || (req.ExpectedIndex != nil && *req.ExpectedIndex < 0) {
+			return badInput
+		}
+		var err error
+		c.movedIndex, err = reorderListTx(c.ctx, c.tx, c.boardID, c.id, *req.NewIndex, req.ExpectedIndex)
+		return err
 	case "card.created", "card.updated":
 		return c.writeCard(body)
 	case "card.moved":
