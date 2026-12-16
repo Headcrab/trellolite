@@ -282,3 +282,30 @@ html[data-material="glass"] :is(button, a, input, select, textarea, summary, lab
   html[data-material="glass"] body { background: white; color: black }
   html[data-material="glass"] :is(.panel, .figures > div) { background: white; box-shadow: none }
 }
+
+html[data-material="glass"] .assignee-trigger {
+  border-radius:999px; border-color:color-mix(in srgb,var(--border) 72%,var(--glass-glint));
+  background:var(--glass-highlight),var(--glass-dense);
+  box-shadow:var(--glass-rim),0 2px 6px color-mix(in srgb,var(--glass-shadow) 9%,transparent);
+  padding-inline:14px;
+}
+html[data-material="glass"] .assignee-trigger:hover:enabled { border-color:var(--accent) }
+html[data-material="glass"] .assignee-option { border-radius:16px }
+html[data-material="glass"] .assignee-option[aria-selected="true"] {
+  background:var(--glass-highlight),color-mix(in srgb,var(--accent) 14%,var(--panel));
+  box-shadow:var(--glass-rim),0 2px 6px color-mix(in srgb,var(--glass-shadow) 15%,transparent);
+}
+/* Read the directory through one frosted surface, not two overlapping text layers. */
+html[data-material="glass"] #dlgAssignee {
+  background:var(--glass-highlight),color-mix(in srgb,var(--panel) 94%,transparent);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-material="glass"] #dlgAssignee[open] {
+    -webkit-backdrop-filter:blur(11px) saturate(1.12);
+    backdrop-filter:blur(11px) saturate(1.12);
+  }
+}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce),(forced-colors:active){
+  html[data-material="glass"] #dlgAssignee { background:var(--panel); box-shadow:none }
+  html[data-material="glass"] #dlgAssignee[open] { -webkit-backdrop-filter:none; backdrop-filter:none }
+}

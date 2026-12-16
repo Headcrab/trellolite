@@ -7,8 +7,8 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=9">
-  <link rel="stylesheet" href="/web/material.css?v=2">
+  <link rel="stylesheet" href="/web/styles.css?v=10">
+  <link rel="stylesheet" href="/web/material.css?v=3">
   <script src="/web/i18n/i18n.js" defer></script>
   <script src="/web/card-refs.js" defer></script>
 </head>
@@ -179,9 +179,12 @@
             <input id="cardDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </div>
         </div>
-        <div class="form-group">
-          <label for="cardAssignee" data-t="app.dialogs.card.assignee">Исполнитель</label>
-          <select id="cardAssignee" aria-describedby="cardAssigneeHint"></select>
+        <div class="form-group assignee-field">
+          <label id="cardAssigneeLabel" for="cardAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
+          <select id="cardAssignee" hidden></select>
+          <button id="cardAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cardAssigneeLabel cardAssigneeValue" aria-describedby="cardAssigneeHint" disabled>
+            <bdi id="cardAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
+          </button>
           <small id="cardAssigneeHint" class="assignment-hint" role="status"></small>
         </div>
 
@@ -216,10 +219,14 @@
           <input id="cvDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
         </label>
       </div>
-      <label id="assigneeField"><span data-t="app.dialogs.card.assignee">Исполнитель</span>
-        <select id="cvAssignee" aria-describedby="cvAssigneeHint"></select>
-      </label>
-      <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
+      <div id="assigneeField" class="assignee-field">
+        <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
+        <select id="cvAssignee" hidden></select>
+        <button id="cvAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cvAssigneeLabel cvAssigneeValue" aria-describedby="cvAssigneeHint" disabled>
+          <bdi id="cvAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
+        </button>
+        <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
+      </div>
       <section>
         <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
         <ul id="cvComments"></ul>
@@ -238,6 +245,14 @@
         <button id="btnSaveCardView" class="btn primary" data-t="app.dialogs.card.save">Сохранить</button>
       </menu>
     </div>
+  </dialog>
+
+  <dialog id="dlgAssignee" aria-labelledby="dlgAssigneeHeading">
+    <h3 id="dlgAssigneeHeading" data-t="app.dialogs.card.assignee">Исполнитель</h3>
+    <div id="assigneeChoices" role="listbox" aria-labelledby="dlgAssigneeHeading"></div>
+    <menu>
+      <button id="cancelAssignee" class="btn" type="button" data-t="app.dialogs.cancel">Отмена</button>
+    </menu>
   </dialog>
 
   <dialog id="archiveConfirm" aria-labelledby="archiveConfirmTitle">
@@ -432,6 +447,6 @@
   </svg>
 
   <script src="/web/card-history.js" defer></script>
-  <script src="/web/app.js?v=11" defer></script>
+  <script src="/web/app.js?v=12" defer></script>
 </body>
 </html>

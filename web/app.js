@@ -593,6 +593,8 @@ function bindUI(){
     if(clearBtn){ clearBtn.addEventListener('click', () => { els.dlgColor.dataset.selected = ''; els.dlgColor.close('ok'); }); }
   }
 
+  bindAssigneePicker();
+
   // Custom date-time picker bindings
   const bindDtInput = (inputEl) => {
     if(!inputEl) return;
@@ -1616,6 +1618,131 @@ function renderTaskMeta(card, c){
   card.querySelector('.children').before(row);
 }
 
+function updateAssigneeTrigger(select){
+  const trigger = el(select.id + 'Trigger');
+  const value = el(select.id + 'Value');
+  value.removeAttribute('data-t');
+  value.textContent = select.selectedOptions[0]?.label ?? t('app.dialogs.card.not_assigned');
+  trigger.disabled = select.disabled;
+}
+
+function bindAssigneePicker(){
+  const dialog = el('dlgAssignee'), choices = el('assigneeChoices'), cancel = el('cancelAssignee');
+  let picker = null;
+
+  function focusOption(option){
+    if(!picker || !option) return;
+    for(const row of picker.options) row.tabIndex = row === option ? 0 : -1;
+    option.focus();
+  }
+  function close(){
+    const previous = picker;
+    picker = null;
+    dialog.close();
+    if(previous?.trigger.closest('dialog')?.open) previous.trigger.focus({preventScroll:true});
+  }
+  function addOption(option, holder, kind, current, options){
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'assignee-option';
+    row.dataset.value = option.value;
+    row.dataset.kind = kind;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(option.value === current));
+    row.tabIndex = -1;
+    if(option.disabled){
+      row.disabled = true;
+      row.setAttribute('aria-disabled', 'true');
+    } else options.push(row);
+    const avatar = document.createElement('bdi');
+    avatar.className = 'assignee-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = kind === 'none' ? '–' : kind === 'agent' ? '✦' : Array.from(option.label.trim())[0]?.toUpperCase() || '?';
+    const label = document.createElement('bdi');
+    label.className = 'assignee-option-name';
+    label.textContent = option.label;
+    row.append(avatar, label);
+    holder.append(row);
+  }
+  function open(select){
+    const trigger = el(select.id + 'Trigger');
+    const parent = trigger.closest('dialog');
+    if(!parent?.open || dialog.open || select.disabled) return;
+    choices.replaceChildren();
+    const options = [];
+    let groupIndex = 0;
+    for(const child of select.children){
+      if(child.tagName === 'OPTGROUP' && child.children.length){
+        const group = document.createElement('div');
+        const heading = document.createElement('p');
+        heading.className = 'assignee-group-name';
+        heading.id = 'assigneeGroup-' + ++groupIndex;
+        heading.textContent = child.label;
+        group.className = 'assignee-group';
+        group.setAttribute('role','group');
+        group.setAttribute('aria-labelledby',heading.id);
+        group.append(heading);
+        for(const option of child.children){
+          addOption(option, group, option.value.startsWith('agent:') ? 'agent' : 'person', select.value, options);
+        }
+        choices.append(group);
+      } else if(child.tagName === 'OPTION'){
+        addOption(child, choices, child.value === '0' ? 'none' : child.value.startsWith('agent:') ? 'agent' : 'person', select.value, options);
+      }
+    }
+    picker = {select, trigger, options, query:'', keyAt:0};
+    dialog.showModal();
+    choices.scrollTop = 0;
+    focusOption(options.find(row => row.dataset.value === select.value) || options[0]);
+  }
+
+  for(const select of [els.cardAssignee, els.cvAssignee]){
+    const trigger = el(select.id + 'Trigger');
+    const parent = trigger.closest('dialog');
+    trigger.addEventListener('click', () => open(select));
+    parent.addEventListener('close', () => {
+      if(!parent.open && picker?.select === select && dialog.open) close();
+    });
+  }
+  cancel.addEventListener('click', close);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+  choices.addEventListener('click', event => {
+    const row = event.target.closest('.assignee-option:not(:disabled)');
+    if(!row || !picker?.options.includes(row)) return;
+    const {select} = picker;
+    const value = row.dataset.value;
+    if(!select.disabled && select.value !== value && [...select.options].some(o => o.value === value && !o.disabled)){
+      select.value = value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    close();
+  });
+  choices.addEventListener('keydown', event => {
+    if(!picker || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    const {options} = picker;
+    const current = options.indexOf(document.activeElement);
+    const next = {
+      ArrowDown: () => (current + 1) % options.length,
+      ArrowUp: () => (current + options.length - 1) % options.length,
+      Home: () => 0,
+      End: () => options.length - 1
+    }[event.key];
+    if(next){ event.preventDefault(); focusOption(options[next()]); return; }
+    if(event.key.length !== 1 || event.key === ' ') return;
+    const now = performance.now(), key = event.key.toLocaleLowerCase();
+    picker.query = now - picker.keyAt > 650 ? key : picker.query + key;
+    picker.keyAt = now;
+    const order = options.slice(current + 1).concat(options.slice(0, current + 1));
+    const matches = (row, query) => row.querySelector('.assignee-option-name').textContent.toLocaleLowerCase().startsWith(query);
+    let result = order.find(row => matches(row, picker.query));
+    if(!result && picker.query.length > 1){
+      picker.query = key;
+      result = order.find(row => matches(row, key));
+    }
+    if(result){ event.preventDefault(); focusOption(result); }
+  });
+}
+
 async function populateAssigneeSelect(select, c = {}){
   const bid = state.currentBoardId;
   const hint = el(select.id + 'Hint');
@@ -1625,6 +1752,7 @@ async function populateAssigneeSelect(select, c = {}){
   select.dataset.original = original;
   select.disabled = true;
   if(original !== '0') select.add(new Option(assigneeLabel(c), original, true, true));
+  updateAssigneeTrigger(select);
   hint.textContent = t('settings.loading');
   const [members, agents] = await Promise.all([
     api.boardMembers(bid).catch(() => undefined), api.boardAgents(bid).catch(() => undefined)
@@ -1634,20 +1762,20 @@ async function populateAssigneeSelect(select, c = {}){
   select.replaceChildren(none);
   for(const [items, key, prefix] of [[members,'people',''],[agents,'agents','agent:']]){
     if(!items?.length) continue;
-    const names = new Set(), repeated = new Set();
+    const eligible = new Map();
     for(const item of items){
-      if(names.has(item.name)) repeated.add(item.name);
-      names.add(item.name);
+      if(!item || !Number.isSafeInteger(item.id) || item.id < 1 || item.is_active === false ||
+         item.email_verified === false || eligible.has(item.id)) continue;
+      eligible.set(item.id, typeof item.name === 'string' && item.name.trim() ? item.name : '#' + item.id);
     }
+    const names = new Map();
+    for(const name of eligible.values()) names.set(name, (names.get(name) || 0) + 1);
     const group = document.createElement('optgroup');
     group.label = t('app.dialogs.card.' + key);
-    for(const item of items){
-      if(item.is_active === false || item.email_verified === false) continue;
-      const name = item.name || '#' + item.id;
-      const label = prefix ? t('app.dialogs.card.agentName',{name})
-        : item.name && repeated.has(item.name)
-          ? name + ' · #' + item.id : name;
-      group.append(new Option(label, prefix + item.id));
+    for(const [id, name] of eligible){
+      const unique = names.get(name) > 1 ? name + ' · #' + id : name;
+      const label = prefix ? t('app.dialogs.card.agentName',{name:unique}) : unique;
+      group.append(new Option(label, prefix + id));
     }
     if(group.children.length) select.append(group);
   }
@@ -1665,6 +1793,7 @@ async function populateAssigneeSelect(select, c = {}){
     if(members === undefined || agents === undefined) notes.push(t('app.dialogs.card.directoryError'));
     if(select.value !== '0' && select.value !== original) notes.push(t('app.dialogs.card.notify'));
     hint.textContent = notes.join(' ');
+    updateAssigneeTrigger(select);
   };
   select.onchange = showHint;
   showHint();

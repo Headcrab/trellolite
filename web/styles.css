@@ -738,3 +738,50 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
   color:var(--accent-ink); background:var(--accent); border-radius:8px; padding:8px 12px; font-size:13px; box-shadow:0 2px 12px #0002
 }
 @media(pointer:coarse){ .card-code,.ref-controls .ref-link{ min-height:36px } }
+
+/* Assignee selection stays in Trellolite's modal stack on every device. */
+.assignee-field label { display:block; margin: 10px 0 6px }
+.assignee-trigger {
+  color:var(--ink); background:var(--panel); border:1px solid var(--border); border-radius:10px;
+  display:flex; align-items:center; justify-content:space-between; text-align:start; gap:12px;
+  min-height:44px; width:100%; padding:9px 13px; font:inherit; cursor:pointer;
+}
+.assignee-trigger bdi { min-width:0; overflow-wrap:anywhere }
+.assignee-trigger::after {
+  content:""; width:7px; height:7px; flex:none; margin:0 3px 3px 0;
+  border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.assignee-trigger:disabled { cursor:default; color:var(--muted) }
+.assignee-trigger:hover:enabled { background:var(--hover); border-color:var(--muted) }
+#dlgAssignee {
+  box-sizing:border-box; width:min(438px, calc(100vw - 24px)); max-width:none;
+  max-height:min(560px, calc(100dvh - 24px)); padding:18px;
+}
+#dlgAssignee[open] { display:flex; flex-direction:column; gap:10px }
+#dlgAssignee h3 { font-size:19px; margin:0 }
+#dlgAssignee menu { margin:2px 0 0 }
+#dlgAssignee menu .btn { min-height:42px }
+#assigneeChoices { min-height:0; overflow:auto; overscroll-behavior:contain; padding:4px }
+.assignee-group { margin-top:8px }
+.assignee-group-name { color:var(--muted); font-size:12px; font-weight:650; margin:8px 10px 3px }
+.assignee-option {
+  color:var(--ink); font:inherit; text-align:start; background:transparent; border:1px solid transparent;
+  min-height:44px; width:100%; padding:6px 9px; border-radius:12px; display:grid;
+  grid-template-columns:auto minmax(0,1fr) 17px; align-items:center; gap:9px;
+  cursor:pointer;
+}
+.assignee-option:hover:enabled { background:var(--hover) }
+.assignee-option[aria-selected="true"] { background:color-mix(in srgb,var(--accent) 13%,var(--panel)); border-color:color-mix(in srgb,var(--accent) 38%,var(--border)) }
+.assignee-option[aria-selected="true"]::after { content:"✓"; color:var(--accent); font-weight:700; text-align:center }
+.assignee-option:disabled { color:var(--muted); cursor:default }
+.assignee-option-name { min-width:0; overflow-wrap:anywhere }
+.assignee-avatar {
+  display:grid; place-items:center; width:29px; height:29px; border-radius:50%;
+  background:var(--hover); color:var(--muted); font-size:13px; font-weight:650;
+}
+.assignee-option[data-kind="agent"] .assignee-avatar { background:color-mix(in srgb,var(--accent) 15%,var(--panel)); color:var(--accent) }
+@media(max-width:440px){ #dlgAssignee { padding:14px } }
+@media(forced-colors:active){
+  .assignee-option[aria-selected="true"] { border-color:Highlight }
+  .assignee-option[aria-selected="true"]::after { color:Highlight }
+}
