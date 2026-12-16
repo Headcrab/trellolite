@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title data-t="agents.page">Доступ для агентов | Trellolite</title>
+  <link rel="icon" type="image/png" href="/web/favicon.png">
+  <link rel="stylesheet" href="/web/styles.css?v=2">
+  <link rel="stylesheet" href="/web/agents.css">
+  <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/agents.js" defer></script>
+</head>
+<body>
+  <header class="agent-bar">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a href="/" class="btn"><span aria-hidden="true">← </span><span data-t="settings.back">К доскам</span></a>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1 data-t="agents.title">Доступ для агентов</h1>
+        <p class="muted" data-t="agents.intro">Для каждого агента создайте отдельный ключ и выберите доступные ему доски.</p>
+      </div>
+      <nav>
+        <a href="https://github.com/Headcrab/trellolite/blob/main/integrations/agent/README.md" target="_blank" rel="noopener noreferrer" data-t="agents.guide">Подключение MCP и CLI</a>
+        <a href="/web/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI</a>
+      </nav>
+    </div>
+    <p id="status" role="status" data-t="settings.loading">Загрузка…</p>
+    <button type="button" class="btn" id="retry" hidden data-t="agents.retry">Обновить</button>
+    <div id="workspace" hidden>
+      <form id="agentForm" class="panel" aria-labelledby="newKey" autocomplete="off">
+        <h2 id="newKey" data-t="agents.newKey">Новый ключ</h2>
+        <div class="fields">
+          <label><span data-t="agents.name">Имя агента</span>
+            <input type="text" id="agentName" required maxlength="80" data-t-placeholder="agents.example" placeholder="Например, Редактор">
+          </label>
+          <label><span data-t="agents.days">Срок в днях</span>
+            <input type="number" id="expiresDays" required min="1" max="365" value="30">
+          </label>
+        </div>
+        <fieldset>
+          <legend data-t="agents.boards">Доступ к доскам</legend>
+          <input type="search" id="boardSearch" hidden data-t-placeholder="agents.search" data-t-aria-label="agents.search">
+          <div id="boardChoices"></div>
+          <p class="muted" id="selection" role="status"></p>
+        </fieldset>
+        <fieldset>
+          <legend data-t="agents.permissions">Права</legend>
+          <p class="muted" data-t="agents.read">По умолчанию доступно только чтение выбранных досок.</p>
+          <label class="choice">
+            <input id="allowWrite" type="checkbox">
+            <span><strong data-t="agents.write">Разрешить изменения</strong>
+              <span class="muted" data-t="agents.writeHint">Агент сможет менять списки, создавать и перемещать карточки, оставлять комментарии.</span>
+            </span>
+          </label>
+          <label class="choice">
+            <input id="allowCreate" type="checkbox" disabled>
+            <span><strong data-t="agents.create">Создавать доски</strong>
+              <span class="muted" data-t="agents.createHint">Требует права на изменения. Агент также получит доступ к доскам, которые создаст сам.</span>
+            </span>
+          </label>
+        </fieldset>
+        <p id="verifyHint" class="muted" hidden data-t="agents.verify">Подтвердите почту, чтобы создать ключ.</p>
+        <p id="error" role="alert"></p>
+        <button class="btn primary" id="createKey" data-t="agents.issue">Создать ключ</button>
+      </form>
+      <div class="overview">
+        <section class="panel" aria-labelledby="keysTitle">
+          <div class="panel-heading">
+            <h2 id="keysTitle" data-t="agents.keys">Ключи доступа</h2>
+            <button type="button" class="btn" id="refresh" data-t="agents.retry">Обновить</button>
+          </div>
+          <ul id="agentKeys"></ul>
+        </section>
+        <section class="panel" aria-labelledby="setupTitle">
+          <h2 id="setupTitle" data-t="agents.setup">Подключение агента</h2>
+          <p class="muted" data-t="agents.environment">Задайте переменные окружения для адаптера MCP или CLI (Node.js 22+).</p>
+          <dl>
+            <dt>TRELLOLITE_URL</dt>
+            <dd id="origin" dir="ltr" translate="no"></dd>
+            <dt>TRELLOLITE_TOKEN</dt>
+            <dd data-t="agents.secret">Секрет из окна создания ключа, без префикса Bearer.</dd>
+          </dl>
+        </section>
+        <section class="panel" aria-labelledby="auditTitle">
+          <h2 id="auditTitle" data-t="agents.activity">Последние действия</h2>
+          <ul id="audit"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="tokenDialog" aria-labelledby="tokenTitle" aria-describedby="tokenHint">
+    <h2 id="tokenTitle" data-t="agents.issued">Ключ создан</h2>
+    <p id="tokenHint" data-t="agents.oneTime">Ключ виден только сейчас. Сохраните его в хранилище секретов для агента. Не отправляйте в чат.</p>
+    <code id="tokenValue" dir="ltr" tabindex="0" translate="no" spellcheck="false"></code>
+    <p class="muted" role="status" id="copyStatus"></p>
+    <menu>
+      <button class="btn primary" type="button" id="copyKey" autofocus data-t="agents.copy">Скопировать</button>
+      <button class="btn" type="button" id="doneKey" data-t="agents.close">Закрыть</button>
+    </menu>
+  </dialog>
+  <dialog id="revokeDialog" aria-labelledby="revokeTitle" aria-describedby="revokeHint">
+    <h2 id="revokeTitle" data-t="agents.confirm">Отозвать ключ?</h2>
+    <p id="revokeHint"></p>
+    <p id="revokeError" role="alert"></p>
+    <menu>
+      <button class="btn" id="cancelRevoke" type="button" autofocus data-t="app.dialogs.cancel">Отмена</button>
+      <button class="btn revoke" id="confirmRevoke" type="button" data-t="agents.revoke">Отозвать</button>
+    </menu>
+  </dialog>
+</body>
+</html>

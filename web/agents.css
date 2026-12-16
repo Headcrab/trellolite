@@ -1,0 +1,96 @@
+.agent-bar, nav, .page-heading, .panel-heading, .key-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.agent-bar {
+  padding: 9px max(14px, (100% - 1060px) / 2);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+a { color: var(--accent); text-underline-offset: 3px }
+.brand, .btn { text-decoration: none; color: var(--ink) }
+.btn { font: inherit; font-weight: 550; min-height: 40px }
+main { width: min(calc(100% - 28px), 1060px); margin: clamp(18px, 3vw, 36px) auto }
+h1, h2, h3, p { margin: 0; overflow-wrap: anywhere }
+h1 { font-size: clamp(24px, 3vw, 30px); letter-spacing: -.035em; line-height: 1.25; margin-bottom: 6px }
+h2 { font-size: 18px; line-height: 1.3; letter-spacing: -.02em }
+h3 { font-size: 15px }
+nav { gap: 16px; font-weight: 550 }
+nav a { padding-block: 6px }
+nav a::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 0 2px 6px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  background: linear-gradient(to bottom right, transparent 41%, currentColor 42% 57%, transparent 58%);
+}
+#setupTitle + p { margin-top: 8px }
+dl { margin: 0 }
+dt { margin-top: 12px; font: 600 13px/1.5 ui-monospace, monospace }
+dd { margin: 2px 0 0; overflow-wrap: anywhere }
+#origin { user-select: all }
+.page-heading { margin-bottom: 22px }
+#workspace:not([hidden]), .overview { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1fr) }
+@media (min-width: 830px) {
+  #workspace:not([hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) }
+}
+.panel { padding: clamp(16px, 2vw, 24px); border-radius: 16px; background: var(--panel); border: 1px solid var(--border) }
+.panel-heading { margin-block: -4px }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 12px; margin-top: 18px }
+.fields label { font-weight: 550; display: grid; gap: 6px; min-width: 0 }
+input:not([type="checkbox"]) {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--muted) 48%, var(--border));
+  border-radius: 9px;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  font: 400 16px/1.4 system-ui, sans-serif;
+}
+input::placeholder { color: var(--muted) }
+fieldset { min-width: 0; margin: 20px 0 0; padding: 0; border: none }
+legend { font-size: 15px; font-weight: 650; padding: 0; margin-bottom: 4px }
+#boardSearch { margin-block: 3px }
+#boardChoices { margin-block: 5px 6px; max-height: 176px; overflow: auto; border: 1px solid var(--border); border-radius: 10px }
+#boardChoices > p { padding: 12px }
+.choice:not([hidden]) { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-height: 42px; padding: 10px 0; overflow-wrap: anywhere }
+#boardChoices .choice { padding-inline: 10px }
+#boardChoices .choice:hover { background: var(--hover) }
+#boardChoices .choice:has(:checked) { background: color-mix(in srgb, var(--accent) 9%, var(--panel)) }
+.choice input { width: 17px; height: 17px; margin: 2px 0; accent-color: var(--accent); flex: none }
+.choice:has(:disabled) { cursor: default; color: var(--muted) }
+.choice .muted { display: block; margin-top: 3px }
+.muted, time { font-size: 13px; color: var(--muted) }
+#selection:empty, #status:empty, [role="alert"]:empty { display: none }
+[role="alert"] { color: var(--danger) }
+#status:not(:empty) { margin-bottom: 14px }
+#createKey { margin-top: 12px; width: 100%; min-height: 44px }
+#agentKeys, #audit { overflow-wrap: anywhere; margin-top: 15px }
+#agentKeys li, #audit li { padding-block: 13px }
+#agentKeys li + li, #audit li + li { border-top: 1px solid var(--border) }
+#agentKeys li:last-child, #audit li:last-child { padding-bottom: 0 }
+#agentKeys li:first-child, #audit li:first-child { padding-top: 0 }
+#agentKeys .muted, #audit .muted { margin-top: 4px }
+#agentKeys strong { color: var(--accent); font-size: 13px }
+#agentKeys li p { overflow-wrap: anywhere }
+.key-heading h3 { min-width: 0; flex: 1 1 126px }
+.revoke { color: var(--danger) }
+dialog { width: min(460px, calc(100vw - 24px)); max-width: none; overflow-wrap: anywhere; padding: 22px }
+dialog::backdrop { background: rgb(7 14 30 / 48%) }
+dialog p { margin-top: 10px }
+dialog menu { margin-top: 18px; flex-wrap: wrap }
+#tokenValue { display: block; user-select: all; background: var(--bg); border-radius: 8px; margin-top: 14px; padding: 12px }
+@media (max-width: 440px) {
+  .fields { grid-template-columns: minmax(0, 1fr) }
+  .agent-bar .brand { font-size: 17px }
+  .page-heading { margin-bottom: 14px }
+  #workspace:not([hidden]), .overview { gap: 14px }
+}
+@media print { #tokenDialog, #tokenValue { display: none !important } }

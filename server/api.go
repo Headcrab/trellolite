@@ -10,6 +10,8 @@ import (
 // Auth & OAuth helpers moved to api_auth.go
 
 func (a *api) routes(mux *http.ServeMux) {
+	a.agentRoutes(mux)
+
 	// Auth endpoints
 	mux.HandleFunc("POST /api/auth/register", a.withRateLimit("register", 20, time.Minute, a.handleRegister))
 	mux.HandleFunc("POST /api/auth/login", a.withRateLimit("auth", 30, time.Minute, a.handleLogin))

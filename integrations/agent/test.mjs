@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { connect } from './demo.mjs';
+
+const token = 'tla_' + randomBytes(32).toString('base64url');
+const script = fileURLToPath(new URL('./trellolite.mjs', import.meta.url));
+const demo = fileURLToPath(new URL('./demo.mjs', import.meta.url));
+
+async function fixture(t, handle) {
+  const seen = [];
+  const server = createServer(async (req, res) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    for await (const chunk of req) raw += chunk;
+    seen.push([req.method, req.url, req.headers['idempotency-key'], raw ? JSON.parse(raw) : null]);
+    res.setHeader('Content-Type', 'application/json');
+    if (req.headers.authorization !== 'Bearer ' + token || req.headers.cookie) {
+      res.writeHead(401).end('{}');
+      return;
+    }
+    res.end(JSON.stringify(handle(req, res)));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const env = { TRELLOLITE_TOKEN: token, TRELLOLITE_URL: 'http://127.0.0.1:' + server.address().port };
+  return { seen, env };
+}
+
+function run(env, file, args, input = '') {
+  return new Promise(resolve => {
+    const child = execFile(process.execPath, [file, ...args], { env, timeout: 8000 }, (error, stdout, stderr) =>
+      resolve({ exit: error?.code ?? 0, stdout, stderr }));
+    child.stdin.end(input);
+  });
+}
+
+test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
+  const { seen, env } = await fixture(t, req => req.url === '/api/v1/boards' && req.method === 'GET' ? [] : { id: 7 });
+  const mcp = connect(env);
+  t.after(mcp.close);
+  await mcp.start();
+  const { tools } = await mcp.request('tools/list');
+  assert.equal(tools.length, 14);
+  for (const { inputSchema, annotations } of tools) {
+    assert.equal(inputSchema.additionalProperties, false);
+    assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
+    assert.equal(annotations.idempotentHint, true);
+  }
+  const key = 'run-1234';
+  const write = (name, args) => mcp.call(name, { ...args, request_id: key + '-' + name });
+  await mcp.call('whoami');
+  assert.deepEqual(await mcp.call('list_boards'), { boards: [] });
+  await mcp.call('get_board', { board_id: 1 });
+  await mcp.call('list_members', { board_id: 1 });
+  await mcp.call('search_cards', { board_id: 1, q: 'A & B', limit: 5, after: 2 });
+  await mcp.call('get_card', { card_id: 3 });
+  await mcp.call('list_comments', { card_id: 3 });
+  await write('create_board', { title: 'Доска', lists: ['A', 'B'] });
+  await write('create_list', { board_id: 1, title: 'C' });
+  await write('rename_list', { list_id: 2, title: 'X' });
+  await write('create_card', { list_id: 2, title: 'Task', description: 'Тест' });
+  await write('update_card', { card_id: 3, due_at: '', assignee_id: 0 });
+  await write('move_card', { card_id: 3, target_list_id: 4, expected_list_id: 2, new_index: 0 });
+  await write('add_comment', { card_id: 3, body: 'OK' });
+  const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/cards/3', '/cards/3/comments'];
+  assert.deepEqual(seen, [
+    ...paths.map(path => ['GET', '/api/v1' + path, undefined, null]),
+    ['POST', '/api/v1/boards', key + '-create_board', { title: 'Доска', lists: ['A', 'B'] }],
+    ['POST', '/api/v1/boards/1/lists', key + '-create_list', { title: 'C' }],
+    ['PATCH', '/api/v1/lists/2', key + '-rename_list', { title: 'X' }],
+    ['POST', '/api/v1/lists/2/cards', key + '-create_card', { title: 'Task', description: 'Тест' }],
+    ['PATCH', '/api/v1/cards/3', key + '-update_card', { due_at: '', assignee_id: 0 }],
+    ['POST', '/api/v1/cards/3/move', key + '-move_card', { target_list_id: 4, expected_list_id: 2, new_index: 0 }],
+    ['POST', '/api/v1/cards/3/comments', key + '-add_comment', { body: 'OK' }],
+  ]);
+  await assert.rejects(mcp.call('create_board', { title: 'No key' }), /invalid_arguments/);
+  await assert.rejects(write('move_card', { card_id: 3, target_list_id: 4 }), /invalid_arguments/);
+  await assert.rejects(write('update_card', { card_id: 3 }), /invalid_arguments/);
+  await assert.rejects(mcp.call('search_cards', { board_id: 1, limit: 101 }), /invalid_arguments/);
+  await assert.rejects(mcp.call('get_card', { card_id: -1 }), /invalid_arguments/);
+  await assert.rejects(mcp.call('whoami', { url: 'override' }), /invalid_arguments/);
+  await assert.rejects(mcp.call('delete_board', {}), /Unknown tool/);
+  assert.equal(seen.length, 14);
+});
+
+test('modern stdio: discovery, protocol errors and conflict returned as tool error', async t => {
+  const { seen, env } = await fixture(t, (_, res) => {
+    res.statusCode = 409;
+    return { error: 'List changed', code: 'conflict' };
+  });
+  const mcp = connect(env);
+  t.after(mcp.close);
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' } };
+  const info = await mcp.request('server/discover', { _meta });
+  assert.deepEqual(info.supportedVersions, ['2026-07-28']);
+  assert.equal((await mcp.request('tools/list', { _meta })).resultType, 'complete');
+  const result = await mcp.request('tools/call', { _meta, name: 'move_card',
+    arguments: { card_id: 3, target_list_id: 7, expected_list_id: 6, request_id: 'move:1234' } });
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent.status, 409);
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  _meta['io.modelcontextprotocol/protocolVersion'] = '2000-01-01';
+  await assert.rejects(mcp.request('tools/list', { _meta }), /Unsupported protocol version/);
+  assert.equal(seen.length, 1);
+});
+
+test('CLI: no insecure origin, no redirect, no reflected credential, no raw error body', async t => {
+  const { seen, env } = await fixture(t, (_, res) => {
+    if (seen.length === 1) res.writeHead(302, { Location: '/other' });
+    return { token };
+  });
+  for (const url of ['http://example.org', env.TRELLOLITE_URL + '/api', env.TRELLOLITE_URL + '?x=y']) {
+    const r = await run({ ...env, TRELLOLITE_URL: url }, script, ['--call', 'whoami']);
+    assert.equal(JSON.parse(r.stdout).code, 'configuration');
+  }
+  assert.equal(seen.length, 0);
+  for (const code of ['transport', 'invalid_response']) {
+    const r = await run(env, script, ['--call', 'whoami']);
+    assert.equal(r.exit, 1);
+    assert.equal(JSON.parse(r.stdout).code, code);
+    assert.equal((r.stdout + r.stderr).includes(token), false);
+  }
+  assert.equal(seen.length, 2);
+});
+
+test('demo requires explicit opt-in, verifies a fresh snapshot and reuses keys', async t => {
+  const { seen, env } = await fixture(t, (req, res) => {
+    if (seen.length > 6 && req.method === 'POST') res.setHeader('Idempotency-Replayed', 'true');
+    return {
+      '/api/v1/me': { permissions: ['read', 'write', 'create_boards'] },
+      '/api/v1/boards': { board: { id: 1, title: 'Agent demo qa-01' }, lists: [{ id: 2, title: 'Очередь' }] },
+      '/api/v1/boards/1/lists': { id: 3, title: 'В работе' },
+      '/api/v1/lists/2/cards': { id: 4 },
+      '/api/v1/cards/4/move': { id: 4, list_id: 3 },
+      '/api/v1/boards/1': { cards: { 3: [{ id: 4, list_id: 3 }] } },
+    }[req.url];
+  });
+  assert.equal((await run(env, demo, [])).exit, 2);
+  assert.equal(seen.length, 0);
+  for (const replayed of [false, true]) {
+    const r = await run(env, demo, ['--apply', 'qa-01']);
+    assert.equal(r.exit, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { board_id: 1, board: 'Agent demo qa-01', list_id: 3, list: 'В работе',
+      card_id: 4, verified: true, replayed });
+  }
+  assert.deepEqual(seen.slice(0, 6), seen.slice(6));
+});

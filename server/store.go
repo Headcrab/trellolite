@@ -7,11 +7,20 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+// queryer lets browser requests and atomic agent operations use the same ACLs
+// and store methods with either a connection pool or an open transaction.
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
 
 type Store struct {
 	db *sql.DB
@@ -20,16 +29,20 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema)
 	return err
 }
 
 func (s *Store) ListBoards(ctx context.Context, userID int64, scope string) ([]Board, error) {
+	return listBoards(ctx, s.db, userID, scope)
+}
+
+func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]Board, error) {
 	var rows *sql.Rows
 	var err error
 	switch strings.ToLower(scope) {
 	case "groups", "group":
-		rows, err = s.db.QueryContext(ctx, `
+		rows, err = db.QueryContext(ctx, `
 			select b.id, b.title, coalesce(b.color,''), b.created_at, b.project_id, b.created_by,
 				   true as via_group
 			from boards b
@@ -40,7 +53,7 @@ func (s *Store) ListBoards(ctx context.Context, userID int64, scope string) ([]B
 			)
 			order by b.pos, b.id`, userID)
 	case "all":
-		rows, err = s.db.QueryContext(ctx, `
+		rows, err = db.QueryContext(ctx, `
 			select b.id, b.title, coalesce(b.color,''), b.created_at, b.project_id, b.created_by,
 				   exists (
 					   select 1 from board_groups bg
@@ -60,7 +73,7 @@ func (s *Store) ListBoards(ctx context.Context, userID int64, scope string) ([]B
 			   )
 			order by b.pos, b.id`, userID)
 	default: // "mine"
-		rows, err = s.db.QueryContext(ctx, `
+		rows, err = db.QueryContext(ctx, `
 			select id, title, coalesce(color,''), created_at, project_id, created_by,
 				   false as via_group
 			from boards
@@ -83,10 +96,14 @@ func (s *Store) ListBoards(ctx context.Context, userID int64, scope string) ([]B
 }
 
 func (s *Store) CreateBoard(ctx context.Context, userID int64, title string) (Board, error) {
+	return createBoard(ctx, s.db, userID, title)
+}
+
+func createBoard(ctx context.Context, db queryer, userID int64, title string) (Board, error) {
 	var next int64 = 1000
-	_ = s.db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from boards`).Scan(&next)
+	_ = db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from boards`).Scan(&next)
 	var b Board
-	err := s.db.QueryRowContext(ctx, `insert into boards(title, pos, created_by) values($1,$2,$3) returning id, title, coalesce(color,''), created_at, created_by`, title, next, userID).
+	err := db.QueryRowContext(ctx, `insert into boards(title, pos, created_by) values($1,$2,$3) returning id, title, coalesce(color,''), created_at, created_by`, title, next, userID).
 		Scan(&b.ID, &b.Title, &b.Color, &b.CreatedAt, &b.CreatedBy)
 	return b, err
 }
@@ -158,7 +175,11 @@ func (s *Store) ProjectMembers(ctx context.Context, projectID int64) ([]User, er
 // - users from groups that have access to the board
 // - project owner and project members, if the board is linked to a project
 func (s *Store) BoardMembers(ctx context.Context, boardID int64) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	return boardMembers(ctx, s.db, boardID)
+}
+
+func boardMembers(ctx context.Context, db queryer, boardID int64) ([]User, error) {
+	rows, err := db.QueryContext(ctx, `
 		with owners as (
 			select u.id, u.email, u.name, coalesce(u.avatar_url,'') as avatar_url, u.is_active, u.is_admin, coalesce(u.email_verified,false) as email_verified, u.created_at
 			from boards b join users u on u.id = b.created_by
@@ -236,8 +257,12 @@ func (s *Store) CanAccessProject(ctx context.Context, projectID, userID int64) (
 }
 
 func (s *Store) GetBoard(ctx context.Context, id int64) (Board, error) {
+	return getBoard(ctx, s.db, id)
+}
+
+func getBoard(ctx context.Context, db queryer, id int64) (Board, error) {
 	var b Board
-	err := s.db.QueryRowContext(ctx, `select id, title, coalesce(color,''), created_at, project_id, created_by from boards where id=$1`, id).
+	err := db.QueryRowContext(ctx, `select id, title, coalesce(color,''), created_at, project_id, created_by from boards where id=$1`, id).
 		Scan(&b.ID, &b.Title, &b.Color, &b.CreatedAt, &b.ProjectID, &b.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Board{}, ErrNotFound
@@ -270,7 +295,11 @@ func (s *Store) DeleteBoard(ctx context.Context, id int64) error {
 }
 
 func (s *Store) ListsByBoard(ctx context.Context, boardID int64) ([]List, error) {
-	rows, err := s.db.QueryContext(ctx,
+	return listsByBoard(ctx, s.db, boardID)
+}
+
+func listsByBoard(ctx context.Context, db queryer, boardID int64) ([]List, error) {
+	rows, err := db.QueryContext(ctx,
 		`select id, board_id, title, coalesce(color,''), pos, created_at from lists where board_id=$1 order by pos, id`, boardID)
 	if err != nil {
 		return nil, err
@@ -288,10 +317,14 @@ func (s *Store) ListsByBoard(ctx context.Context, boardID int64) ([]List, error)
 }
 
 func (s *Store) CreateList(ctx context.Context, boardID int64, title string) (List, error) {
+	return createList(ctx, s.db, boardID, title)
+}
+
+func createList(ctx context.Context, db queryer, boardID int64, title string) (List, error) {
 	var next int64 = 1000
-	_ = s.db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from lists where board_id=$1`, boardID).Scan(&next)
+	_ = db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from lists where board_id=$1`, boardID).Scan(&next)
 	var l List
-	err := s.db.QueryRowContext(ctx,
+	err := db.QueryRowContext(ctx,
 		`insert into lists(board_id, title, pos) values($1,$2,$3) returning id, board_id, title, coalesce(color,''), pos, created_at`,
 		boardID, title, next).
 		Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt)
@@ -367,10 +400,14 @@ func (s *Store) CreateCard(ctx context.Context, listID int64, title, description
 }
 
 func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
+	return createCard(ctx, s.db, listID, title, description, isMD, parentID)
+}
+
+func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
 	var next int64 = 1000
-	_ = s.db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from cards where list_id=$1`, listID).Scan(&next)
+	_ = db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from cards where list_id=$1`, listID).Scan(&next)
 	var c Card
-	err := s.db.QueryRowContext(ctx,
+	err := db.QueryRowContext(ctx,
 		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id)
      select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0)
      where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
@@ -601,13 +638,17 @@ func (s *Store) ListUsers(ctx context.Context, query string, limit int) ([]User,
 
 // CanAccessBoard: user is owner OR belongs to a group that has access to the board
 func (s *Store) CanAccessBoard(ctx context.Context, userID, boardID int64) (bool, error) {
+	return canAccessBoard(ctx, s.db, userID, boardID)
+}
+
+func canAccessBoard(ctx context.Context, db queryer, userID, boardID int64) (bool, error) {
 	var x int
 	// owner
-	if err := s.db.QueryRowContext(ctx, `select 1 from boards where id=$1 and created_by=$2`, boardID, userID).Scan(&x); err == nil {
+	if err := db.QueryRowContext(ctx, `select 1 from boards where id=$1 and created_by=$2`, boardID, userID).Scan(&x); err == nil {
 		return true, nil
 	}
 	// via groups
-	err := s.db.QueryRowContext(ctx, `select 1 from board_groups bg join user_groups ug on ug.group_id=bg.group_id where bg.board_id=$1 and ug.user_id=$2`, boardID, userID).Scan(&x)
+	err := db.QueryRowContext(ctx, `select 1 from board_groups bg join user_groups ug on ug.group_id=bg.group_id where bg.board_id=$1 and ug.user_id=$2`, boardID, userID).Scan(&x)
 	if err == nil {
 		return true, nil
 	}
@@ -615,7 +656,7 @@ func (s *Store) CanAccessBoard(ctx context.Context, userID, boardID int64) (bool
 		return false, err
 	}
 	// via project membership
-	err = s.db.QueryRowContext(ctx, `
+	err = db.QueryRowContext(ctx, `
 		select 1 from boards b
 		left join projects p on p.id = b.project_id
 		left join project_members pm on pm.project_id = b.project_id and pm.user_id = $2
@@ -668,14 +709,18 @@ func (s *Store) CommentsByCard(ctx context.Context, cardID int64) ([]Comment, er
 }
 
 func (s *Store) AddComment(ctx context.Context, cardID int64, body string, userID *int64) (Comment, error) {
+	return addComment(ctx, s.db, cardID, body, userID)
+}
+
+func addComment(ctx context.Context, db queryer, cardID int64, body string, userID *int64) (Comment, error) {
 	var c Comment
-	err := s.db.QueryRowContext(ctx,
+	err := db.QueryRowContext(ctx,
 		`insert into comments(card_id, body, user_id) values($1, $2, $3) returning id, card_id, body, created_at, user_id`,
 		cardID, body, userID,
 	).Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.UserID)
 	if err == nil && c.UserID != nil {
 		// fetch author display
-		_ = s.db.QueryRowContext(ctx, `select coalesce(name, email, '') from users where id=$1`, *c.UserID).Scan(&c.Author)
+		_ = db.QueryRowContext(ctx, `select coalesce(name, email, '') from users where id=$1`, *c.UserID).Scan(&c.Author)
 	}
 	return c, err
 }
@@ -765,9 +810,11 @@ func (s *Store) UpdateUserPasswordByEmail(ctx context.Context, email, newPasswor
 	if err != nil {
 		return err
 	}
-	// Revoke existing sessions atomically, using the exact address on file.
+	// Revoke existing sessions and delegated agent access atomically, using the exact address on file.
 	_, err = s.db.ExecContext(ctx, `with changed as (
     update users set password_hash=$1 where email=$2 and email_verified and is_active returning id
+ ), revoked as (
+     update agent_keys set revoked_at=now() where revoked_at is null and user_id in (select id from changed)
  ) delete from sessions where user_id in (select id from changed)`, string(hash), email)
 	return err
 }
@@ -1040,115 +1087,72 @@ func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error
 }
 
 func (s *Store) MoveCard(ctx context.Context, cardID int64, targetList int64, newIndex int) error {
-	attempts := 0
-retry:
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var listID int64
-	var pos int64
-	if err := s.db.QueryRowContext(ctx, `select list_id, pos from cards where id=$1`, cardID).Scan(&listID, &pos); err != nil {
+	if err = tx.QueryRowContext(ctx, "select list_id from cards where id=$1 for update", cardID).Scan(&listID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	if err = moveCardTx(ctx, tx, cardID, listID, targetList, newIndex); err != nil {
 		return err
 	}
+	return tx.Commit()
+}
 
+// moveCardTx never commits. Subtree changes, ordering (including gap
+// renumbering), and the caller's audit/receipt must succeed together.
+func moveCardTx(ctx context.Context, tx *sql.Tx, cardID, listID, targetList int64, newIndex int) error {
 	if targetList != listID {
-		// Move the card and all its descendants to the target list to preserve hierarchy across lists
-		_, err = tx.ExecContext(ctx, `
+		_, err := tx.ExecContext(ctx, `
 with recursive sub as (
   select id from cards where id=$1 and list_id=$3
   union
   select c.id from cards c join sub s on c.parent_card_id = s.id where c.list_id=$3
 )
 update cards set list_id=$2, parent_card_id=case when id=$1 then null else parent_card_id end
- where id in (select id from sub)`, cardID, targetList, listID)
+ where id in (select id from sub) and list_id=$3`, cardID, targetList, listID)
 		if err != nil {
-			_ = tx.Rollback()
 			return err
 		}
-		listID = targetList
 	}
-
-	rows, err := tx.QueryContext(ctx,
-		`select pos from cards where list_id=$1 and id<>$2 order by pos, id`, listID, cardID)
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	defer rows.Close()
-	var positions []int64
-	for rows.Next() {
-		var p int64
-		if err = rows.Scan(&p); err != nil {
-			_ = tx.Rollback()
+	for attempt := 0; attempt < 2; attempt++ {
+		var before, after sql.NullInt64
+		// Fetch only the two neighbours, even when appending to a large list.
+		err := tx.QueryRowContext(ctx, `
+            with ordered as (
+                select row_number() over(order by pos,id) as n,pos
+                from cards where list_id=$1 and id<>$2
+            ) select max(pos) filter(where n<=$3), min(pos) filter(where n>$3) from ordered`,
+			targetList, cardID, max(newIndex, 0)).Scan(&before, &after)
+		if err != nil {
 			return err
 		}
-		positions = append(positions, p)
-	}
-	if err = rows.Err(); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	if newIndex < 0 {
-		newIndex = 0
-	}
-	if newIndex > len(positions) {
-		newIndex = len(positions)
-	}
-
-	var beforePos, afterPos *int64
-	if newIndex > 0 {
-		v := positions[newIndex-1]
-		beforePos = &v
-	}
-	if newIndex < len(positions) {
-		v := positions[newIndex]
-		afterPos = &v
-	}
-
-	var newPos int64
-	switch {
-	case beforePos == nil && afterPos == nil:
-		newPos = 1000
-	case beforePos != nil && afterPos == nil:
-		newPos = *beforePos + 1000
-	case beforePos == nil && afterPos != nil:
-		newPos = *afterPos - 500
-		if newPos <= 0 {
-			newPos = 1
-		}
-	default:
-		gap := (*afterPos - *beforePos)
-		if gap <= 1 {
-			if err = renumberPositions(ctx, tx, listID); err != nil {
-				_ = tx.Rollback()
+		var pos int64
+		switch {
+		case !before.Valid && !after.Valid:
+			pos = 1000
+		case !after.Valid && before.Int64 <= math.MaxInt64-1000:
+			pos = before.Int64 + 1000
+		case !before.Valid && after.Int64 > 1:
+			pos = max(after.Int64-500, 1)
+		case before.Valid && after.Valid && after.Int64-before.Int64 > 1:
+			pos = before.Int64 + (after.Int64-before.Int64)/2
+		default:
+			if err = renumberPositions(ctx, tx, targetList); err != nil {
 				return err
 			}
-			if err = tx.Commit(); err != nil {
-				return err
-			}
-			attempts++
-			if attempts < 2 {
-				goto retry
-			}
-			return errors.New("move failed after renumber")
+			continue
 		}
-		newPos = *beforePos + gap/2
-	}
-
-	if _, err = tx.ExecContext(ctx, `update cards set pos=$1 where id=$2`, newPos, cardID); err != nil {
-		_ = tx.Rollback()
+		_, err = tx.ExecContext(ctx, "update cards set pos=$1 where id=$2", pos, cardID)
 		return err
 	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return nil
+	return errors.New("move failed after renumber")
 }
 
 // MoveList moves a list within its board or to another board at given index
