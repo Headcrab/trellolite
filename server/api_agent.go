@@ -113,7 +113,7 @@ type agentCall struct {
 }
 
 func (a *api) agentRoutes(mux *http.ServeMux) {
-	for _, route := range []string{"GET /api/me/agents", "POST /api/me/agents", "DELETE /api/me/agents/{id}", "GET /api/me/agents/audit"} {
+	for _, route := range []string{"GET /api/me/agents", "POST /api/me/agents", "PATCH /api/me/agents/{id}", "DELETE /api/me/agents/{id}", "GET /api/me/agents/audit"} {
 		mux.HandleFunc(route, a.manageAgents)
 	}
 	// Deliberate allowlist: no session, admin, destructive or public-share

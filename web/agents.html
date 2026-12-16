@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/agents.js?v=8" defer></script>
+  <script src="/web/agents.js?v=9" defer></script>
 </head>
 <body>
   <header class="agent-bar">
@@ -37,12 +37,17 @@
     <div id="workspace" hidden>
       <form id="agentForm" class="panel" aria-labelledby="newKey" autocomplete="off">
         <h2 id="newKey" data-t="agents.newKey">Новый ключ</h2>
+        <p id="editGrantHint" class="muted" hidden data-t="agents.editGrantHint"></p>
         <label class="key-field name-field"><span data-t="agents.name">Имя агента</span>
           <input type="text" id="agentName" required maxlength="80" data-t-placeholder="agents.example" placeholder="Например, Редактор">
         </label>
         <fieldset>
           <legend data-t="agents.lifetime">Срок действия</legend>
           <div class="lifetime-options">
+            <label class="choice" id="keepExpiryField" hidden>
+              <input type="radio" name="lifetime" value="keep" id="lifetimeKeep" disabled>
+              <span id="keepExpiryLabel"></span>
+            </label>
             <label class="choice">
               <input type="radio" name="lifetime" value="days" id="lifetimeTimed" checked>
               <span data-t="agents.forDays">На указанный срок</span>
@@ -90,6 +95,7 @@
         <p id="verifyHint" class="muted" hidden data-t="agents.verify">Подтвердите почту, чтобы создать ключ.</p>
         <p id="error" role="alert"></p>
         <button class="btn primary" id="createKey" data-t="agents.issue">Создать ключ</button>
+        <button class="btn" id="cancelGrantEdit" type="button" hidden data-t="app.dialogs.cancel">Отмена</button>
       </form>
       <div class="overview">
         <section class="panel" aria-labelledby="profilesTitle">

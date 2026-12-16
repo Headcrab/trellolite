@@ -53,30 +53,31 @@ const agentGrantSchema = `
 -- Existing keys keep both their expiry and their original selected-board scope.
 alter table agent_keys add column if not exists all_boards boolean not null default false;
 alter table agent_keys alter column expires_at drop not null;
+alter table agent_keys add column if not exists grant_revision bigint not null default 1 check (grant_revision > 0);
 `
 
 type agentKey struct {
-	ID                  int64      `json:"id"`
-	Name                string     `json:"name"`
-	Permissions         []string   `json:"permissions"`
-	BoardIDs            []int64    `json:"board_ids"`
-	CreatedAt           time.Time  `json:"created_at"`
-	ExpiresAt           *time.Time `json:"expires_at"`
-	NeverExpires        bool       `json:"never_expires"`
-	AllBoards           bool       `json:"all_boards"`
-	LastUsedAt          *time.Time `json:"last_used_at,omitempty"`
-	ownerID             int64
-	write, createBoards bool
+	ID                     int64      `json:"id"`
+	Name                   string     `json:"name"`
+	Permissions            []string   `json:"permissions"`
+	BoardIDs               []int64    `json:"board_ids"`
+	CreatedAt              time.Time  `json:"created_at"`
+	ExpiresAt              *time.Time `json:"expires_at"`
+	NeverExpires           bool       `json:"never_expires"`
+	AllBoards              bool       `json:"all_boards"`
+	LastUsedAt             *time.Time `json:"last_used_at,omitempty"`
+	ownerID, grantRevision int64
+	write, createBoards    bool
 }
 
-const agentSelect = `select k.id, k.name, k.user_id, k.can_write, k.create_boards, k.created_at, k.expires_at, k.last_used_at, k.all_boards,
+const agentSelect = `select k.id, k.name, k.user_id, k.can_write, k.create_boards, k.created_at, k.expires_at, k.last_used_at, k.all_boards, k.grant_revision,
     coalesce((select json_agg(board_id order by board_id) from agent_boards where agent_id=k.id), '[]')
     from agent_keys k`
 
 func scanAgent(row interface{ Scan(...any) error }) (agentKey, error) {
 	var k agentKey
 	var boards []byte
-	if err := row.Scan(&k.ID, &k.Name, &k.ownerID, &k.write, &k.createBoards, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt, &k.AllBoards, &boards); err != nil {
+	if err := row.Scan(&k.ID, &k.Name, &k.ownerID, &k.write, &k.createBoards, &k.CreatedAt, &k.ExpiresAt, &k.LastUsedAt, &k.AllBoards, &k.grantRevision, &boards); err != nil {
 		return k, err
 	}
 	k.NeverExpires = k.ExpiresAt == nil
@@ -90,11 +91,20 @@ func scanAgent(row interface{ Scan(...any) error }) (agentKey, error) {
 	return k, json.Unmarshal(boards, &k.BoardIDs)
 }
 
+type managedAgent struct {
+	agentKey
+	Revision int64 `json:"grant_revision"`
+}
+
+func managementAgent(k agentKey) managedAgent {
+	return managedAgent{agentKey: k, Revision: k.grantRevision}
+}
+
 func (a *api) manageAgents(w http.ResponseWriter, r *http.Request) {
 	// This surface never uses bearer credentials, even on a mixed request.
 	w.Header().Set("Cache-Control", "no-store")
 	u, err := a.currentUser(r)
-	if err != nil || r.Header.Get("Authorization") != "" {
+	if err != nil || len(r.Header.Values("Authorization")) != 0 {
 		agentFailure(w, problem(401, "session_required", "Sign in to manage agents."))
 		return
 	}
@@ -113,6 +123,21 @@ func (a *api) manageAgents(w http.ResponseWriter, r *http.Request) {
 		body, err = agentBody(w, r)
 		if err == nil {
 			out, err = a.issueAgent(ctx, u.ID, body)
+		}
+	case "PATCH":
+		id, e := parseID(r.PathValue("id"))
+		if e != nil || id <= 0 || r.URL.RawQuery != "" {
+			err = badInput
+			break
+		}
+		if !a.allow(agentNumber(u.ID), "edit-agent", 20, time.Minute) {
+			err = tooMany
+			break
+		}
+		var body []byte
+		body, err = agentBody(w, r)
+		if err == nil {
+			out, err = a.updateAgentGrant(ctx, u.ID, id, body)
 		}
 	case "DELETE":
 		id, e := parseID(r.PathValue("id"))
@@ -225,22 +250,22 @@ func (a *api) issueAgent(ctx context.Context, owner int64, body []byte) (any, er
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
-	return map[string]any{"token": token, "agent": k}, nil
+	return map[string]any{"token": token, "agent": managementAgent(k)}, nil
 }
 
-func (a *api) listAgents(ctx context.Context, owner int64) ([]agentKey, error) {
+func (a *api) listAgents(ctx context.Context, owner int64) ([]managedAgent, error) {
 	rows, err := a.store.db.QueryContext(ctx, agentSelect+" where k.user_id=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) order by k.id desc", owner)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []agentKey{}
+	out := []managedAgent{}
 	for rows.Next() {
 		k, err := scanAgent(rows)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, k)
+		out = append(out, managementAgent(k))
 	}
 	return out, rows.Err()
 }

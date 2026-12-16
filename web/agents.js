@@ -16,6 +16,7 @@
   let editingProfile;
   let profileLoadFailed = false;
   let revoking;
+  let editingGrant, creationDraft;
   let busy = false;
   let unverified = false;
 
@@ -54,6 +55,7 @@
     busy = value;
     for (const button of document.querySelectorAll('main button')) button.disabled = value;
     $('createKey').disabled = value || unverified;
+    for (const button of document.querySelectorAll('[data-grant-edit]')) button.disabled = value || unverified || !!editingGrant;
     $('newProfile').disabled = value || unverified || profileLoadFailed;
     $('saveProfile').disabled = $('cancelProfile').disabled = value;
     $('importApply').disabled = value || unverified;
@@ -98,8 +100,9 @@
 
   function syncLifetime() {
     const never = $('lifetimeNever').checked;
-    $('expiresDays').disabled = never;
-    $('durationField').hidden = never;
+    const keep = !!editingGrant && $('lifetimeKeep').checked;
+    $('expiresDays').disabled = never || keep;
+    $('durationField').hidden = never || keep;
     $('lifetimeHint').hidden = !never;
   }
 
@@ -150,7 +153,17 @@
         $('revokeHint').textContent = tr('confirmHint', {name: key.name, id: key.id});
         revokeDialog.showModal();
       });
-      heading.append(node('h3', key.name + ' · #' + key.id), revoke);
+      heading.append(node('h3', key.name + ' · #' + key.id));
+      if (Number.isSafeInteger(key.grant_revision) && key.grant_revision > 0) {
+        const edit = node('button', tr('editGrant'), 'btn');
+        edit.type = 'button';
+        edit.dataset.grantEdit = key.id;
+        edit.disabled = busy || unverified || !!editingGrant;
+        edit.setAttribute('aria-label', tr('editGrantFor', {name: key.name, id: key.id}));
+        edit.addEventListener('click', () => beginGrantEdit(key));
+        heading.append(edit);
+      }
+      heading.append(revoke);
       const level = key.permissions.includes('write') ? 'editing' : 'reading';
       const permissions = [tr(level)];
       if (key.permissions.includes('create_boards')) permissions.push(tr('creating'));
@@ -302,6 +315,7 @@
 
   async function refresh() {
     if (busy) return;
+    if (editingGrant) finishGrantEdit(false);
     setBusy(true);
     $('status').textContent = t('settings.loading');
     try {
@@ -339,11 +353,76 @@
     if ($('allowCreate').disabled) $('allowCreate').checked = false;
   }
 
+  const setBoardChecks = chosen => {
+    const set = new Set(chosen);
+    for (const field of boardChoices.querySelectorAll('input')) field.checked = set.has(Number(field.value));
+  };
+
+  function beginGrantEdit(key) {
+    if (busy || unverified || editingGrant) return;
+    creationDraft = {
+      name: $('agentName').value, days: $('expiresDays').value,
+      never: $('lifetimeNever').checked, all: $('allBoards').checked,
+      write: $('allowWrite').checked, create: $('allowCreate').checked,
+      boards: selected(), search: $('boardSearch').value
+    };
+    editingGrant = key;
+    $('newKey').removeAttribute('data-t');
+    $('createKey').removeAttribute('data-t');
+    $('newKey').textContent = tr('editGrantFor', {name: key.name, id: key.id});
+    $('createKey').textContent = tr('saveGrant');
+    $('editGrantHint').hidden = $('cancelGrantEdit').hidden = $('keepExpiryField').hidden = false;
+    $('lifetimeKeep').disabled = false;
+    $('lifetimeKeep').checked = true;
+    $('keepExpiryLabel').textContent = tr('keepExpiry', {date: expiryLabel(key)});
+    $('agentName').value = key.name;
+    $('agentName').readOnly = true;
+    $('expiresDays').value = 30;
+    $('allBoards').checked = key.all_boards;
+    $('allowWrite').checked = key.permissions.includes('write');
+    $('allowCreate').checked = key.permissions.includes('create_boards');
+    $('boardSearch').value = '';
+    setBoardChecks(key.board_ids);
+    $('error').textContent = '';
+    syncWrite(); syncLifetime(); syncScope();
+    renderKeys();
+    $('lifetimeKeep').focus();
+  }
+
+  function finishGrantEdit(restoreFocus = true) {
+    if (!editingGrant) return;
+    const id = editingGrant.id;
+    const draft = creationDraft;
+    editingGrant = creationDraft = null;
+    $('newKey').dataset.t = 'agents.newKey';
+    $('createKey').dataset.t = 'agents.issue';
+    $('newKey').textContent = tr('newKey');
+    $('createKey').textContent = tr('issue');
+    $('editGrantHint').hidden = $('cancelGrantEdit').hidden = $('keepExpiryField').hidden = true;
+    $('lifetimeKeep').disabled = true;
+    $('agentName').readOnly = false;
+    $('agentName').value = draft.name;
+    $('expiresDays').value = draft.days;
+    (draft.never ? $('lifetimeNever') : $('lifetimeTimed')).checked = true;
+    $('allBoards').checked = draft.all;
+    $('allowWrite').checked = draft.write;
+    $('allowCreate').checked = draft.create;
+    $('boardSearch').value = draft.search;
+    setBoardChecks(draft.boards);
+    $('error').textContent = '';
+    syncWrite(); syncLifetime(); syncScope();
+    renderKeys();
+    if (restoreFocus) document.querySelector('[data-grant-edit="' + id + '"]')?.focus();
+  }
+
+  $('cancelGrantEdit').addEventListener('click', () => finishGrantEdit());
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || unverified) return;
     const all = $('allBoards').checked;
     const never = $('lifetimeNever').checked;
+    const keep = !!editingGrant && $('lifetimeKeep').checked;
     const payload = {
       name: $('agentName').value.trim(),
       ...(never ? {never_expires: true} : {expires_days: $('expiresDays').valueAsNumber}),
@@ -356,7 +435,7 @@
       $('agentName').focus();
       return;
     }
-    if (!never && (!Number.isInteger(payload.expires_days) || payload.expires_days < 1 || payload.expires_days > 365)) {
+    if (!never && !keep && (!Number.isInteger(payload.expires_days) || payload.expires_days < 1 || payload.expires_days > 365)) {
       $('error').textContent = tr('durationError');
       $('expiresDays').focus();
       return;
@@ -368,7 +447,29 @@
     }
     setBusy(true);
     $('error').textContent = '';
+    const grant = editingGrant;
     try {
+      if (grant) {
+        const settings = {
+          grant_revision: grant.grant_revision,
+          all_boards: all,
+          ...(all ? {} : {board_ids: payload.board_ids}),
+          expiry: keep ? 'keep' : never ? 'never' : 'days',
+          ...(!keep && !never ? {expires_days: payload.expires_days} : {}),
+          write: payload.write,
+          create_boards: payload.create_boards
+        };
+        const updated = await request(endpoint + '/' + grant.id, 'PATCH', settings);
+        if (updated?.id !== grant.id || updated.grant_revision !== grant.grant_revision + 1)
+          throw new Error('incomplete grant response');
+        keys = keys.map(key => key.id === updated.id ? updated : key);
+        finishGrantEdit(false);
+        renderProfiles();
+        $('status').textContent = tr('grantSaved');
+        const events = await request(endpoint + '/audit').catch(() => undefined);
+        if (events !== undefined) renderAudit(events || []);
+        return;
+      }
       const {token, agent} = await request(endpoint, 'POST', payload);
       if (!token || !agent) throw new Error('incomplete response');
       $('tokenValue').textContent = token;
@@ -381,11 +482,13 @@
       keys.unshift(agent);
       renderKeys();
     } catch (error) {
-      const message = {403: 'forbidden', 409: 'limit', 429: 'slowDown'};
+      const message = grant ? {403: 'forbidden', 404: 'grantStale', 409: 'grantStale', 429: 'slowDown'}
+        : {403: 'forbidden', 409: 'limit', 429: 'slowDown'};
       $('error').textContent = tr(message[error.status] ||
         (error.status >= 400 && error.status < 500 ? 'denied' : 'unknown'));
     } finally {
       setBusy(false);
+      if (grant && !editingGrant) document.querySelector('[data-grant-edit="' + grant.id + '"]')?.focus();
     }
   });
 
@@ -426,6 +529,7 @@
     try {
       await request(endpoint + '/' + revoking, 'DELETE');
       keys = keys.filter(key => key.id !== revoking);
+      if (editingGrant?.id === revoking) finishGrantEdit(false);
       renderProfiles();
       renderKeys();
       revokeDialog.close();
@@ -441,6 +545,7 @@
   $('origin').textContent = location.origin;
   form.addEventListener('input', () => { $('error').textContent = ''; });
   $('allowWrite').addEventListener('change', syncWrite);
+  $('lifetimeKeep').addEventListener('change', syncLifetime);
   $('lifetimeTimed').addEventListener('change', syncLifetime);
   $('lifetimeNever').addEventListener('change', syncLifetime);
   $('allBoards').addEventListener('change', syncScope);
