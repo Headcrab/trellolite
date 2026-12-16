@@ -126,6 +126,12 @@ func TestAssignments(t *testing.T) {
 	a := newAPI(s, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler := testAPI(a)
 	messages := localAssignmentSMTP(t)
+	t.Setenv("ASSIGNMENT_RESEND_API_KEY", "")
+	t.Setenv("ASSIGNMENT_RESEND_FROM", "")
+	send := a.assignmentDelivery(nil)
+	if send == nil {
+		t.Fatal("missing SMTP transport")
+	}
 	user := func(name string) (User, string) {
 		t.Helper()
 		u, e := s.CreateUser(ctx, name+"@example.invalid", "", name)
@@ -270,7 +276,7 @@ func TestAssignments(t *testing.T) {
 	count("pending", 1)
 	step := func(want bool) {
 		t.Helper()
-		worked, e := a.sendNextAssignment(ctx)
+		worked, e := a.sendNextAssignment(ctx, send)
 		check(e)
 		if worked != want {
 			t.Fatalf("outbox worker: %v, want %v", worked, want)
@@ -318,6 +324,63 @@ func TestAssignments(t *testing.T) {
 		t.Fatal("human replacement damaged metadata")
 	}
 	call(session, "PATCH", newPath, fmt.Sprintf(`{"assignee_agent_id":%d}`, p.ID), 200, nil)
+	// Use the same outbox and eligibility checks via HTTPS. Recreate the
+	// sender between attempts to simulate a restart after an uncertain send.
+	t.Setenv("ASSIGNMENT_RESEND_API_KEY", "fake")
+	t.Setenv("ASSIGNMENT_RESEND_FROM", "notify@example.invalid")
+	var key, payload string
+	calls := 0
+	stub := assignmentHTTPStub(func(r *http.Request) (*http.Response, error) {
+		calls++
+		data, e := io.ReadAll(r.Body)
+		check(e)
+		var mail struct {
+			From, Subject, Text string
+			To                  []string
+		}
+		check(json.Unmarshal(data, &mail))
+		if mail.From != "notify@example.invalid" || len(mail.To) != 1 || mail.To[0] != p.Email ||
+			!strings.Contains(mail.Subject, newCard.Code) || !strings.Contains(mail.Text, "https://board.example.invalid/?card="+newCard.Code) ||
+			strings.Contains(string(data), "PRIVATE") || strings.Contains(string(data), "untrusted") || strings.Contains(string(data), "tla_") {
+			t.Fatal("unexpected HTTPS assignment content")
+		}
+		id := r.Header.Get("Idempotency-Key")
+		switch calls {
+		case 1:
+			key, payload = id, string(data)
+			return assignmentReply(503, ""), nil
+		case 2:
+			if key == "" || key != id || payload != string(data) {
+				t.Fatal("retry changed key or payload")
+			}
+			return assignmentReply(200, `{"id":"accepted"}`), nil
+		case 3:
+			if key == id {
+				t.Fatal("different assignments reused the same idempotency key")
+			}
+			return assignmentReply(403, ""), nil
+		default:
+			t.Fatal("unexpected HTTP retry")
+			return nil, nil
+		}
+	})
+	send = a.assignmentDelivery(stub)
+	step(true)
+	count("pending", 1)
+	step(false)
+	exec("update assignment_outbox set next_attempt=now() where status='pending'")
+	send = a.assignmentDelivery(stub)
+	step(true)
+	count("sent", 3)
+	reassign := func() {
+		call(session, "PATCH", newPath, `{"assignee_id":0}`, 200, nil)
+		call(session, "PATCH", newPath, fmt.Sprintf(`{"assignee_agent_id":%d}`, p.ID), 200, nil)
+	}
+	reassign()
+	step(true)
+	count("failed", 1)
+	step(false)
+	reassign()
 	call(session, "PATCH", profiles+"/"+agentNumber(p.ID), strings.Replace(profileBody, "agent@", "other@", 1), 200, nil)
 	step(true)
 	count("cancelled", 1)
@@ -330,7 +393,7 @@ func TestAssignments(t *testing.T) {
 	step(true)
 	count("cancelled", 2)
 	call(session, "POST", "lists/"+agentNumber(list.ID)+"/cards", create, 400, nil)
-	if len(messages) != 0 {
+	if calls != 3 || len(messages) != 0 {
 		t.Fatal("stale assignment sent")
 	}
 }

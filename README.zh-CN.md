@@ -90,7 +90,7 @@ go run ./server
 | 公网地址 | `PUBLIC_BASE_URL`：不带路径的可信 HTTPS 站点地址。未配置时，若 Railway 提供了公开域名则使用该域名。自定义域名通过 TLS 检查前，请使用 Railway 服务地址。 |
 | 浏览器会话 | HTTPS 下设置 `COOKIE_SECURE=true`；`COOKIE_SAMESITE` 默认为 `lax`，可选设定 `SESSION_COOKIE_NAME` 和 `SESSION_TTL`。 |
 | 邮件 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`；可选 `SMTP_USERNAME` 和 `SMTP_PASSWORD`。邮箱验证和密码重置需要可用的 SMTP。一次性链接保存在服务器进程中；多实例部署需要共享令牌服务。 |
-| 分配通知 | 配置启用 TLS 的 SMTP（465 或 STARTTLS）及可信的 HTTPS 站点地址。`ASSIGNMENT_ORIGIN` 仅对分配邮件中的卡片链接覆盖 `PUBLIC_BASE_URL`。使用自己可控的邮箱测试，分别检查队列日志和邮件是否到达。 |
+| 分配通知 | 默认使用 TLS SMTP（465 或 STARTTLS）。如需改用 [Resend HTTPS API](https://resend.com/docs/add-a-domain)，请同时设置 `ASSIGNMENT_RESEND_API_KEY`（仅允许从已验证域名发送的密钥）和 `ASSIGNMENT_RESEND_FROM`（该域名下不含显示名称的邮箱地址）。配置不完整时暂停发送分配通知。服务商会收到收件地址、卡片编号及私有链接。请使用可信的 HTTPS 站点地址；`ASSIGNMENT_ORIGIN` 仅为这些链接覆盖 `PUBLIC_BASE_URL`。请分别检查队列状态及邮件是否送达。 |
 | GitHub / Google | 可选 `OAUTH_GITHUB_*` 和 `OAUTH_GOOGLE_*`（`CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URL`）。在对应服务注册与实际站点完全一致的回调地址，路径为 `/api/auth/oauth/github/callback` 或 `/api/auth/oauth/google/callback`。 |
 
 本地 Compose 配置可参考 [`.env.example`](.env.example)；传给容器的环境变量见 [docker-compose.yml](docker-compose.yml)。无需在服务器环境变量中预置智能体密钥。

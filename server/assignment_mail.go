@@ -29,9 +29,18 @@ func assignmentOrigin() string {
 	return "https://" + u.Host
 }
 
+type assignmentMessage struct {
+	id                int64
+	created           time.Time
+	to, subject, body string
+}
+
+type assignmentSender func(context.Context, assignmentMessage) error
+
 func (a *api) assignmentWorker(ctx context.Context) {
-	if assignmentOrigin() == "" || getenv("SMTP_HOST", "") == "" || getenv("SMTP_PORT", "") == "" || getenv("SMTP_FROM", "") == "" {
-		a.log.Warn("assignment mail queued: configure a trusted origin and SMTP")
+	send := a.assignmentDelivery(nil)
+	if assignmentOrigin() == "" || send == nil {
+		a.log.Warn("assignment mail queued: configure a trusted origin and a complete assignment transport")
 		return
 	}
 	timer := time.NewTimer(0)
@@ -41,7 +50,7 @@ func (a *api) assignmentWorker(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			work, err := a.sendNextAssignment(ctx)
+			work, err := a.sendNextAssignment(ctx, send)
 			if err != nil {
 				a.log.Error("assignment outbox unavailable")
 			}
@@ -57,7 +66,7 @@ func (a *api) assignmentWorker(ctx context.Context) {
 // SKIP LOCKED permits several application replicas. A stable Message-ID also
 // survives a crash between SMTP acceptance and committing the receipt. SMTP
 // itself has no exactly-once guarantee after an ambiguous network failure.
-func (a *api) sendNextAssignment(ctx context.Context) (bool, error) {
+func (a *api) sendNextAssignment(ctx context.Context, send assignmentSender) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, err := a.store.db.BeginTx(ctx, nil)
@@ -69,9 +78,10 @@ func (a *api) sendNextAssignment(ctx context.Context) (bool, error) {
 	var attempts int
 	var digest []byte
 	var expired bool
-	err = tx.QueryRowContext(ctx, `select id,board_id,card_id,coalesce(user_id,0),coalesce(profile_id,0),recipient_hash,attempts,
+	var created time.Time
+	err = tx.QueryRowContext(ctx, `select id,board_id,card_id,coalesce(user_id,0),coalesce(profile_id,0),recipient_hash,attempts,created_at,
         created_at < now()-interval '24 hours' from assignment_outbox where status='pending' and next_attempt<=now()
-        order by next_attempt,id limit 1 for update skip locked`).Scan(&id, &bid, &cid, &uid, &aid, &digest, &attempts, &expired)
+        order by next_attempt,id limit 1 for update skip locked`).Scan(&id, &bid, &cid, &uid, &aid, &digest, &attempts, &created, &expired)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -97,7 +107,7 @@ func (a *api) sendNextAssignment(ctx context.Context) (bool, error) {
 		return finish("failed")
 	}
 	// Check current assignee, board, live scope, and address immediately
-	// before SMTP. Never redirect a queued notice to an edited address.
+	// before sending. Never redirect a queued notice to an edited address.
 	var code string
 	err = tx.QueryRowContext(ctx, `select c.code from cards c join lists l on l.id=c.list_id
         where c.id=$1 and l.board_id=$2 and coalesce(c.assignee_user_id,0)=$3 and coalesce(c.assignee_agent_id,0)=$4`, cid, bid, uid, aid).Scan(&code)
@@ -125,8 +135,9 @@ func (a *api) sendNextAssignment(ctx context.Context) (bool, error) {
 	subject := "TrelloLite: вам назначена задача " + code
 	body := "Вам назначена задача " + code + ".\r\n\r\nОткрыть карточку: " + origin + "/?card=" + code + "\r\n\r\nДля просмотра нужен доступ к доске."
 	attempts++
-	if err = a.sendEmailID(email, subject, body, "assignment-"+agentNumber(id)); err != nil {
-		if attempts >= 7 {
+	msg := assignmentMessage{id: id, created: created, to: email, subject: subject, body: body}
+	if err = send(ctx, msg); err != nil {
+		if attempts >= 7 || errors.Is(err, errAssignmentRefused) {
 			return finish("failed")
 		}
 		return finish("pending")
