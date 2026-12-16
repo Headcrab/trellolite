@@ -1,16 +1,16 @@
 /*
- * Liquid Glass: CSS material, inspired by the reference's rounded lenses,
- * edge lighting and stacked surfaces. No canvas, external assets, or GPU
- * effects on scrolling cards. All app styles opt in via data-material.
+ * Trellolite's optical material: clear lenses for controls, diffused glass for
+ * reading surfaces, and a shaped rim rather than an opaque colored border.
+ * All app changes are scoped to the opt-in material. No external UI runtime.
  */
-.material-toggle { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 44px }
+.material-toggle { display: flex; align-items: center; gap: 12px; min-height: 44px }
 .form #materialField .material-toggle > label { font-weight: 650; cursor: pointer; margin: 0 }
 #materialField small:not([hidden]) { display: block; margin: 4px 0 0; color: var(--muted); font-size: 13px }
 .form #materialField input[type="checkbox"] {
   appearance: none;
   position: relative;
-  flex: 0 0 52px;
-  width: 52px;
+  flex: 0 0 54px;
+  width: 54px;
   height: 29px;
   padding: 0;
   margin: 0;
@@ -18,6 +18,7 @@
   border: 1px solid var(--muted);
   border-radius: 999px;
   background: var(--hover);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / .16);
 }
 #glassMaterial::before {
   content: "";
@@ -26,14 +27,19 @@
   inset-inline-start: 3px;
   width: 21px;
   border-radius: 50%;
-  background: var(--panel);
-  box-shadow: 0 1px 3px #141d3560, inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent);
+  background: radial-gradient(ellipse at 34% 13%, white, #f5f8ff 53%, #dbe7ff);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 2px #a0b6dd9a, 0 1px 4px #141d3567;
 }
-.form #materialField #glassMaterial:checked { background: var(--accent); border-color: var(--accent) }
-#glassMaterial:checked::before { transform: translateX(23px) }
+.form #materialField #glassMaterial:checked {
+  background: linear-gradient(164deg, #1d72f2, #448ffc);
+  border-color: #3678d6;
+}
+#glassMaterial:checked::before { transform: translateX(25px) }
 .form #materialField #glassMaterial:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 @media (prefers-reduced-motion: no-preference) {
-  #glassMaterial::before { transition: transform .18s cubic-bezier(.24,.86,.32,1.14) }
+  #glassMaterial::before { transition: transform .22s cubic-bezier(.21,.9,.24,1.16), box-shadow .16s ease }
+  #glassMaterial:active::before { transform: scaleX(1.15) translateX(1px); box-shadow: inset 0 1px 0 #fff, 0 0 4px #fff9, 0 2px 5px #141d3570 }
+  #glassMaterial:checked:active::before { transform: translateX(24px) scaleX(1.15) }
 }
 @media (forced-colors: active) {
   .form #materialField input[type="checkbox"] { appearance: auto; width: 21px; height: 21px; flex-basis: 21px }
@@ -41,161 +47,219 @@
 }
 
 html[data-material="glass"] {
-  --bg: #eef4ff;
-  --panel: #fafcff;
-  --card: #fff;
-  --ink: #122248;
-  --muted: #465571;
-  --border: #aebdd6;
-  --hover: #dee9fc;
-  --accent: #3059c9;
+  --bg: #eef1f6;
+  --panel: #fff;
+  --card: #fcfdff;
+  --ink: #161f31;
+  --muted: #45546b;
+  --border: #a6b3c8;
+  --hover: #e3e9f5;
+  --accent: #0755bf;
   --accent-ink: #fff;
-  --danger: #a52831;
-  --lg-blue: #bed6ff;
-  --lg-cyan: #b5f2f6;
-  --lg-violet: #dfceff;
-  --lg-light: #fff;
-  --lg-shadow: #16366a;
-  --lg-scrim: rgb(29 45 85 / .39);
-  --lg-soft: color-mix(in srgb, var(--panel) 65%, transparent);
-  --lg-strong: color-mix(in srgb, var(--panel) 86%, transparent);
-  --lg-rim: inset 0 1px 0 color-mix(in srgb, var(--lg-light) 88%, transparent),
-    inset 1px 0 0 color-mix(in srgb, var(--lg-light) 45%, transparent);
-  --lg-haze: 0 5px 18px color-mix(in srgb, var(--lg-shadow) 14%, transparent);
+  --danger: #942732;
+  --glass-blue: #80afff;
+  --glass-cyan: #85d5d8;
+  --glass-violet: #ada0ff;
+  --glass-glint: #fff;
+  --glass-edge: #587095;
+  --glass-shadow: #19283f;
+  --glass-scrim: rgb(28 39 65 / .33);
+  --glass-clear: color-mix(in srgb, var(--panel) 27%, transparent);
+  --glass-body: color-mix(in srgb, var(--panel) 49%, transparent);
+  --glass-frost: color-mix(in srgb, var(--panel) 69%, transparent);
+  --glass-dense: color-mix(in srgb, var(--panel) 86%, transparent);
+  --glass-rim: inset 0 1px 1px color-mix(in srgb, var(--glass-glint) 88%, transparent),
+    inset 1px 0 1px color-mix(in srgb, var(--glass-glint) 57%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, var(--glass-edge) 27%, transparent);
+  --glass-cast: 0 4px 8px color-mix(in srgb, var(--glass-shadow) 12%, transparent),
+    0 16px 38px color-mix(in srgb, var(--glass-shadow) 13%, transparent);
+  --glass-highlight: radial-gradient(ellipse 95% 95% at 0 0, color-mix(in srgb, var(--glass-glint) 76%, transparent), transparent 64%),
+    radial-gradient(ellipse 67% 95% at 100% 100%, color-mix(in srgb, var(--glass-glint) 46%, transparent), transparent 62%);
 }
 html[data-material="glass"][data-theme="dark"] {
-  --bg: #10162c;
-  --panel: #1c2843;
-  --card: #253452;
-  --ink: #eff4ff;
-  --muted: #c2cde6;
-  --border: #5b709a;
-  --hover: #334467;
-  --accent: #a9c3ff;
-  --accent-ink: #151e35;
-  --danger: #ffa5ad;
-  --lg-blue: #263d76;
-  --lg-cyan: #174858;
-  --lg-violet: #3a285f;
-  --lg-light: #627eb0;
-  --lg-shadow: #020710;
-  --lg-scrim: rgb(4 8 18 / .59);
+  --bg: #0f1421;
+  --panel: #202a40;
+  --card: #25324a;
+  --ink: #f2f5fb;
+  --muted: #ccd6e9;
+  --border: #75849f;
+  --hover: #3a4b68;
+  --accent: #a8c6ff;
+  --accent-ink: #121b2d;
+  --danger: #ffb0b8;
+  --glass-blue: #33589b;
+  --glass-cyan: #216377;
+  --glass-violet: #534183;
+  --glass-glint: #92a6cc;
+  --glass-edge: #10182a;
+  --glass-shadow: #020509;
+  --glass-scrim: rgb(3 8 18 / .49);
 }
 @media (prefers-color-scheme: dark) {
   html[data-material="glass"]:not([data-theme]) {
-    --bg: #10162c;
-    --panel: #1c2843;
-    --card: #253452;
-    --ink: #eff4ff;
-    --muted: #c2cde6;
-    --border: #5b709a;
-    --hover: #334467;
-    --accent: #a9c3ff;
-    --accent-ink: #151e35;
-    --danger: #ffa5ad;
-    --lg-blue: #263d76;
-    --lg-cyan: #174858;
-    --lg-violet: #3a285f;
-    --lg-light: #627eb0;
-    --lg-shadow: #020710;
-    --lg-scrim: rgb(4 8 18 / .59);
+    --bg: #0f1421;
+    --panel: #202a40;
+    --card: #25324a;
+    --ink: #f2f5fb;
+    --muted: #ccd6e9;
+    --border: #75849f;
+    --hover: #3a4b68;
+    --accent: #a8c6ff;
+    --accent-ink: #121b2d;
+    --danger: #ffb0b8;
+    --glass-blue: #33589b;
+    --glass-cyan: #216377;
+    --glass-violet: #534183;
+    --glass-glint: #92a6cc;
+    --glass-edge: #10182a;
+    --glass-shadow: #020509;
+    --glass-scrim: rgb(3 8 18 / .49);
   }
 }
+.material-filter { position: absolute; width: 0; height: 0; inset: 0; pointer-events: none }
 html[data-material="glass"] body {
   min-height: 100dvh;
   background-color: var(--bg);
+  /* Static, original optical backdrop: the strokes provide features for the
+     refractive rim to bend. The saturated core stays away from the text. */
   background-image:
-    radial-gradient(ellipse 74% 54% at 16% 0%, var(--lg-blue), transparent 72%),
-    radial-gradient(ellipse 68% 74% at 100% 6%, var(--lg-cyan), transparent 67%),
-    radial-gradient(ellipse 72% 70% at 60% 100%, var(--lg-violet), transparent 76%);
+    radial-gradient(ellipse 52% 18% at 22% 21%, color-mix(in srgb, var(--glass-blue) 71%, transparent) 15%, transparent 94%),
+    radial-gradient(ellipse 42% 16% at 80% 27%, color-mix(in srgb, var(--glass-cyan) 70%, transparent) 10%, transparent 93%),
+    radial-gradient(ellipse 61% 27% at 58% 100%, color-mix(in srgb, var(--glass-violet) 68%, transparent), transparent 95%),
+    linear-gradient(118deg, transparent 25%, color-mix(in srgb, var(--glass-blue) 17%, transparent) 48%, transparent 62%);
   background-size: 100% 100dvh;
   background-repeat: no-repeat;
 }
 html[data-material="glass"] :is(.topbar, .mast, .agent-bar) {
-  background: linear-gradient(105deg, var(--lg-strong), var(--lg-soft));
-  border-color: var(--border);
-  box-shadow: var(--lg-rim), 0 2px 10px color-mix(in srgb, var(--lg-shadow) 10%, transparent);
+  background: color-mix(in srgb, var(--panel) 31%, transparent);
+  border-color: color-mix(in srgb, var(--glass-edge) 16%, transparent);
 }
-html[data-material="glass"] :is(.sidebar, .board-header) {
-  background: var(--lg-soft);
-  border-color: var(--border);
+html[data-material="glass"] .topbar .tb-right {
+  padding: 2px 4px;
+  justify-self: end;
+  gap: 3px;
+  border: 1px solid color-mix(in srgb, var(--glass-glint) 58%, transparent);
+  border-radius: 999px;
+  background: var(--glass-highlight), var(--glass-clear);
+  box-shadow: var(--glass-rim), 0 2px 7px color-mix(in srgb, var(--glass-shadow) 15%, transparent);
+}
+html[data-material="glass"] .topbar .search svg { z-index: 1 }
+html[data-material="glass"] .topbar .search input {
+  border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 999px;
+  background: var(--glass-highlight), var(--glass-body);
+  box-shadow: var(--glass-rim), 0 3px 9px color-mix(in srgb, var(--glass-shadow) 11%, transparent);
+}
+html[data-material="glass"] .sidebar {
+  background: var(--glass-body);
+  border-color: color-mix(in srgb, var(--glass-edge) 26%, transparent);
+}
+html[data-material="glass"] .board-header {
+  background: var(--glass-highlight), var(--glass-clear);
+  border-color: color-mix(in srgb, var(--glass-edge) 20%, transparent);
+  box-shadow: var(--glass-rim);
 }
 html[data-material="glass"] :is(.menu-panel, .ctx-menu) {
-  background: var(--lg-strong);
-  border-color: var(--border);
-  border-radius: 18px;
-  box-shadow: var(--lg-rim), var(--lg-haze);
+  background: var(--glass-highlight), var(--glass-dense);
+  border-color: color-mix(in srgb, var(--glass-glint) 60%, var(--border));
+  border-radius: 20px;
+  box-shadow: var(--glass-rim), var(--glass-cast);
 }
 html[data-material="glass"] :is(.list, .panel, .archive-items, .bulk, .figures > div, #profileForm, #settingsForm) {
-  border: 1px solid var(--border);
-  border-radius: 23px;
-  background: linear-gradient(142deg, var(--lg-strong) 0%, var(--lg-soft) 70%);
-  box-shadow: var(--lg-rim), var(--lg-haze);
+  border: 1px solid color-mix(in srgb, var(--glass-glint) 64%, var(--border));
+  border-radius: 26px;
+  background: var(--glass-highlight), var(--glass-frost);
+  box-shadow: var(--glass-rim), inset 0 -4px 9px color-mix(in srgb, var(--glass-edge) 10%, transparent), var(--glass-cast);
 }
+html[data-material="glass"] .list { border-color: color-mix(in srgb, var(--glass-glint) 73%, var(--border)); background: var(--glass-highlight), var(--glass-body) }
 html[data-material="glass"] :is(#profileForm, #settingsForm) { padding: clamp(12px, 2vw, 20px) }
 html[data-material="glass"] :is(#profileForm, #settingsForm) .row { flex-wrap: wrap }
 html[data-material="glass"] #profileForm .row > input { flex: 1 1 155px; min-width: 0 }
 html[data-material="glass"] .card {
-  border-color: var(--border);
-  border-radius: 16px;
-  background:
-    radial-gradient(ellipse 76% 94% at 8% 0%, color-mix(in srgb, var(--lg-light) 20%, transparent), transparent 65%),
-    linear-gradient(133deg, color-mix(in srgb, var(--card) 94%, transparent), color-mix(in srgb, var(--card) 80%, transparent));
-  box-shadow: var(--lg-rim), 0 2px 5px color-mix(in srgb, var(--lg-shadow) 14%, transparent);
+  border-color: color-mix(in srgb, var(--glass-glint) 59%, var(--border));
+  border-radius: 19px;
+  background: var(--glass-highlight), color-mix(in srgb, var(--card) 71%, transparent);
+  box-shadow: var(--glass-rim), 0 4px 11px color-mix(in srgb, var(--glass-shadow) 13%, transparent);
 }
-html[data-material="glass"] .card[style*="--clr:"] { box-shadow: inset 3px 0 0 var(--clr), var(--lg-rim), 0 2px 5px color-mix(in srgb, var(--lg-shadow) 14%, transparent) }
+html[data-material="glass"] .card:hover { border-color: color-mix(in srgb, var(--accent) 54%, var(--border)) }
+html[data-material="glass"] .card[style*="--clr:"] {
+  box-shadow: inset 3px 0 0 var(--clr), var(--glass-rim), 0 4px 11px color-mix(in srgb, var(--glass-shadow) 13%, transparent);
+}
 html[data-material="glass"] .card .assignee { border-radius: 999px }
+html[data-material="glass"] .scope-toggle {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--glass-shadow) 22%, transparent);
+}
+html[data-material="glass"] .scope-toggle .btn { border-color: transparent; background: none; border-radius: 999px }
 html[data-material="glass"] :is(#boards .active, .scope-toggle .btn[aria-pressed="true"]) {
   color: var(--ink);
+  border-color: color-mix(in srgb, var(--glass-glint) 45%, var(--border));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
-  box-shadow: var(--lg-rim), inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--glass-highlight), var(--glass-dense);
+  box-shadow: var(--glass-rim), 0 2px 6px color-mix(in srgb, var(--glass-shadow) 18%, transparent);
 }
-html[data-material="glass"] :is(.btn, .menu-panel .item, .ctx-menu li:not(.sep), .avatarbtn, .search input, .list .btn.toggle) {
+html[data-material="glass"] :is(.btn, .menu-panel .item, .ctx-menu li:not(.sep), .avatarbtn),
+html[data-material="glass"] :is(.topbar, #app) .btn.icon {
   border-radius: 999px;
 }
-html[data-material="glass"] :is(.btn:not(.icon, .primary, .btn-primary, .danger, .revoke, [aria-pressed="true"]), .search input) {
-  background: var(--lg-strong);
-  border-color: var(--border);
-  box-shadow: var(--lg-rim);
+html[data-material="glass"] :is(.btn:not(.icon, .primary, .btn-primary, .danger, .revoke, .toggle), .avatarbtn) {
+  background: var(--glass-highlight), var(--glass-clear);
+  border-color: color-mix(in srgb, var(--border) 52%, transparent);
+  box-shadow: var(--glass-rim), 0 2px 5px color-mix(in srgb, var(--glass-shadow) 9%, transparent);
 }
 html[data-material="glass"] :is(.btn.primary, .btn.btn-primary) {
-  background: linear-gradient(158deg, color-mix(in srgb, var(--accent) 88%, var(--lg-light)), var(--accent) 64%);
-  border-color: var(--accent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lg-light) 58%, transparent), 0 2px 5px color-mix(in srgb, var(--accent) 22%, transparent);
+  background: radial-gradient(ellipse 96% 77% at 50% 0, color-mix(in srgb, var(--accent) 85%, var(--glass-glint)), var(--accent) 96%);
+  border-color: color-mix(in srgb, var(--accent) 80%, var(--glass-glint));
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--glass-glint) 77%, transparent), inset 0 -1px 2px color-mix(in srgb, var(--glass-edge) 49%, transparent), 0 3px 7px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 html[data-material="glass"] :is(.btn:hover:enabled, .btn:hover:not(button), .avatarbtn:hover) { border-color: var(--accent) }
 html[data-material="glass"] :is(dialog, .card-dialog) {
   max-width: calc(100vw - 24px);
-  border: 1px solid var(--border);
-  border-radius: 24px;
-  background: linear-gradient(135deg, var(--lg-strong), color-mix(in srgb, var(--panel) 94%, transparent));
-  box-shadow: var(--lg-rim), 0 12px 38px color-mix(in srgb, var(--lg-shadow) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--glass-glint) 58%, var(--border));
+  border-radius: 29px;
+  background: var(--glass-highlight), var(--glass-dense);
+  box-shadow: var(--glass-rim), 0 22px 82px color-mix(in srgb, var(--glass-shadow) 33%, transparent);
 }
-html[data-material="glass"] dialog::backdrop { background: var(--lg-scrim) }
-html[data-material="glass"] :is(.topbar .search input, .form .field select, .form .field input:not([type="checkbox"]), dialog input:not([type="checkbox"], [type="radio"]), dialog textarea, dialog select) {
+html[data-material="glass"] dialog::backdrop { background: var(--glass-scrim) }
+html[data-material="glass"] :is(.form .field select, .form .field input:not([type="checkbox"]), dialog input:not([type="checkbox"], [type="radio"]), dialog textarea, dialog select) {
   border-color: var(--border);
-  background-color: var(--panel);
+  background-color: var(--glass-dense);
 }
 html[data-material="glass"] :is(button, a, input, select, textarea, summary, label, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Blur only a very small number of fixed surfaces; mobile never needs it. */
+/* With no displacement support, translucent glossy CSS still works. Do not
+   create a backdrop layer per card; on touch keep the two top lenses only. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-material="glass"] :is(.topbar .search input, .topbar .tb-right, .menu-panel) {
+    -webkit-backdrop-filter: blur(5px) saturate(1.24);
+    backdrop-filter: blur(5px) saturate(1.24);
+  }
   @media (min-width: 761px) and (pointer: fine) {
-    html[data-material="glass"] :is(.topbar, .mast, .agent-bar, dialog[open]) {
-      -webkit-backdrop-filter: blur(12px) saturate(1.15);
-      backdrop-filter: blur(12px) saturate(1.15);
+    html[data-material="glass"] :is(.list, dialog[open]) {
+      -webkit-backdrop-filter: blur(8px) saturate(1.17);
+      backdrop-filter: blur(8px) saturate(1.17);
     }
   }
 }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  html[data-material="glass"] :is(.btn:not(.icon), .avatarbtn) {
-    transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .16s ease;
+@supports (backdrop-filter: url("#tl-glass-lens")) {
+  html[data-material="glass"][data-glass-optics="true"] :is(.topbar .search input, .topbar .tb-right) {
+    backdrop-filter: url("#tl-glass-lens") saturate(1.22);
   }
-  html[data-material="glass"] :is(.btn:not(.icon, :disabled), .avatarbtn):hover { transform: translateY(-1px) }
-  html[data-material="glass"] :is(.btn:not(.icon, :disabled), .avatarbtn):active { transform: translateY(1px) }
+  html[data-material="glass"][data-glass-optics="true"] dialog[open] {
+    backdrop-filter: url("#tl-glass-lens") blur(5px) saturate(1.18);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  html[data-material="glass"] :is(.btn, .avatarbtn) {
+    transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .2s cubic-bezier(.17,.86,.32,1.24);
+  }
+  html[data-material="glass"] :is(.btn:not(:disabled), .avatarbtn):hover { transform: translateY(-1px) scale(1.035) }
+  html[data-material="glass"] :is(.btn:not(:disabled), .avatarbtn):active { transform: scale(.97) }
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-material="glass"] :is(.btn, .avatarbtn, dialog, .list, .card, #glassMaterial::before) {
@@ -203,14 +267,14 @@ html[data-material="glass"] :is(button, a, input, select, textarea, summary, lab
     animation: none !important;
   }
 }
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  html[data-material="glass"] { --lg-strong: var(--panel); --lg-soft: var(--panel); --border: var(--muted) }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html[data-material="glass"] { --glass-clear: var(--panel); --glass-body: var(--panel); --glass-frost: var(--panel); --glass-dense: var(--panel); --glass-highlight: linear-gradient(transparent, transparent); --border: var(--muted) }
   html[data-material="glass"] body { background-image: none }
-  html[data-material="glass"] :is(.topbar, .mast, .agent-bar, dialog[open]) { backdrop-filter: none; -webkit-backdrop-filter: none }
+  html[data-material="glass"] :is(.topbar, .topbar .search input, .topbar .tb-right, .menu-panel, .list, dialog[open]) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important }
   html[data-material="glass"] .card { background: var(--card) }
 }
 @media (forced-colors: active) {
-  html[data-material="glass"] :is(.topbar, .mast, .agent-bar, .sidebar, .board-header, .list, .card, .panel, dialog, .btn) { border-color: ButtonText; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none }
+  html[data-material="glass"] :is(.topbar, .mast, .agent-bar, .sidebar, .board-header, .list, .card, .panel, dialog, .btn) { border-color: ButtonText; box-shadow: none }
   html[data-material="glass"] :is(#boards .active, .scope-toggle .btn[aria-pressed="true"]) { outline: 1px solid Highlight; outline-offset: -1px }
   html[data-material="glass"] :is(button, a, input, select, textarea, summary, label, [tabindex]):focus-visible { outline-color: Highlight }
 }

@@ -6,9 +6,9 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
-  <script src="/web/material.js"></script>
+  <script src="/web/material.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css?v=8">
-  <link rel="stylesheet" href="/web/material.css">
+  <link rel="stylesheet" href="/web/material.css?v=2">
   <script src="/web/i18n/i18n.js" defer></script>
   <script src="/web/card-refs.js" defer></script>
 </head>
@@ -172,11 +172,11 @@
         <div class="task-dates">
           <div class="form-group">
             <label for="cardRequestedAt" data-t="app.dialogs.card.requested">Поставлена</label>
-            <input id="cardRequestedAt" type="datetime-local" step="1" max="9999-12-31T23:59:59">
+            <input id="cardRequestedAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </div>
           <div class="form-group">
             <label for="cardDueAt" data-t="app.dialogs.card.due">Срок</label>
-            <input id="cardDueAt" name="due_at" type="text" placeholder="дд.мм.гггг чч:мм" readonly>
+            <input id="cardDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </div>
         </div>
         <div class="form-group">
@@ -210,10 +210,10 @@
       </label>
       <div class="task-dates">
         <label><span data-t="app.dialogs.card.requested">Поставлена</span>
-          <input id="cvRequestedAt" type="datetime-local" step="1" max="9999-12-31T23:59:59">
+          <input id="cvRequestedAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
         </label>
         <label><span data-t="app.dialogs.card.due">Срок</span>
-          <input id="cvDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly>
+          <input id="cvDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
         </label>
       </div>
       <label id="assigneeField"><span data-t="app.dialogs.card.assignee">Исполнитель</span>
@@ -254,9 +254,9 @@
     <div class="dialog-body">
       <h3 id="dlgDateTimeHeading" data-t="app.dialogs.datetime.title">Дата и время</h3>
       <div class="dt-header">
-        <button class="btn icon" id="dtPrev" title="" data-t-title="app.dialogs.datetime.prev" aria-label="" data-t-aria-label="app.dialogs.datetime.prev">‹</button>
-        <div class="dt-month" id="dtMonth"></div>
-        <button class="btn icon" id="dtNext" title="" data-t-title="app.dialogs.datetime.next" aria-label="" data-t-aria-label="app.dialogs.datetime.next">›</button>
+        <button type="button" class="btn icon" id="dtPrev" title="" data-t-title="app.dialogs.datetime.prev" aria-label="" data-t-aria-label="app.dialogs.datetime.prev">‹</button>
+        <div class="dt-month" id="dtMonth" aria-live="polite"></div>
+        <button type="button" class="btn icon" id="dtNext" title="" data-t-title="app.dialogs.datetime.next" aria-label="" data-t-aria-label="app.dialogs.datetime.next">›</button>
       </div>
       <div class="dt-grid" id="dtGrid"></div>
       <div class="dt-time">
@@ -432,6 +432,6 @@
   </svg>
 
   <script src="/web/card-history.js" defer></script>
-  <script src="/web/app.js?v=8" defer></script>
+  <script src="/web/app.js?v=10" defer></script>
 </body>
 </html>

@@ -426,12 +426,10 @@ function bindUI(){
     const title = fd.get('title').trim();
     const description = (fd.get('description')||'').trim();
     const description_is_md = !!els.formCard.querySelector('[name="description_is_md"]')?.checked;
-    const due_at = (els.cardDueAt && els.cardDueAt.dataset.iso) ? els.cardDueAt.dataset.iso : '';
     const listId = parseInt(els.formCard.dataset.listId, 10);
     const submit = els.formCard.querySelector('button[type="submit"]');
     if(!title || !listId || submit.disabled) return;
-    const fields = assignmentChanges(els.cardAssignee, els.cardRequestedAt);
-    if(due_at) fields.due_at = due_at;
+    const fields = { ...assignmentChanges(els.cardAssignee), ...cardDateChanges(els.cardRequestedAt, els.cardDueAt) };
     const board = state.currentBoardId;
     submit.disabled = true;
     try {
@@ -564,10 +562,8 @@ function bindUI(){
     const description = els.cvDescription.value.trim(); if(description !== c.description) payload.description = description;
   const isMdToggle = document.getElementById('cvMdToggle');
   if(isMdToggle){ const md = isMdToggle.getAttribute('aria-pressed') === 'true'; if(typeof c.description_is_md === 'boolean'){ if(md !== !!c.description_is_md) payload.description_is_md = md; } else { payload.description_is_md = md; } }
-    if(els.btnSaveCardView.disabled || !els.cvRequestedAt.reportValidity()) return;
-    const dueVal = els.cvDueAt.dataset.iso || '';
-    if(dueVal !== (els.cvDueAt.dataset.original || '')) payload.due_at = dueVal;
-    Object.assign(payload, assignmentChanges(els.cvAssignee, els.cvRequestedAt));
+    if(els.btnSaveCardView.disabled) return;
+    Object.assign(payload, assignmentChanges(els.cvAssignee), cardDateChanges(els.cvRequestedAt, els.cvDueAt));
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
     els.btnSaveCardView.disabled = true;
     try {
@@ -600,21 +596,17 @@ function bindUI(){
   // Custom date-time picker bindings
   const bindDtInput = (inputEl) => {
     if(!inputEl) return;
-    inputEl.setAttribute('aria-haspopup', 'dialog');
     inputEl.addEventListener('keydown', e => {
       if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); inputEl.click(); }
     });
     inputEl.addEventListener('click', async () => {
-      const isoInit = inputEl.dataset.iso || '';
-      const iso = await openDateTimePicker(isoInit);
-      if(iso === undefined) return; // canceled
-      if(iso === ''){ inputEl.value=''; delete inputEl.dataset.iso; return; }
-      const {text} = toLocalTextAndISO(iso);
-      inputEl.value = text; inputEl.dataset.iso = iso;
+      if(els.dlgDateTime.open) return;
+      const iso = await openDateTimePicker(inputEl.dataset.iso || '');
+      if(iso !== undefined) setCardDate(inputEl, iso);
+      if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
-  bindDtInput(els.cardDueAt);
-  bindDtInput(els.cvDueAt);
+  [els.cardRequestedAt, els.cardDueAt, els.cvRequestedAt, els.cvDueAt].forEach(bindDtInput);
 }
 
 
@@ -1530,7 +1522,8 @@ async function openCard(c){
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
   populateAssigneeSelect(els.cvAssignee, c);
-  setRequestedAt(els.cvRequestedAt, c.requested_at);
+  setCardDate(els.cvRequestedAt, c.requested_at, true);
+  setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';
   els.cvDescription.value = c.description || '';
   applyMdToggle(c);
@@ -1538,9 +1531,6 @@ async function openCard(c){
   const btn = document.getElementById('cvMdToggle');
   if(btn){ btn.setAttribute('aria-pressed', String(!!c.description_is_md)); }
   renderCvDescriptionPreview(c);
-  if(c.due_at){ const {text, iso} = toLocalTextAndISO(c.due_at); els.cvDueAt.value = text; els.cvDueAt.dataset.iso = iso; }
-  else { els.cvDueAt.value=''; delete els.cvDueAt.dataset.iso; }
-  els.cvDueAt.dataset.original = els.cvDueAt.dataset.iso || '';
   // Открываем диалог сразу, чтобы сбой загрузки комментариев не блокировал редактирование
   els.cvComments.innerHTML = '';
   cardRefs.controls(el('cvRefs'), c, 'cv');
@@ -1559,33 +1549,36 @@ async function openCard(c){
 
 function openNewCard(listId){
   els.formCard.reset();
-  delete els.cardDueAt.dataset.iso;
-  setRequestedAt(els.cardRequestedAt, '');
+  setCardDate(els.cardRequestedAt, '', true);
+  setCardDate(els.cardDueAt, '', true);
   populateAssigneeSelect(els.cardAssignee);
   els.formCard.dataset.listId = listId;
   els.dlgCard.returnValue = '';
   els.dlgCard.showModal();
 }
 
-function setRequestedAt(input, value){
-  const date = new Date(value);
-  // datetime-local has no zone. Use the offset at this instant (including DST).
-  input.value = value && Number.isFinite(date.getTime())
-    ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,19) : '';
-  input.dataset.original = input.value;
+function setCardDate(input, value, initial = false){
+  const date = value && Number.isFinite(Date.parse(value)) ? toLocalTextAndISO(value) : {text:'', iso:''};
+  input.value = date.text;
+  input.dataset.iso = date.iso;
+  if(initial) input.dataset.original = date.iso;
 }
 
-function assignmentChanges(select, requested){
+function cardDateChanges(requested, due){
+  const changes = {};
+  for(const [name, field] of [['requested_at', requested], ['due_at', due]]){
+    if(field.dataset.iso !== field.dataset.original) changes[name] = field.dataset.iso;
+  }
+  return changes;
+}
+
+function assignmentChanges(select){
   const changes = {};
   const value = select.value;
   if(!select.disabled && value && value !== select.dataset.original){
     if(value.startsWith('agent:')) changes.assignee_agent_id = Number(value.slice(6));
     else if(value === '0' && select.dataset.original.startsWith('agent:')) changes.assignee_agent_id = 0;
     else changes.assignee_id = Number(value);
-  }
-  // Do not truncate fractional seconds or change a DST fold on unrelated edits.
-  if(requested.value !== requested.dataset.original){
-    changes.requested_at = requested.value ? new Date(requested.value).toISOString() : '';
   }
   return changes;
 }
@@ -1831,14 +1824,6 @@ async function loadComments(cardId){
   }
 }
 
-function toLocalDatetimeInput(iso){
-  const d = new Date(iso);
-  const pad = (n) => n.toString().padStart(2,'0');
-  const yyyy = d.getFullYear(); const MM = pad(d.getMonth()+1); const dd = pad(d.getDate());
-  const hh = pad(d.getHours()); const mm = pad(d.getMinutes());
-  return `${yyyy}-${MM}-${dd}T${hh}:${mm}`;
-}
-
 function toLocalTextAndISO(iso){
   const d = new Date(iso);
   const pad = (n) => n.toString().padStart(2,'0');
@@ -1848,21 +1833,32 @@ function toLocalTextAndISO(iso){
 
 async function openDateTimePicker(initialISO){
   return new Promise((resolve) => {
-    const now = initialISO ? new Date(initialISO) : new Date();
-    let view = new Date(now.getFullYear(), now.getMonth(), 1);
-    let selected = initialISO ? new Date(initialISO) : null;
+    const initial = initialISO ? new Date(initialISO) : null;
+    const now = initial || new Date();
+    const localDay = (year, month, day) => {
+      const date = new Date(0);
+      date.setHours(0,0,0,0);
+      date.setFullYear(year, month, day);
+      return date;
+    };
+    let view = localDay(now.getFullYear(), now.getMonth(), 1);
+    let selected = initial ? localDay(now.getFullYear(), now.getMonth(), now.getDate()) : null;
+    const dialog = els.dlgDateTime;
     // fill hours/minutes
     els.dtHour.innerHTML = ''; els.dtMinute.innerHTML='';
     for(let h=0; h<24; h++){ const o=document.createElement('option'); o.value=String(h); o.textContent=h.toString().padStart(2,'0'); els.dtHour.appendChild(o); }
     for(let m=0; m<60; m+=1){ const o=document.createElement('option'); o.value=String(m); o.textContent=m.toString().padStart(2,'0'); els.dtMinute.appendChild(o); }
-    if(selected){ els.dtHour.value=String(selected.getHours()); els.dtMinute.value=String(selected.getMinutes()); }
+    if(initial){ els.dtHour.value=String(initial.getHours()); els.dtMinute.value=String(initial.getMinutes()); }
     else { els.dtHour.value=String(now.getHours()); els.dtMinute.value=String(Math.floor(now.getMinutes()/5)*5); }
 
+    const dayLabel = new Intl.DateTimeFormat(document.documentElement.lang || 'ru', {dateStyle:'full'});
     const renderMonth = () => {
       const monthNames = (typeof t==='function'? t('app.dialogs.datetime.month_names', null, true) : null) || ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
       els.dtMonth.textContent = `${monthNames[view.getMonth()]} ${view.getFullYear()}`;
-      const start = new Date(view.getFullYear(), view.getMonth(), 1);
-      const end = new Date(view.getFullYear(), view.getMonth()+1, 0);
+      const start = view;
+      const end = localDay(view.getFullYear(), view.getMonth()+1, 0);
+      els.dtPrev.disabled = view.getFullYear() <= 1 && view.getMonth() === 0;
+      els.dtNext.disabled = view.getFullYear() >= 9999 && view.getMonth() === 11;
       const startDay = (start.getDay()+6)%7; // Mon=0
       els.dtGrid.innerHTML = '';
       const dows = (typeof t==='function'? t('app.dialogs.datetime.dow', null, true) : null) || ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
@@ -1871,30 +1867,62 @@ async function openDateTimePicker(initialISO){
       const today = new Date(); today.setHours(0,0,0,0);
       for(let day=1; day<=end.getDate(); day++){
         const btn = document.createElement('button'); btn.type='button'; btn.textContent=String(day);
-        const cur = new Date(view.getFullYear(), view.getMonth(), day);
-        if(selected){ const s=new Date(selected); s.setHours(0,0,0,0); if(s.getTime()===cur.getTime()) btn.classList.add('selected'); }
-        const cur0 = new Date(cur); cur0.setHours(0,0,0,0);
-        if(cur0.getTime()===today.getTime()) btn.classList.add('today');
+        const cur = localDay(view.getFullYear(), view.getMonth(), day);
+        const active = selected?.getTime() === cur.getTime();
+        btn.setAttribute('aria-label', dayLabel.format(cur));
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('selected', active);
+        if(cur.getTime()===today.getTime()){
+          btn.classList.add('today');
+          btn.setAttribute('aria-current','date');
+        }
         btn.addEventListener('click', () => {
-          selected = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate(), parseInt(els.dtHour.value,10)||0, parseInt(els.dtMinute.value,10)||0);
-          // Update selection highlight
-          [...els.dtGrid.querySelectorAll('button')].forEach(b=>b.classList.remove('selected'));
+          selected = cur;
+          const previous = els.dtGrid.querySelector('button.selected');
+          if(previous){
+            previous.classList.remove('selected');
+            previous.setAttribute('aria-pressed','false');
+          }
           btn.classList.add('selected');
+          btn.setAttribute('aria-pressed','true');
         });
         els.dtGrid.appendChild(btn);
       }
     };
     renderMonth();
-    const onPrev = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); renderMonth(); };
-    const onNext = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); renderMonth(); };
-    els.dtPrev.onclick = onPrev; els.dtNext.onclick = onNext;
-    els.btnDtOk.onclick = () => {
-      if(!selected){ const base = initialISO ? new Date(initialISO) : new Date(); selected = new Date(view.getFullYear(), view.getMonth(), 1, parseInt(els.dtHour.value,10)||0, parseInt(els.dtMinute.value,10)||0); }
-      els.dlgDateTime.close('ok'); resolve(selected.toISOString());
+    els.dtPrev.onclick = () => { view = localDay(view.getFullYear(), view.getMonth()-1, 1); renderMonth(); };
+    els.dtNext.onclick = () => { view = localDay(view.getFullYear(), view.getMonth()+1, 1); renderMonth(); };
+    const finish = (result, returnValue) => {
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.removeEventListener('close', onClose);
+      if(dialog.open) dialog.close(returnValue);
+      resolve(result);
     };
-    els.btnDtCancel.onclick = () => { els.dlgDateTime.close('cancel'); resolve(undefined); };
-    els.btnDtClear.onclick = () => { els.dlgDateTime.close('ok'); resolve(''); };
-    els.dlgDateTime.returnValue=''; els.dlgDateTime.showModal();
+    const onCancel = event => { event.preventDefault(); finish(undefined, 'cancel'); };
+    const onClose = () => { if(!dialog.open) finish(undefined, 'cancel'); };
+    els.btnDtOk.onclick = () => {
+      const date = new Date(selected || view);
+      const hour = Number(els.dtHour.value), minute = Number(els.dtMinute.value);
+      // Applying an unchanged date must preserve the exact instant, including
+      // seconds and the offset of an ambiguous hour when DST ends.
+      if(initial && date.getFullYear() === initial.getFullYear() &&
+         date.getMonth() === initial.getMonth() && date.getDate() === initial.getDate() &&
+         hour === initial.getHours() && minute === initial.getMinutes()){
+        finish(initialISO, 'ok');
+      } else {
+        date.setHours(hour, minute, 0, 0);
+        finish(date.toISOString(), 'ok');
+      }
+    };
+    els.btnDtCancel.onclick = () => finish(undefined, 'cancel');
+    els.btnDtClear.onclick = () => finish('', 'ok');
+    // Settle explicit actions before another interaction can open the dialog.
+    // The queued close event may belong to an earlier invocation.
+    dialog.addEventListener('cancel', onCancel);
+    dialog.addEventListener('close', onClose);
+    dialog.returnValue=''; dialog.showModal();
+    const focusDay = els.dtGrid.querySelector('button.selected') || els.dtGrid.querySelector('button.today');
+    (focusDay || els.dtGrid.querySelector('button')).focus({preventScroll:true});
   });
 }
 
