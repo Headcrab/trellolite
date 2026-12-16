@@ -1449,7 +1449,7 @@ function renderLists(){
   for(const l of state.lists){
     els.lists.appendChild(buildListColumn(l));
   }
-  ensureNestDnDInitialized();
+  ensureCardDnDInitialized();
 }
 
 function isCardCollapsed(id){
@@ -1478,7 +1478,7 @@ function renderCard(c){
   const shareLbl = (typeof t==='function'? t('app.ctx.share') : 'Поделиться');
   const collapsed = isCardCollapsed(c.id);
   const toggleTitle = (typeof t==='function'? t('app.card.toggle_children') : 'Скрыть/показать вложенные');
-  el.innerHTML = `<button class="btn icon btn-collapse" title="${toggleTitle}" aria-label="${toggleTitle}" aria-expanded="${collapsed?'false':'true'}">${collapsed?'▸':'▾'}</button><button type="button" class="title" title="${escapeHTML(c.title)}">${escapeHTML(c.title)}</button>
+  el.innerHTML = `<button class="btn icon btn-collapse" title="${toggleTitle}" aria-label="${toggleTitle}" aria-expanded="${collapsed?'false':'true'}">${collapsed?'▸':'▾'}</button><span class="card-drag-grip" aria-hidden="true"><svg><use href="#i-grip"></use></svg></span><button type="button" class="title" title="${escapeHTML(c.title)}">${escapeHTML(c.title)}</button>
   <button class="btn icon btn-share" title="${shareLbl}" aria-label="${shareLbl}">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
       <path d="M10.59 13.41a1 1 0 0 0 1.41 1.41l4.95-4.95a3 3 0 1 0-4.24-4.24l-1.41 1.41a1 1 0 0 0 1.41 1.41l1.41-1.41a1 1 0 1 1 1.41 1.41l-4.95 4.95ZM13.41 10.59a1 1 0 0 0-1.41-1.41L7.05 14.13a3 3 0 1 0 4.24 4.24l1.41-1.41a1 1 0 0 0-1.41-1.41l-1.41 1.41a1 1 0 1 1-1.41-1.41l4.95-4.95Z"/>
@@ -1898,64 +1898,6 @@ async function openDateTimePicker(initialISO){
   });
 }
 
-function enableCardsDnD(container){
-  // Re-renders replace cards but keep the drop zone. Bind it only once.
-  if(container.dataset.dndCardsAttached) return;
-  container.dataset.dndCardsAttached = '1';
-  container.addEventListener('dragstart', e => {
-    const card = e.target.closest('.card'); if(!card) return;
-    if(pendingCardMoves.has(Number(card.dataset.id))){ e.preventDefault(); return; }
-    card.classList.add('dragging');
-    const cardId = card.dataset.id;
-    // Determine listId from nearest container with data-list-id
-    const listId = (container.closest('[data-list-id]')?.dataset.listId) || container.dataset.listId;
-    if(e.dataTransfer){
-  // Добавляем префикс, чтобы однозначно отличать тип при fallback без custom MIME
-  e.dataTransfer.setData('text/plain', `trellolite:card:${cardId}`);
-      try{ e.dataTransfer.setData(DND_MIME, JSON.stringify({ kind:'card', id: Number(cardId), list_id: Number(listId), board_id: state.currentBoardId })); }catch{}
-      e.dataTransfer.effectAllowed = 'move';
-    }
-  });
-  container.addEventListener('dragend', e => {
-    // An accepted drop already replaced the preview. Undo a cancelled one.
-    const card = e.target.closest('.card.dragging');
-    if(!card) return;
-    const source = findCardInState(Number(card.dataset.id));
-    card.remove();
-    if(source) redrawCardList(source.listId);
-  });
-  container.addEventListener('dragover', e => {
-    // Разрешаем drop и локально двигаем, если перетаскивание внутри окна
-    const types = (e.dataTransfer && e.dataTransfer.types) || [];
-    if(types.includes('Files')) return; // не принимаем файлы
-    e.preventDefault();
-    const dragging = document.querySelector('.card.dragging');
-    if(dragging){
-      e.stopPropagation(); // Nested drop zones own their reorder.
-      if(dragging.contains(container)) return;
-      const afterEl = getDragAfterElement(container, e.clientY);
-      if(afterEl == null) container.appendChild(dragging); else container.insertBefore(dragging, afterEl);
-    } else {
-      // Внешний drag: просто показываем курсор перемещения
-      if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    }
-  });
-  container.addEventListener('drop', async e => {
-    e.preventDefault();
-    const listId = parseInt((container.closest('[data-list-id]')?.dataset.listId) || container.dataset.listId, 10);
-    const parentId = parseInt(container.dataset.parentId || '0', 10) || 0;
-    const dragging = document.querySelector('.card.dragging');
-    const cardId = droppedCardId(e, dragging);
-    if(!cardId) return;
-    e.stopPropagation();
-    if(dragging?.contains(container)) return;
-    // Resolve the sibling while the preview is still excluded from hit testing.
-    const before = getDragAfterElement(container, e.clientY);
-    dragging?.remove();
-    await moveDroppedCard(cardId, listId, parentId, Number(before?.dataset.id || 0));
-  });
-}
-
 function getDragAfterElement(container, y){
   const els = [...container.children].filter(x => x.classList && x.classList.contains('card') && !x.classList.contains('dragging'));
   let closest = {offset: Number.NEGATIVE_INFINITY, el: null};
@@ -2160,50 +2102,224 @@ function getDragAfterBoard(container, y){
 }
 function escapeHTML(s){ return s.replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 
-// --- Nesting DnD: allow dropping onto a card (middle zone) to make it a parent ---
-function ensureNestDnDInitialized(){
-  const root = els.lists; if(!root || root.dataset.nestDnd) return;
-  root.dataset.nestDnd = '1';
-  let hoverCard = null;
-  const clearHover = () => { if(hoverCard){ hoverCard.classList.remove('nest-target'); hoverCard = null; } };
-  root.addEventListener('dragover', (e) => {
-    // capture phase to override container reordering when aiming to nest
-  }, true);
-  root.addEventListener('dragover', (e) => {
-    const dragging = document.querySelector('.card.dragging');
-    const card = e.target && e.target.closest && e.target.closest('.card');
-    if(!card || dragging?.contains(card)){ clearHover(); return; }
-    // Determine middle third
-    const r = card.getBoundingClientRect();
-    const top = r.top, bottom = r.bottom; const h = r.height;
-    const y = e.clientY;
-    const zoneTop = top + h/3, zoneBottom = bottom - h/3;
-    const types = (e.dataTransfer && e.dataTransfer.types) || [];
-    const isOur = (types && (types.includes(DND_MIME) || types.includes('text/plain')));
-    if(y >= zoneTop && y <= zoneBottom && isOur){
-      // middle zone -> nest as child
-      e.preventDefault(); e.stopPropagation();
-      if(hoverCard !== card){ if(hoverCard) hoverCard.classList.remove('nest-target'); hoverCard = card; hoverCard.classList.add('nest-target'); }
+// Single drag session for mouse (native DnD) and the touch grip. Coordinates
+// remain live while the board underneath them scrolls.
+function ensureCardDnDInitialized(){
+  const root = els.lists;
+  if(root.dataset.cardDnd) return;
+  root.dataset.cardDnd = '1';
+  let active, gesture, point, frame, lastFrame, nestTarget;
+  const setNestTarget = card => {
+    if(card === nestTarget) return;
+    nestTarget?.classList.remove('nest-target');
+    nestTarget = card;
+    nestTarget?.classList.add('nest-target');
+  };
+  const stopScroll = () => {
+    cancelAnimationFrame(frame);
+    frame = lastFrame = 0;
+  };
+  const finish = (restore = true) => {
+    const old = active;
+    const pointerId = gesture?.id;
+    active = gesture = point = null;
+    stopScroll();
+    setNestTarget(null);
+    root.classList.remove('card-dragging');
+    old?.shield?.remove();
+    if(pointerId != null && root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
+    if(restore && old?.card.isConnected && old.boardId === state.currentBoardId){
+      old.card.remove();
+      redrawCardList(old.listId);
+    }
+  };
+  const start = card => {
+    const id = Number(card.dataset.id);
+    if(!root.contains(card) || pendingCardMoves.has(id)) return false;
+    const source = findCardInState(id);
+    if(!source) return false;
+    active = {card, id, listId: source.listId, boardId: state.currentBoardId};
+    root.classList.add('card-dragging');
+    card.classList.add('dragging');
+    return true;
+  };
+  const isActive = () => active?.card.isConnected && active.boardId === state.currentBoardId;
+  const targetAt = (x,y) => {
+    const node = active?.shield
+      ? document.elementsFromPoint(x,y).find(el => el !== active.shield)
+      : document.elementFromPoint(x,y);
+    const list = node?.closest('section.list');
+    if(!list || !root.contains(list)) return null;
+    const listId = Number(list.dataset.id);
+    const card = node.closest('.card');
+    if(card && !active?.card.contains(card)){
+      const box = card.getBoundingClientRect();
+      if(y >= box.top + box.height/3 && y <= box.bottom - box.height/3){
+        return {listId, parentId: Number(card.dataset.id), beforeId: 0, nest: card};
+      }
+    }
+    const zone = node.closest('.cards, .children') || list.querySelector('.cards');
+    if(!zone || active?.card.contains(zone)) return null;
+    const before = getDragAfterElement(zone, y);
+    return {listId, parentId: Number(zone.dataset.parentId) || 0, beforeId: Number(before?.dataset.id) || 0, zone, before};
+  };
+  const preview = () => {
+    const target = point && targetAt(point.x,point.y);
+    setNestTarget(target?.nest || null);
+    const card = active?.card;
+    if(card && target?.zone && (card.parentElement !== target.zone || card.nextElementSibling !== target.before)){
+      target.zone.insertBefore(card, target.before);
+    }
+  };
+  const speed = () => {
+    if(!point || !isActive() || root.scrollWidth <= root.clientWidth) return 0;
+    const box = root.getBoundingClientRect();
+    const left = box.left + root.clientLeft, right = left + root.clientWidth;
+    if(point.x < left || point.x > right || point.y < box.top || point.y >= box.bottom) return 0;
+    const edge = Math.min(64, root.clientWidth/4);
+    const leftDepth = edge - (point.x - left), rightDepth = edge - (right - point.x);
+    if(leftDepth > 0 && root.scrollLeft > 0) return -(120 + 720 * leftDepth/edge);
+    if(rightDepth > 0 && root.scrollLeft < root.scrollWidth - root.clientWidth) return 120 + 720 * rightDepth/edge;
+    return 0;
+  };
+  const scroll = now => {
+    frame = 0;
+    const vx = speed();
+    if(!vx){ stopScroll(); return; }
+    const dt = lastFrame ? Math.min(32, now-lastFrame) : 16;
+    lastFrame = now;
+    // Native dragover events may arrive only every few hundred milliseconds.
+    // Hit-test using the new geometry even when the pointer is stationary.
+    root.scrollLeft += vx * dt / 1000;
+    preview();
+    frame = requestAnimationFrame(scroll);
+  };
+  const move = (x,y) => {
+    point = {x,y};
+    preview();
+    if(!speed()) stopScroll();
+    else if(!frame) frame = requestAnimationFrame(scroll);
+  };
+  const drop = (id,target) => {
+    if(!id || !target || target.parentId === id){ finish(); return; }
+    const local = !!active;
+    active?.card.remove();
+    finish(false);
+    // Narrow boards snap to columns. Snap to the actual landing column, not
+    // the old scroll anchor, so a drop at the edge stays visible.
+    if(local){
+      const style = getComputedStyle(root);
+      const column = root.querySelector(`section.list[data-id="${target.listId}"]`);
+      if(column && style.scrollSnapType !== 'none'){
+        const left = root.scrollLeft + column.getBoundingClientRect().left -
+          root.getBoundingClientRect().left - root.clientLeft - (parseFloat(style.scrollPaddingLeft) || 0);
+        root.scrollTo({left, behavior:'instant'});
+      }
+    }
+    void moveDroppedCard(id, target.listId, target.parentId, target.beforeId);
+  };
+  const fitShield = () => {
+    if(!active?.shield) return;
+    const box = root.getBoundingClientRect();
+    Object.assign(active.shield.style, {
+      left: `${box.left + root.clientLeft}px`, top: `${box.top + root.clientTop}px`,
+      width: `${root.clientWidth}px`, height: `${root.clientHeight}px`,
+    });
+  };
+  window.addEventListener('resize', fitShield);
+  root.addEventListener('dragstart', e => {
+    const card = e.target.closest('.card');
+    if(!card) return;
+    if(gesture || !start(card)){ e.preventDefault(); return; }
+    if(e.dataTransfer){
+      e.dataTransfer.setData('text/plain', `trellolite:card:${active.id}`);
+      try{ e.dataTransfer.setData(DND_MIME, JSON.stringify({kind:'card', id:active.id, list_id:active.listId, board_id:active.boardId})); }catch{}
+      e.dataTransfer.effectAllowed = 'move';
+    }
+    // Keep the native drop target stable as the lists move under it.
+    const shield = document.createElement('div');
+    shield.className = 'card-drop-shield';
+    shield.setAttribute('aria-hidden','true');
+    active.shield = shield;
+    root.appendChild(shield);
+    fitShield();
+    // dragend still needs to stop the loop if reconciliation detached the node.
+    card.addEventListener('dragend', () => { if(active?.card === card) finish(); }, {once:true});
+  });
+  const nativeDragOver = e => {
+    const types = e.dataTransfer?.types || [];
+    if(isActive()){
+      e.preventDefault();
+      e.stopPropagation();
       if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    } else { clearHover(); }
+      move(e.clientX,e.clientY);
+    } else if(types.includes(DND_MIME) || types.includes('text/plain')){
+      // The same MIME can carry another window's card or a list.
+      const target = targetAt(e.clientX,e.clientY);
+      if(target && !document.querySelector('.list.dragging, .board-item.dragging')){
+        e.preventDefault();
+        if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        setNestTarget(target.nest || null);
+      }
+    }
+  };
+  root.addEventListener('dragenter', nativeDragOver, true);
+  root.addEventListener('dragover', nativeDragOver, true);
+  root.addEventListener('drop', e => {
+    const local = isActive();
+    const id = droppedCardId(e,local ? active.card : null);
+    if(!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(!local && active) finish();
+    drop(id,targetAt(e.clientX,e.clientY));
   }, true);
-  root.addEventListener('dragleave', (e) => {
-    const cur = e.target && e.target.closest && e.target.closest('.card');
-    if(cur && hoverCard && cur === hoverCard){ clearHover(); }
+  document.addEventListener('dragover', e => {
+    if(!root.contains(e.target)){ point = null; stopScroll(); setNestTarget(null); }
   }, true);
-  root.addEventListener('drop', async (e) => {
-    if(!hoverCard) return;
-    e.preventDefault(); e.stopPropagation();
-    const targetCardId = parseInt(hoverCard.dataset.id, 10) || 0;
-    if(!targetCardId){ clearHover(); return; }
-    const dragging = document.querySelector('.card.dragging');
-    const sourceCardId = droppedCardId(e, dragging);
-    const listId = Number(hoverCard.closest('section.list')?.dataset.id);
-    clearHover();
-    if(!sourceCardId || sourceCardId === targetCardId || !listId) return;
-    dragging?.remove();
-    await moveDroppedCard(sourceCardId, listId, targetCardId, null);
+  root.addEventListener('dragleave', e => {
+    const box = root.getBoundingClientRect();
+    if(!root.contains(e.relatedTarget) && (e.clientX <= box.left || e.clientX >= box.right ||
+       e.clientY <= box.top || e.clientY >= box.bottom)){
+      point = null; stopScroll(); setNestTarget(null);
+    }
   }, true);
+  document.addEventListener('dragend', () => { if(active || nestTarget) finish(); }, true);
+  document.addEventListener('drop', e => {
+    if(!root.contains(e.target) && (active || nestTarget)) finish();
+  }, true);
+
+  root.addEventListener('pointerdown', e => {
+    const card = e.target.closest('.card-drag-grip')?.closest('.card');
+    if(e.pointerType === 'mouse' || !e.isPrimary || !card || active || gesture) return;
+    if(pendingCardMoves.has(Number(card.dataset.id))) return;
+    gesture = {id:e.pointerId, x:e.clientX, y:e.clientY, card};
+    root.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  root.addEventListener('pointermove', e => {
+    if(gesture?.id !== e.pointerId) return;
+    if(!active){
+      if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y) < 7) return;
+      if(!start(gesture.card)){ finish(); return; }
+    }
+    move(e.clientX,e.clientY);
+  });
+  root.addEventListener('pointerup', e => {
+    if(gesture?.id !== e.pointerId) return;
+    if(!isActive()){ finish(); return; }
+    drop(active.id,targetAt(e.clientX,e.clientY));
+  });
+  for(const type of ['pointercancel','lostpointercapture']){
+    root.addEventListener(type,e => { if(gesture?.id === e.pointerId) finish(); });
+  }
+  root.addEventListener('contextmenu', e => {
+    if(gesture || e.target.closest('.card-drag-grip')){ e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  window.addEventListener('blur', () => { if(active || gesture || nestTarget) finish(); });
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden && (active || gesture || nestTarget)) finish();
+  });
 }
 
 // Helpers to update local state after DnD so re-render uses fresh parent/list
@@ -2306,7 +2422,7 @@ function renderListCardsTree(container, listId){
     if(!byParent.has(pid)) byParent.set(pid, []);
     byParent.get(pid).push(c);
   }
-  // Clear container and (re)attach DnD
+  // Clear the old tree before rendering the current order.
   container.innerHTML = '';
   const appendChildren = (parentId, parentEl) => {
     const kids = byParent.get(Number(parentId)||0) || [];
@@ -2314,12 +2430,10 @@ function renderListCardsTree(container, listId){
       const node = renderCard(ch);
       parentEl.appendChild(node);
       const chWrap = node.querySelector('.children');
-      if(chWrap){ enableCardsDnD(chWrap); appendChildren(ch.id, chWrap); }
+      if(chWrap) appendChildren(ch.id, chWrap);
     }
   };
   appendChildren(0, container);
-  // Ensure DnD enabled for the root container too
-  enableCardsDnD(container);
 }
 
 // Create/get a share link for a card and copy it to clipboard with feedback

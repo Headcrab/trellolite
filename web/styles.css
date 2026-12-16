@@ -172,6 +172,18 @@ ul{list-style:none; padding:0; margin:0}
 .card.nest-target{ outline:2px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:2px }
 .card .btn-color{opacity:.75}
 .btn-color:hover{opacity:1}
+.lists.card-dragging{ scroll-snap-type:none; scroll-behavior:auto; overflow-x:hidden }
+.card-drop-shield{ position:fixed; z-index:10 }
+.card.dragging{ pointer-events:none }
+.card-drag-grip{ display:none }
+@media(any-pointer:coarse){
+  .card-drag-grip{
+    display:inline-flex; align-items:center; justify-content:center; flex:none;
+    width:36px; height:36px; color:var(--muted); cursor:grab;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  .card-drag-grip svg{ width:16px; height:16px; pointer-events:none }
+}
 .card:hover{border-color:color-mix(in srgb, var(--accent) 38%, var(--border))}
 .card .task-meta {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px;
