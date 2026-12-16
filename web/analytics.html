@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=3">
   <link rel="stylesheet" href="/web/analytics.css">
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/analytics.js" defer></script>
+  <script src="/web/analytics.js?v=2" defer></script>
 </head>
 <body>
   <header class="mast">
@@ -25,6 +25,7 @@
       </div>
       <div class="tools">
         <button type="button" class="btn" id="refresh" data-t="report.refresh">Обновить</button>
+        <button type="button" class="btn" id="export" data-t="archive.export" disabled>Скачать CSV</button>
         <button type="button" class="btn" id="print" data-t="report.print" disabled>Печать</button>
       </div>
     </div>
@@ -64,6 +65,7 @@
             <div><dt data-t="report.open">Открыто</dt><dd id="open"></dd></div>
             <div><dt data-t="report.overdue">Просрочено</dt><dd id="overdue"></dd></div>
             <div><dt data-t="report.unassigned">Без исполнителя</dt><dd id="unassigned"></dd></div>
+            <div id="archivedFigure" hidden><dt data-t="archive.title">Архив</dt><dd id="archivedCount"></dd></div>
           </dl>
         </div>
       </section>

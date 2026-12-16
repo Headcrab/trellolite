@@ -51,6 +51,7 @@ type boardReport struct {
 	DoneIDs        []int64      `json:"done_list_ids"`
 	Summary        reportCounts `json:"summary"`
 	Daily          []reportDay  `json:"daily"`
+	ArchivedCount  int          `json:"archived_count"`
 	CreatedIDs     []int64      `json:"created_ids"`
 	CompletedIDs   []int64      `json:"completed_ids"`
 	ReopenedIDs    []int64      `json:"reopened_ids"`
@@ -185,6 +186,9 @@ func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindo
 	if err = rep.readCards(ctx, tx, p); err != nil {
 		return nil, err
 	}
+	if err = rep.readArchivedCounts(ctx, tx, p); err != nil {
+		return nil, err
+	}
 	if rep.Summary.Moves != nil {
 		if err = rep.readChanges(ctx, tx, p, done); err != nil {
 			return nil, err
@@ -205,7 +209,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
         select c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
                c.assignee_user_id,coalesce(u.name,''),coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
-                where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id order by e.id desc limit 1)
+                where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1)
         from lists l join cards c on l.id=c.list_id left join users u on c.assignee_user_id=u.id
         where l.board_id=$1 order by l.pos,l.id,c.pos,c.id`, rep.Board.ID)
 	if err != nil {
@@ -234,8 +238,8 @@ func (rep *boardReport) readChanges(ctx context.Context, tx *sql.Tx, p reportWin
 	rows, err := tx.QueryContext(ctx, `
         select e.card_id,coalesce(e.from_list_id,0),e.to_list_id,e.occurred_at
         from card_list_events e join cards c on c.id=e.card_id
-        join lists l on l.id=c.list_id and l.board_id=e.board_id
-        where e.board_id=$1 and e.occurred_at>=$2 and e.occurred_at<$3 and e.kind<>'import'
+        left join lists l on l.id=c.list_id
+        where e.board_id=$1 and e.occurred_at>=$2 and e.occurred_at<$3 and e.kind in ('create','move') and coalesce(c.archived_board_id,l.board_id)=e.board_id
         order by e.card_id,e.occurred_at,e.id`, rep.Board.ID, p.from.AddDate(0, 0, -1), p.to.AddDate(0, 0, 2))
 	if err != nil {
 		return err
@@ -278,6 +282,28 @@ func (rep *boardReport) readChanges(ctx context.Context, tx *sql.Tx, p reportWin
 			}
 			(*day.Reopened)++
 			reopened[i] = true
+		}
+	}
+	return rows.Err()
+}
+
+func (rep *boardReport) readArchivedCounts(ctx context.Context, tx *sql.Tx, p reportWindow) error {
+	rows, err := tx.QueryContext(ctx, "select id,created_at from cards where archived_board_id=$1 order by id", rep.Board.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var at time.Time
+		if err = rows.Scan(&id, &at); err != nil {
+			return err
+		}
+		rep.ArchivedCount++
+		if i := p.day(at); i >= 0 && i < len(rep.Daily) {
+			rep.Summary.Created++
+			rep.Daily[i].Created++
+			rep.CreatedIDs = append(rep.CreatedIDs, id)
 		}
 	}
 	return rows.Err()

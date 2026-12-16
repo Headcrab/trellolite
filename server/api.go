@@ -11,6 +11,7 @@ import (
 
 func (a *api) routes(mux *http.ServeMux) {
 	a.agentRoutes(mux)
+	a.archiveRoutes(mux)
 
 	// Auth endpoints
 	mux.HandleFunc("POST /api/auth/register", a.withRateLimit("register", 20, time.Minute, a.handleRegister))

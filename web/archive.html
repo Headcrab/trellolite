@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title data-t="archive.page">Архив | Trellolite</title>
+  <link rel="icon" type="image/png" href="/web/favicon.png">
+  <link rel="stylesheet" href="/web/styles.css?v=4">
+  <link rel="stylesheet" href="/web/archive.css">
+  <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/card-history.js" defer></script>
+  <script src="/web/archive.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a href="/" id="back"><span aria-hidden="true">← </span><span data-t="report.back">К доске</span></a>
+  </header>
+  <main>
+    <header class="page-heading">
+      <div>
+        <p class="eyebrow" data-t="archive.title">Архив</p>
+        <h1 id="archiveBoard"></h1>
+        <p class="muted" data-t="archive.intro"></p>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="refreshArchive" class="btn" data-t="report.refresh">Обновить</button>
+        <a id="exportArchive" class="btn" data-t="archive.export" hidden>Скачать CSV</a>
+      </div>
+    </header>
+    <p id="archiveStatus" role="status"></p>
+    <div id="archiveWorkspace" hidden>
+      <section class="archive-items">
+        <h2 id="archiveItemsTitle" data-t="archive.cards">Карточки в архиве</h2>
+        <div class="toolbar">
+          <input id="archiveSearch" type="search" data-t-placeholder="archive.search" data-t-aria-label="archive.search">
+          <select id="archiveList" data-t-aria-label="archive.column"></select>
+        </div>
+        <p id="archiveCount" role="status" class="muted"></p>
+        <div id="archivedCards"></div>
+      </section>
+      <aside class="bulk">
+        <h2 data-t="archive.bulk">Убрать завершённые</h2>
+        <p class="muted" data-t="archive.bulkHint"></p>
+        <form id="bulkForm">
+          <label><span data-t="report.doneList">Колонка завершения</span>
+            <select id="bulkDoneList" required></select>
+          </label>
+          <label><span data-t="archive.age">В колонке не менее, дней</span>
+            <input id="bulkDays" type="number" min="1" max="3650" value="30" required>
+          </label>
+          <button id="previewBulk" class="btn primary" type="submit" data-t="archive.preview">Предпросмотр</button>
+        </form>
+        <p id="bulkStatus" role="status"></p>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="restoreDialog" aria-labelledby="restoreTitle">
+    <form id="restoreForm">
+      <h3 id="restoreTitle" data-t="archive.restore">Восстановить</h3>
+      <p id="restoreName"></p>
+      <p class="muted" data-t="archive.restoreHint"></p>
+      <label><span data-t="archive.column">Колонка</span><select id="restoreList" required></select></label>
+      <p id="restoreStatus" class="archive-error" role="alert"></p>
+      <menu>
+        <button type="button" id="cancelRestore" class="btn" data-t="app.dialogs.cancel">Отмена</button>
+        <button id="confirmCardRestore" class="btn primary" data-t="archive.restore">Восстановить</button>
+      </menu>
+    </form>
+  </dialog>
+  <dialog id="bulkDialog" aria-labelledby="bulkTitle">
+    <h3 id="bulkTitle" data-t="archive.bulk">Убрать завершённые</h3>
+    <p id="bulkCount"></p>
+    <p class="muted" data-t="archive.archiveBulkHint"></p>
+    <p id="bulkError" class="archive-error" role="alert"></p>
+    <menu>
+      <button type="button" id="cancelBulk" class="btn" data-t="app.dialogs.cancel">Отмена</button>
+      <button type="button" id="confirmBulk" class="btn primary" data-t="archive.archiveCard">В архив</button>
+    </menu>
+  </dialog>
+  <dialog id="historyDialog" aria-labelledby="historyTitle">
+    <h3 id="historyTitle"></h3>
+    <p id="archivedMeta" class="muted"></p>
+    <p id="archivedNotes"></p>
+    <section id="archiveComments" hidden>
+      <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
+      <div></div>
+    </section>
+    <section>
+      <h4 data-t="archive.history">Журнал</h4>
+      <div id="historyArchive"></div>
+    </section>
+    <menu>
+      <button type="button" id="closeHistory" class="btn" data-t="app.dialogs.close">Закрыть</button>
+    </menu>
+  </dialog>
+</body>
+</html>

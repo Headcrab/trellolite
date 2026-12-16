@@ -314,6 +314,9 @@ func (c *agentCall) mutate(key string, body []byte) (any, bool, error) {
 	if err = c.scope(true); err != nil {
 		return nil, false, err
 	}
+	if err = setHistoryActor(c.ctx, c.tx, historyActor{"agent", c.key.Name, c.key.ownerID, c.key.ID}); err != nil {
+		return nil, false, err
+	}
 	if err = c.apply(body); err != nil {
 		return nil, false, err
 	}

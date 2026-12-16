@@ -135,6 +135,11 @@ func (a *api) handleDeleteBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.store.DeleteBoard(r.Context(), id); err != nil {
+		if errors.Is(err, errBoardHasArchive) {
+			writeError(w, 409, "restore archived cards before deleting the board")
+			return
+		}
+
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return

@@ -116,11 +116,11 @@ ul{list-style:none; padding:0; margin:0}
 #boards li.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .main{display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden}
 .board-header{display:flex; align-items:center; gap:6px; padding:14px 16px; border-bottom:1px solid var(--border); background:var(--panel)}
-#btnAnalytics{ text-decoration:none }
-#btnAnalytics span{ display:none }
+:is(#btnAnalytics,#btnArchive){ text-decoration:none }
+:is(#btnAnalytics,#btnArchive) span{ display:none }
 @media(min-width:961px){
-  #app #btnAnalytics{ width:auto; gap:6px; padding:0 10px; font-weight:600; font-size:13px; color:var(--accent) }
-  #btnAnalytics span{ display:inline }
+  #app :is(#btnAnalytics,#btnArchive){ width:auto; gap:6px; padding:0 10px; font-weight:600; font-size:13px; color:var(--accent) }
+  :is(#btnAnalytics,#btnArchive) span{ display:inline }
 }
 .board-header .btn.icon{ width:32px; height:32px }
 .board-header .btn.icon svg{ width:18px; height:18px }
@@ -658,3 +658,18 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 #adminPanel.collapsed h3::before{ transform:rotate(-90deg) }
 #adminPanel.collapsed .admin-actions,
 #adminPanel.collapsed #adminGroups{ display:none }
+
+/* The four actions plus analytics and archive keep full touch targets. */
+@media(max-width:470px){
+  #boardHeader{ flex-wrap:wrap }
+  #boardHeader h2{ flex:0 0 100% }
+}
+#archiveConfirm{ max-width:calc(100% - 24px) }
+#archiveConfirm p{ overflow-wrap:anywhere; margin:8px 0 }
+#archiveError,.archive-error{ color:var(--danger) }
+#activeCardHistory{ padding:10px 0 0 }
+#activeCardHistory summary{ cursor:pointer; color:var(--accent); font-weight:600 }
+.card-history{ margin:10px 0 0 }
+.card-history li{ border-top:1px solid var(--border); padding:7px 0; overflow-wrap:anywhere }
+.card-history p{ margin:2px 0 }
+.card-history time{ font-variant-numeric:tabular-nums }

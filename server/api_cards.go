@@ -40,7 +40,7 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 			return
 		}
 	}
-	c, err := a.store.createCard(r.Context(), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID)
+	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID)
 	if err != nil {
 		a.log.Error("create card", "err", err)
 		writeError(w, 500, "internal error")
@@ -118,14 +118,14 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 			return
 		}
 		if s.listID != parentList {
-			if err := a.store.MoveCard(r.Context(), id, parentList, 1<<30); err != nil {
+			if err := a.store.MoveCard(humanActor(r.Context(), s.user), id, parentList, 1<<30); err != nil {
 				writeError(w, 500, "internal error")
 				return
 			}
 		}
 	}
 
-	if err := a.store.UpdateCard(r.Context(), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, req.AssigneeID, req.ParentID); err != nil {
+	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, req.AssigneeID, req.ParentID); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return
@@ -135,7 +135,7 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		return
 	}
 	if req.Color != nil {
-		if _, err := a.store.db.ExecContext(r.Context(), `update cards set color=$1 where id=$2`, *req.Color, id); err != nil {
+		if _, err := a.store.db.ExecContext(r.Context(), `update cards set color=$1 where id=$2 and list_id is not null`, *req.Color, id); err != nil {
 			a.log.Error("update card color", "err", err)
 		}
 	}
@@ -151,7 +151,7 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 
 func (a *api) handleDeleteCard(w http.ResponseWriter, r *http.Request, s boardScope) {
 	id := s.id
-	res, err := a.store.db.ExecContext(r.Context(), `delete from cards where id=$1`, id)
+	res, err := a.store.db.ExecContext(r.Context(), `delete from cards where id=$1 and list_id is not null`, id)
 	if err != nil {
 		a.log.Error("delete card", "err", err)
 		writeError(w, 500, "internal error")
@@ -180,7 +180,7 @@ func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request, s boardScop
 		writeError(w, 403, "forbidden")
 		return
 	}
-	if err := a.store.MoveCard(r.Context(), id, req.TargetListID, req.NewIndex); err != nil {
+	if err := a.store.MoveCard(humanActor(r.Context(), s.user), id, req.TargetListID, req.NewIndex); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return

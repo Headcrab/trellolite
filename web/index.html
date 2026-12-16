@@ -6,7 +6,7 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
-  <link rel="stylesheet" href="/web/styles.css?v=3">
+  <link rel="stylesheet" href="/web/styles.css?v=4">
   <script src="/web/i18n/i18n.js" defer></script>
 </head>
 <body>
@@ -80,6 +80,10 @@
   <a id="btnAnalytics" class="btn icon" data-t-title="report.title" data-t-aria-label="report.title" aria-label="Аналитика">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
           <span data-t="report.title">Аналитика</span>
+        </a>
+  <a id="btnArchive" class="btn icon" data-t-title="archive.title" data-t-aria-label="archive.title" aria-label="Архив">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/></svg>
+          <span data-t="archive.title">Архив</span>
         </a>
   <button id="btnBoardGroups" class="btn icon" title="" data-t-title="app.board.access" aria-label="" data-t-aria-label="app.board.access">
           <svg aria-hidden="true"><use href="#i-users" xlink:href="#i-users"></use></svg>
@@ -199,13 +203,28 @@
           <button id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
         </div>
       </section>
+      <details id="activeCardHistory">
+        <summary data-t="archive.history">Журнал</summary>
+        <div id="historyActive"></div>
+      </details>
       <menu>
+        <button id="archiveCard" class="btn" data-t="archive.archiveCard">В архив</button>
         <button id="btnCloseCardView" class="btn" data-t="app.dialogs.close">Закрыть</button>
         <button id="btnSaveCardView" class="btn primary" data-t="app.dialogs.card.save">Сохранить</button>
       </menu>
     </div>
   </dialog>
 
+  <dialog id="archiveConfirm" aria-labelledby="archiveConfirmTitle">
+    <h3 id="archiveConfirmTitle" data-t="archive.archiveCard">В архив</h3>
+    <p id="cardToArchive"></p>
+    <p class="muted" data-t="archive.archiveHint"></p>
+    <p id="archiveError" role="alert"></p>
+    <menu>
+      <button class="btn" id="cancelCardArchive" type="button" data-t="app.dialogs.cancel">Отмена</button>
+      <button class="btn primary" id="confirmCardArchive" type="button" data-t="archive.archiveCard">В архив</button>
+    </menu>
+  </dialog>
   <dialog aria-labelledby="dlgDateTimeHeading" id="dlgDateTime">
     <div class="dialog-body">
       <h3 id="dlgDateTimeHeading" data-t="app.dialogs.datetime.title">Дата и время</h3>
@@ -387,6 +406,7 @@
     </symbol>
   </svg>
 
-  <script src="/web/app.js?v=3" defer></script>
+  <script src="/web/card-history.js" defer></script>
+  <script src="/web/app.js?v=4" defer></script>
 </body>
 </html>

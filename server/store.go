@@ -29,7 +29,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema+archiveSchema)
 	return err
 }
 
@@ -282,16 +282,32 @@ func (s *Store) UpdateBoard(ctx context.Context, id int64, title string) error {
 	return nil
 }
 
+var errBoardHasArchive = errors.New("board has archived cards")
+
 func (s *Store) DeleteBoard(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `delete from boards where id=$1`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return ErrNotFound
+	defer tx.Rollback()
+	var n int64
+	if err = tx.QueryRowContext(ctx, "select id from boards where id=$1 for update", id).Scan(&n); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
 	}
-	return nil
+	var archived bool
+	if err = tx.QueryRowContext(ctx, "select exists(select 1 from cards where archived_board_id=$1)", id).Scan(&archived); err != nil {
+		return err
+	}
+	if archived {
+		return errBoardHasArchive
+	}
+	if _, err = tx.ExecContext(ctx, "delete from boards where id=$1", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListsByBoard(ctx context.Context, boardID int64) ([]List, error) {
@@ -400,7 +416,25 @@ func (s *Store) CreateCard(ctx context.Context, listID int64, title, description
 }
 
 func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
-	return createCard(ctx, s.db, listID, title, description, isMD, parentID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Card{}, err
+	}
+	defer tx.Rollback()
+	if err = setHumanHistory(ctx, tx); err != nil {
+		return Card{}, err
+	}
+	if parentID != nil && *parentID != 0 {
+		var n int64
+		if err = tx.QueryRowContext(ctx, "select id from cards where id=$1 and list_id=$2 for share", *parentID, listID).Scan(&n); err != nil {
+			return Card{}, err
+		}
+	}
+	out, err := createCard(ctx, tx, listID, title, description, isMD, parentID)
+	if err != nil {
+		return out, err
+	}
+	return out, tx.Commit()
 }
 
 func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
@@ -715,7 +749,9 @@ func (s *Store) AddComment(ctx context.Context, cardID int64, body string, userI
 func addComment(ctx context.Context, db queryer, cardID int64, body string, userID *int64) (Comment, error) {
 	var c Comment
 	err := db.QueryRowContext(ctx,
-		`insert into comments(card_id, body, user_id) values($1, $2, $3) returning id, card_id, body, created_at, user_id`,
+		`insert into comments(card_id, body, user_id)
+        select id,$2,$3 from cards where id=$1 and list_id is not null for share
+        returning id, card_id, body, created_at, user_id`,
 		cardID, body, userID,
 	).Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.UserID)
 	if err == nil && c.UserID != nil {
@@ -1026,10 +1062,35 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 	if len(set) == 0 {
 		return nil
 	}
-	q += fmt.Sprintf("%s where id=$%d", joinComma(set), idx)
+	q += fmt.Sprintf("%s where id=$%d and list_id is not null", joinComma(set), idx)
 	args = append(args, id)
-	_, err := s.db.ExecContext(ctx, q, args...)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = setHumanHistory(ctx, tx); err != nil {
+		return err
+	}
+	if parentID != nil && *parentID != 0 {
+		var n int64
+		if err = tx.QueryRowContext(ctx, "select id from cards where id=$1 and list_id=(select list_id from cards where id=$2) for share", *parentID, id).Scan(&n); err != nil {
+			return err
+		}
+	}
+	if pos != nil {
+		if _, err = tx.ExecContext(ctx, "select set_config('trellolite.reorder_card',$1,true)", agentNumber(id)); err != nil {
+			return err
+		}
+	}
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return tx.Commit()
 }
 
 // CanAccessBoard returns true if the user has access to the given board
@@ -1044,26 +1105,34 @@ func (s *Store) CanAccessCard(ctx context.Context, userID, cardID int64) (bool, 
 
 // GetOrCreateCardShare returns existing or creates new public share token for the card
 func (s *Store) GetOrCreateCardShare(ctx context.Context, cardID int64) (string, error) {
-	// try existing
-	var token string
-	err := s.db.QueryRowContext(ctx, `select token from card_shares where card_id=$1`, cardID).Scan(&token)
-	if err == nil && token != "" {
-		return token, nil
-	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", err
-	}
-	// create new
-	b := make([]byte, 18)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	token = base64.RawURLEncoding.EncodeToString(b)
-	_, err = s.db.ExecContext(ctx, `insert into card_shares(card_id, token) values($1,$2) on conflict (card_id) do nothing`, cardID, token)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
-	return token, nil
+	defer tx.Rollback()
+	var active int64
+	// Serialize sharing with archive, which revokes public links.
+	if err = tx.QueryRowContext(ctx, "select id from cards where id=$1 and list_id is not null for update", cardID).Scan(&active); err != nil {
+		return "", err
+	}
+	var token string
+	err = tx.QueryRowContext(ctx, "select token from card_shares where card_id=$1", cardID).Scan(&token)
+	if err == nil {
+		return token, tx.Commit()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	b := make([]byte, 18)
+	if _, err = rand.Read(b); err != nil {
+		return "", err
+	}
+	token = base64.RawURLEncoding.EncodeToString(b)
+	_, err = tx.ExecContext(ctx, "insert into card_shares(card_id,token) values($1,$2)", cardID, token)
+	if err != nil {
+		return "", err
+	}
+	return token, tx.Commit()
 }
 
 // CardByShareToken returns the card for a public share token
@@ -1073,7 +1142,7 @@ func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error
 	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''), c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
 		   coalesce(u.name, u.email, '') as assignee
 	from card_shares cs
-	join cards c on c.id = cs.card_id
+	join cards c on c.id = cs.card_id and c.list_id is not null
 	left join users u on u.id = c.assignee_user_id
 	where cs.token=$1`, token).
 		Scan(&c.ID, &c.ListID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.DescriptionIsMD, &c.AssigneeUserID, &c.ParentID, &c.Assignee)
@@ -1092,8 +1161,11 @@ func (s *Store) MoveCard(ctx context.Context, cardID int64, targetList int64, ne
 		return err
 	}
 	defer tx.Rollback()
+	if err = setHumanHistory(ctx, tx); err != nil {
+		return err
+	}
 	var listID int64
-	if err = tx.QueryRowContext(ctx, "select list_id from cards where id=$1 for update", cardID).Scan(&listID); err != nil {
+	if err = tx.QueryRowContext(ctx, "select list_id from cards where id=$1 and list_id is not null for update", cardID).Scan(&listID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -1149,7 +1221,23 @@ update cards set list_id=$2, parent_card_id=case when id=$1 then null else paren
 			}
 			continue
 		}
-		_, err = tx.ExecContext(ctx, "update cards set pos=$1 where id=$2", pos, cardID)
+		if targetList == listID {
+			if _, err = tx.ExecContext(ctx, "select set_config('trellolite.reorder_card',$1,true)", agentNumber(cardID)); err != nil {
+				return err
+			}
+		}
+		if _, err = tx.ExecContext(ctx, "update cards set pos=$1 where id=$2", pos, cardID); err != nil {
+			return err
+		}
+		if targetList != listID {
+			// Refresh the new event's target position before commit, after
+			// sparse ordering and any sibling renumbering have settled.
+			_, err = tx.ExecContext(ctx, `with recursive sub(id) as (
+                  select $1::bigint union select c.id from cards c join sub s on c.parent_card_id=s.id where c.list_id=$2
+                ) update card_list_events e set to_pos=c.pos from sub join cards c on c.id=sub.id
+                  where e.id=(select max(last.id) from card_list_events last where last.card_id=sub.id)
+                  and e.from_list_id=$3 and e.to_list_id=$2 and e.kind in ('move','import')`, cardID, targetList, listID)
+		}
 		return err
 	}
 	return errors.New("move failed after renumber")
@@ -1169,6 +1257,10 @@ retry:
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = setHumanHistory(ctx, tx); err != nil {
 		return err
 	}
 	// change board if requested

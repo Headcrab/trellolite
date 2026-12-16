@@ -471,6 +471,41 @@ function bindUI(){
   }
 
   // Card view dialog
+  const archiveDialog = el('archiveConfirm');
+  let archiveTarget;
+  el('archiveCard').addEventListener('click', () => {
+    const card = state.currentCard;
+    if(!card || !state.currentBoardId) return;
+    archiveTarget = {id:card.id, boardId:state.currentBoardId};
+    el('cardToArchive').textContent = card.title;
+    el('archiveError').textContent = '';
+    archiveDialog.showModal();
+  });
+  el('cancelCardArchive').onclick = () => archiveDialog.close();
+  archiveDialog.addEventListener('cancel', event => {
+    if(el('confirmCardArchive').disabled) event.preventDefault();
+  });
+  el('confirmCardArchive').onclick = async () => {
+    if(!archiveTarget || el('confirmCardArchive').disabled) return;
+    el('cancelCardArchive').disabled = el('confirmCardArchive').disabled = true;
+    const {id, boardId} = archiveTarget;
+    try{
+      await fetchJSON('/api/cards/' + id + '/archive', {method:'POST',body:{board_id:boardId}});
+      archiveDialog.close();
+      els.dlgCardView.close();
+      if(state.currentBoardId === boardId) await renderBoard(boardId);
+      els.boardTitle.focus();
+    }catch{
+      el('archiveError').textContent = t('archive.actionError');
+    }finally{
+      el('cancelCardArchive').disabled = el('confirmCardArchive').disabled = false;
+    }
+  };
+  el('activeCardHistory').addEventListener('toggle', () => {
+    if(el('activeCardHistory').open && state.currentCard)
+      window.cardHistory.show(el('historyActive'), state.currentCard.id);
+    else window.cardHistory.clear(el('historyActive'));
+  });
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
   els.btnSaveCardView.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
@@ -1085,8 +1120,10 @@ function updateBoardHeaderActions(){
   const enabled = !!state.currentBoardId;
   el('emptyBoard').hidden = enabled;
   el('boardHeader').hidden = !enabled;
-  if(enabled) el('btnAnalytics').href = '/web/analytics.html?board=' + state.currentBoardId;
-  else el('btnAnalytics').removeAttribute('href');
+  for(const [id,route] of [['btnAnalytics','analytics'],['btnArchive','archive']]){
+    if(enabled) el(id).href = '/web/' + route + '.html?board=' + state.currentBoardId;
+    else el(id).removeAttribute('href');
+  }
   const btns = [document.getElementById('btnBoardGroups'), els.btnRenameBoard, els.btnDeleteBoard, els.btnNewList];
   const board = state.boards.find(b => b.id === state.currentBoardId) || null;
   const isOwner = !!(state.user && board && board.created_by && state.user.id === board.created_by);
@@ -1436,6 +1473,8 @@ function renderCard(c){
 
 async function openCard(c){
   state.currentCard = c;
+  el('activeCardHistory').open = false;
+  window.cardHistory.clear(el('historyActive'));
   // Assignee select
   await populateAssigneeSelect();
   if(els.cvAssignee){ els.cvAssignee.value = c.assignee_id ? String(c.assignee_id) : '0'; }

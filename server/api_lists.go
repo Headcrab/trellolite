@@ -100,7 +100,7 @@ func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request, s boardScop
 		writeError(w, 403, "forbidden")
 		return
 	}
-	if err := a.store.MoveList(r.Context(), id, req.TargetBoardID, req.NewIndex); err != nil {
+	if err := a.store.MoveList(humanActor(r.Context(), s.user), id, req.TargetBoardID, req.NewIndex); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return

@@ -1,0 +1,41 @@
+[hidden]{ display:none !important }
+body{ font-variant-numeric:tabular-nums }
+.mast,.page-heading,.toolbar,.archive-card,.card-actions{ display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.mast,.page-heading,.archive-card{ justify-content:space-between }
+.mast{ min-height:56px; padding:10px max(12px,calc((100% - 1080px) / 2)); background:var(--panel); border-bottom:1px solid var(--border) }
+a{ text-decoration:none; color:var(--accent) }
+a:hover{ text-decoration:underline }
+.brand{ color:var(--ink) }
+main{ max-width:1120px; padding:24px 16px 40px; margin:auto }
+h1,h2,h3,h4,p{ margin:0; overflow-wrap:anywhere }
+h1{ font-size:clamp(23px,4vw,30px); letter-spacing:-.035em }
+h2{ font-size:18px; margin-bottom:10px }
+.eyebrow{ font-size:12px; text-transform:uppercase; letter-spacing:.08em; font-weight:650; color:var(--accent) }
+.page-heading{ margin-bottom:12px }
+.page-heading>div{ min-width:0 }
+#archiveStatus{ margin-bottom:12px }
+#archiveWorkspace{ display:grid; grid-template-columns:minmax(0,1fr) minmax(250px,310px); gap:16px; align-items:start }
+.archive-items,.bulk{ border:1px solid var(--border); background:var(--panel); border-radius:14px; padding:clamp(12px,2vw,20px) }
+input,select{ background:var(--panel); color:var(--ink); font:inherit; min-width:0; border:1px solid var(--border); border-radius:9px; padding:8px }
+#archiveSearch{ flex:1 1 180px }
+#archiveList{ max-width:240px; flex:1 1 145px }
+#archiveCount{ font-size:13px; margin-top:8px }
+.archive-card{ padding:12px 0; border-top:1px solid var(--border); gap:6px }
+.archive-card:first-child{ margin-top:8px }
+.archive-card h3{ font-size:14px }
+.archive-card .muted{ font-size:12px }
+.card-actions{ gap:4px }
+.card-actions .btn{ padding:5px 8px; min-height:35px }
+.archive-summary{ flex:1 1 225px; min-width:0 }
+.bulk form{ display:grid; gap:10px; margin:12px 0 8px }
+.bulk label{ display:grid; gap:4px }
+.bulk label input,.bulk label select{ width:100% }
+.archive-error{ margin:8px 0 }
+dialog{ max-width:calc(100% - 20px) }
+dialog menu{ flex-wrap:wrap }
+#historyDialog h4{ margin:10px 0 2px }
+#archivedNotes{ white-space:pre-wrap; margin:10px 0 }
+#archiveComments article{ padding:4px 0; border-top:1px solid var(--border) }
+@media(max-width:740px){
+  #archiveWorkspace{ grid-template-columns:1fr }
+}

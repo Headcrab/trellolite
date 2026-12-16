@@ -16,16 +16,18 @@ GET /api/boards/12/analytics?from=2026-12-01&to=2026-12-31&tz=Asia%2FAlmaty&done
   column. Only IDs on this board are used. The response returns the effective
   `done_list_ids`. Without any, completed and reopened counts are `null`.
 * `cards`, `lists`, names, assignments and schedules describe the **current**
-  board, including nested cards. These are not snapshots at the end of the
+  active board, including nested cards, without archived tasks. These are not snapshots at the end of the
   selected reporting period. `entered_at` is the last recorded entry to the
   current list on this board (including imports), not the last edit. It is
   absent if an older card has no such record.
 * `summary` counts over the whole window, `daily` over each local day. Each
-  covers only **cards still on this board**. Deletion or moving a card away
+  covers **active and archived cards still on this board**. Archiving does not
+  subtract a completion. The separate `archived_count` describes the archive
+  today; it is not part of active workload. Deletion or moving a card away
   removes it from reports. Original `created_at` is used even when a card
   arrived from a different board. Transitions are local to this board.
 * `created` counts cards created. `moves` counts transfers between columns,
-  not reorders, imports or creation. Each nested card changing columns
+  not reorders, imports, creation, archiving or restore. Each nested card changing columns
   counts separately. Moving a whole column between boards is an import.
 * `completed` counts distinct cards that entered the chosen set (including
   creation there). `reopened` counts distinct cards that left that set.
@@ -77,3 +79,44 @@ Tests: run `go test ./...` for calendar validation. To include the handler,
 migration and rollback checks, use an isolated disposable PostgreSQL server
 on loopback and set `TRELLOLITE_TEST_PORT` to its port before
 `go test -race -count=1 ./...`. Do not point tests at production.
+
+## Archive and card history
+
+* Open **Архив** on a board. Archive an individual task (including nested
+  cards), or preview a bulk archive from the chosen completion column.
+  Bulk selects top-level tasks whose last known entrance into the column
+  was at least the selected number of 24-hour days ago. Reordering does not
+  restart that clock; returning to the column or restoring a task does.
+  Unknown legacy dates are excluded. Each selected root includes its
+  nested tasks. Confirming recalculates the preview under locks; a changed
+  selection, actor or eligibility returns 409 and requires a new preview.
+* Archive preserves the task identity, description, assignee, scheduled
+  dates, comments and movement history. Archiving a subtree detaches it
+  from the live board. Old public share URLs are revoked permanently. If
+  needed, create a new link explicitly after restoring.
+* Restore returns the archived subtree to its original column. If that
+  column was deleted or moved, explicitly choose a column on the same board.
+  An external parent is reattached only when still in the target column;
+  otherwise the restored root becomes top-level.
+* The board archive and its CSV export are member-only. Cards disappear
+  from active board, Gantt, workload, and agent actions while archived.
+  Reports retain their historical creations, completions and moves. Delete
+  board is blocked while archived cards remain to prevent accidental loss.
+* Card history records creation, moves, deliberate order changes, column
+  imports, archive and restore from transactional DB events. The before
+  and after list, order and actor label are preserved, including later
+  renames and key revocations. Earlier captured transitions remain, but
+  authors or titles previously not captured remain unknown. Archived
+  comments have a dedicated read-only route. Old binaries continue to
+  hide detached cards but cannot browse or restore archive; their writes
+  cannot supply verified actor labels. Roll forward to manage archives.
+* Card history follows its ID across boards only for boards the viewer
+  currently has permission to read. A cross-board import omits the
+  inaccessible side; restricted-board-only events are not returned.
+  Export uses the same rules and guards spreadsheet formulas in text.
+
+Routes: `GET /api/boards/{id}/archive`, `GET /api/boards/{id}/archive/export`,
+`POST /api/boards/{id}/archive/bulk` (preview and confirmation),
+`POST /api/cards/{id}/archive`, `POST /api/cards/{id}/restore`,
+`GET /api/cards/{id}/archive/comments`, and
+`GET /api/cards/{id}/history?before=<event_id>` (at most 100 events per page).

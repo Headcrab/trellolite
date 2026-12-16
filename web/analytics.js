@@ -74,14 +74,14 @@
       $('status').className = '';
       $('status').textContent = tr('rangeError');
       $('report').hidden = true;
-      $('print').disabled = true;
+      $('print').disabled = $('export').disabled = true;
       return;
     }
     const controller = pending = new AbortController();
     $('status').className = 'loading';
     $('status').textContent = t('settings.loading');
     $('report').hidden = true;
-    $('print').disabled = true;
+    $('print').disabled = $('export').disabled = true;
     try {
       const query = new URLSearchParams({from,to,tz:zone});
       if (done) query.set('done_list_id', done);
@@ -101,7 +101,7 @@
       $('status').textContent = '';
       $('report').hidden = false;
       render();
-      $('print').disabled = false;
+      $('print').disabled = $('export').disabled = false;
     } catch (err) {
       if (controller.signal.aborted) return;
       $('report').hidden = true;
@@ -126,7 +126,10 @@
     $('overdue').textContent = done ? late : '–';
     $('overdue').classList.toggle('zero', !late);
     $('unassigned').textContent = cards.filter(c => !c.assignee_id).length;
-    const notes = [tr('scope')];
+    const archiveCount = data.archived_count;
+    $('archivedFigure').hidden = !Number.isInteger(archiveCount);
+    $('archivedCount').textContent = archiveCount ?? '';
+    const notes = [Number.isInteger(archiveCount) ? t('archive.reportScope') : tr('scope')];
     if (!done) notes.push(tr(lists.size ? 'choose' : 'noLists'));
     if (data.partial_history) notes.push(tr('partial',{time:fmtTime(data.history_since)}));
     $('coverage').textContent = notes.join(' ');
@@ -374,6 +377,39 @@
     b.onclick = () => { setDates(b.dataset.preset); load(); };
   }
   $('doneList').onchange = () => { done = Number($('doneList').value); load(); };
+  // Quote every value and neutralize spreadsheet formulas from card/column names.
+  function csvValue(value) {
+    if (value == null) return '""';
+    let text = String(value);
+    if (typeof value === 'string' && /^(?:[\u0000-\u0020]*[=+\-@]|[\t\r\n])/u.test(text)) text = "'" + text;
+    return '"' + text.replaceAll('"','""') + '"';
+  }
+  $('export').onclick = () => {
+    if (!data || $('export').disabled) return;
+    const fields = ['created','completed','reopened','moves'];
+    const rows = [
+      [tr('date'), ...fields.map(key => tr(key)), t('archive.coverage'), t('archive.boardName'),
+        tr('doneList'), t('archive.zone'), t('archive.reportStart'), t('archive.reportEnd'),
+        t('archive.asOfCSV'), t('archive.archiveTotal')],
+      ...data.daily.map(d => {
+        const future = d.date > localDay(data.now);
+        const recorded = d.moves != null;
+        const partial = recorded && d.date === localDay(data.history_since) && data.partial_history;
+        return [d.date, ...fields.map(k => future ? null : d[k]),
+          t('archive.csvState.' + (future ? 'future' : !recorded ? 'noHistory' : partial ? 'partial' : 'recorded')),
+          data.board.title, lists.get(done), data.tz || zone, data.from, data.to, data.now, data.archived_count];
+      })
+    ];
+    const body = '\uFEFF' + rows.map(row => row.map(csvValue).join(',')).join('\r\n') + '\r\n';
+    const url = URL.createObjectURL(new Blob([body],{type:'text/csv;charset=utf-8'}));
+    const link = node('a');
+    link.href = url;
+    link.download = 'analytics-board-' + board + '-' + data.from + '-' + data.to + '.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),3000);
+  };
   $('print').onclick = () => window.print();
   $('refresh').onclick = () => key ? load() : init();
 
