@@ -77,7 +77,7 @@
       if(controller.signal.aborted || !Array.isArray(rows) || !rows.length) return;
       for(const comment of rows){
         const item = node('article'), text = node('p',comment.body);
-        const who = comment.user_name || comment.author || '';
+        const who = commentAuthorLabel(comment, comment.user_name || comment.author || '');
         item.append(node('small',[who,comment.created_at ? format(comment.created_at) : ''].filter(Boolean).join(' · '),'muted'),text);
         body.append(item);
       }

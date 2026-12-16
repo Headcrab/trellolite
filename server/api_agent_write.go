@@ -114,15 +114,7 @@ func (c *agentCall) apply(body []byte) error {
 	case "card.parent_changed":
 		return c.reparentCard(body)
 	case "comment.created":
-		var req struct {
-			Body string `json:"body"`
-		}
-		if agentDecode(body, &req) != nil || !agentText(req.Body, 4096) {
-			return badInput
-		}
-		comment, err := addComment(c.ctx, c.tx, c.id, strings.TrimSpace(req.Body), &c.key.ownerID)
-		c.id = comment.ID
-		return err
+		return c.writeAgentComment(body)
 	}
 	return forbidden
 }

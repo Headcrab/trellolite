@@ -6,6 +6,7 @@
   <title>Карточка — общий доступ</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/comment-author.js?v=1"></script>
   <style>
     :root{ --bg: #0b0c0f; --fg: #e5e7eb; --muted:#9aa0a6; --card:#111827; --accent:#3b82f6; }
     html[data-theme="light"] { --bg: #f6f7fb; --fg:#111827; --muted:#6b7280; --card:#ffffff; --accent:#2563eb; }
@@ -136,7 +137,7 @@
       if(Array.isArray(comments)){
         const items = comments.map(cm=>{
           const ts = cm.created_at ? new Date(cm.created_at).toLocaleString() : '';
-          const author = cm.author || '';
+          const author = commentAuthorLabel(cm);
           // support simple md in comments too
           const body = renderMd(cm.body||'');
           return '<div class="comment">'+

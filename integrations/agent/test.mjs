@@ -147,6 +147,58 @@ test('MCP/CLI: board, list and card colors keep exact payloads and strict valida
   assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/boards/1', 'clear-board-color', { color: '' }]);
 });
 
+test('comment author mode is explicit, scoped, and never silently retried as someone else', async t => {
+  const path = '/api/v1/cards/7/comments';
+  const { seen, env } = await fixture(t, (req, res) => {
+    if (req.url === '/api/v1/me') return { allow_owner_comments: true };
+    if (req.headers['idempotency-key'] === 'owner-denied') {
+      res.statusCode = 403;
+      return { code: 'owner_comments_disabled', error: 'Not allowed for this key.' };
+    }
+    if (req.headers['idempotency-key'] === 'owner-comment') {
+      return { id: 40, author: 'Alex', author_mode: 'owner', author_agent: 'Fuks' };
+    }
+    return { id: 41, author: 'Fuks', author_mode: 'agent' };
+  });
+  const mcp = connect(env);
+  t.after(mcp.close);
+  await mcp.start();
+  const { tools } = await mcp.request('tools/list');
+  const option = tools.find(tool => tool.name === 'add_comment').inputSchema.properties.author_mode;
+  const openapi = JSON.parse(await readFile(new URL('../../web/openapi.json', import.meta.url), 'utf8'));
+  assert.deepEqual(option.enum, openapi.components.schemas.NewComment.properties.author_mode.enum);
+  assert.equal(option.default, 'agent');
+  assert.equal((await mcp.call('whoami')).allow_owner_comments, true);
+  const base = {card_id: 7, body: 'Test note'};
+  const self = await mcp.call('add_comment', { ...base, request_id: 'agent-comment' });
+  assert.equal(self.author, 'Fuks');
+  assert.equal(self.author_mode, 'agent');
+  const owner = await run(env, script, ['--call','add_comment'], JSON.stringify({
+    ...base, author_mode: 'owner', request_id: 'owner-comment',
+  }));
+  assert.equal(owner.exit, 0);
+  assert.deepEqual(JSON.parse(owner.stdout), { id:40, author:'Alex', author_mode:'owner', author_agent:'Fuks' });
+  await assert.rejects(mcp.call('add_comment', {
+    ...base, author_mode: 'owner', request_id: 'owner-denied',
+  }), /owner_comments_disabled/);
+  for (const author_mode of ['OWNER','',null,false,1,'human','owner\n']) {
+    await assert.rejects(mcp.call('add_comment', {
+      ...base, author_mode, request_id: 'bad-comment',
+    }), /invalid_arguments/);
+  }
+  await assert.rejects(mcp.call('add_comment', {
+    ...base, author:'Another user', request_id:'bad-comment',
+  }), /invalid_arguments/);
+  await mcp.call('add_comment',{...base,author_mode:'agent',request_id:'explicit-agent'});
+  assert.deepEqual(seen, [
+    ['GET','/api/v1/me',undefined,null],
+    ['POST',path,'agent-comment',{body:'Test note'}],
+    ['POST',path,'owner-comment',{body:'Test note',author_mode:'owner'}],
+    ['POST',path,'owner-denied',{body:'Test note',author_mode:'owner'}],
+    ['POST',path,'explicit-agent',{body:'Test note',author_mode:'agent'}],
+  ]);
+});
+
 test('modern stdio: discovery, protocol errors and conflict returned as tool error', async t => {
   const { seen, env } = await fixture(t, (_, res) => {
     res.statusCode = 409;

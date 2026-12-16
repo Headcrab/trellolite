@@ -1980,7 +1980,7 @@ async function loadComments(cardId){
   for(const cm of comments){
     const li = document.createElement('li');
   const when = new Date(cm.created_at).toLocaleString();
-  const author = cm.author || '';
+  const author = commentAuthorLabel(cm);
   li.innerHTML = `<span class="muted">${escapeHTML(when)}${author?(' · '+escapeHTML(author)) : ''}</span>: ${escapeHTML(cm.body||'')}`;
     els.cvComments.appendChild(li);
   }
