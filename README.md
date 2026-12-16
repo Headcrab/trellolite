@@ -1,339 +1,110 @@
-<div align="center">
+# TrelloLite
 
-# Trellolite
+**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
-Минималистичный и быстрый клон Trello: доски → списки → карточки, live‑обновления через SSE, drag‑and‑drop и настраиваемые цвета.
+A lightweight, self-hostable Kanban workspace for people and AI agents. People plan work and review results in the browser. Agents use a scoped API instead of clicking through the interface.
 
-<p>
-   <a href="https://www.postgresql.org/" target="_blank"><img alt="Postgres" src="https://img.shields.io/badge/Postgres-16-4169E1?logo=postgresql&logoColor=white"></a>
-   <img alt="Go" src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white">
-   <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
-   <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-</p>
+[Open on Railway](https://trellolite-production.up.railway.app/) · [Agent setup guide](integrations/agent/README.md) · [OpenAPI](web/openapi.json) · [Reporting and archive reference](docs/analytics.md)
 
-</div>
+## Boards for people
 
-## Демо
+- Organize boards by project and grant groups access. Use **Mine** and **Groups** to filter boards.
+- Add lists, nested cards, assignees, deadlines, colors, and comments. Drag cards between columns, lists between boards, and boards within the sidebar. Changes reach other open clients through Server-Sent Events (SSE).
+- Use the responsive interface on phone or desktop. The browser UI supports English and Russian, light/dark/system themes, and keyboard navigation. This README is also available in Chinese.
+- Sign in with a password or configured GitHub/Google OAuth. Verification and password reset use email. Public card links are optional; board and archive APIs require access.
 
-Готовая развернутая версия: https://trellolite.xtrim.work/
+## Connect an agent
 
-## Для агентов
+1. Sign in to a verified account and open **Agent access** from the profile menu. Create a separate, expiring key for each agent. Select its boards. Access is read-only unless you explicitly allow changes. **Create boards** is a separate opt-in; boards created by the agent are added to that key’s scope.
+2. Copy the key once into your client’s secret store. Set `TRELLOLITE_URL` to the trusted HTTPS origin without a path and `TRELLOLITE_TOKEN` to the key. Never put a key in a prompt, URL, command argument, or repository. The issuer can revoke a key and see recent actions.
+3. Use **stdio MCP or CLI** with Node.js 22+ and [the standalone adapter](integrations/agent/trellolite.mjs), or use **REST `/api/v1`** with bearer authentication. The app URL is not a remote MCP endpoint; cloud clients that support HTTP tools can use REST directly.
 
-[Подключение MCP, CLI и REST](integrations/agent/README.md) · [OpenAPI](web/openapi.json)
+The 14 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
 
-Создайте отдельный ключ на странице «Доступ для агентов» (`/web/agents.html`). Агент может создать доску сразу с колонками, найти и назначить задачи, переместить карточку и проверить результат по снимку доски.
+- “On the Release board, find cards about migration and return their IDs and deadlines. Read only.”
+- “Create a Launch board with Queue, In Progress and Done. Add ‘Check sign-in’ to Queue. Return the IDs.”
+- “Move this card to In Progress, comment that verification started, then check the board snapshot. On conflict, show the current state.”
 
-## Для менеджеров
+Use IDs returned by TrelloLite. Retrying a write uses the **same** request ID and payload (`Idempotency-Key` in REST). A move checks the observed source column; on a conflict, reload rather than force the operation. See the [setup guide](integrations/agent/README.md) for MCP configuration, CLI examples and a staging demo.
 
-Откройте доску и нажмите **Аналитика**. В календаре видны задачи с плановым стартом и сроком, вехи со сроком без старта и задачи без дат. Нажмите на название задачи, чтобы открыть карточку. Даты можно задать на самой диаграмме. По умолчанию используется часовой пояс браузера.
+## Plan and report
 
-Выберите период и колонку завершения. Отчёт показывает созданные, завершённые и вновь открытые карточки, а также число переносов между колонками. Фильтры диаграммы не меняют показатели всей доски. Отчёт можно распечатать или сохранить в PDF из браузера. Нагрузка, открытые и просроченные задачи отражают текущее состояние, а не состояние на последний день выбранного периода. Отчёт за период учитывает историю активных и архивных карточек этой доски. Гант, открытые задачи и текущая нагрузка показывают только активные карточки. Уже записанные события сохраняются; новых имён и переходов задним числом не добавляется.
+Open **Analytics** on a board. The Gantt chart distinguishes planned start-to-deadline bars, deadline-only or start-only markers, and tasks without dates. Set dates from the chart, filter by assignee or status, and open a card from its title.
 
-[Поля, правила подсчёта и API аналитики](docs/analytics.md).
+- Pick a week, month, quarter, or a custom inclusive range of up to 366 days. The browser time zone is shown. Choose the completion column to calculate completed, reopened, open, and overdue counts.
+- **Period report** counts creations, distinct tasks entering/leaving the completion column, and moves between columns. It includes active and archived cards still on this board. It is not a snapshot as of the period end: deleted cards and cards moved away are no longer counted.
+- **Current workload** and overdue counts describe the board now and exclude archived cards. Gantt filters do not change report totals. Days without recorded history are shown separately from actual zeros. Older moves and actor names that were never recorded cannot be reconstructed.
+- Download daily values and coverage metadata as CSV for the selected period, or print/save a PDF through the browser.
 
-### Архив и журнал
+See [report definitions and API](docs/analytics.md).
 
-На доске нажмите **Архив**, чтобы найти убранные карточки, открыть их журнал или восстановить. Карточка возвращается в прежнюю колонку; если её уже нет, выберите другую. Подзадачи, даты и комментарии сохраняются. После архивации прежняя публичная ссылка перестаёт действовать; после восстановления можно создать новую.
+## Archive and movement history
 
-Внутри карточки **Журнал** показывает время, участников и колонки перемещения. Для массовой уборки выберите колонку завершения и минимальный возраст, просмотрите результат и подтвердите. Предпросмотр ничего не меняет.
+- On a card select **Archive** to hide it and its nested cards without deleting them. Open the board’s **Archive** to search by title, description, or ID, filter by old column, inspect notes, dates, comments, and history, or restore the group. The original column is suggested if it still exists; otherwise choose another column on the same board.
+- For older completed work choose a column and minimum age, preview the matching cards, then confirm. This is manual batch cleanup, not a scheduled rule. Unknown legacy dates are excluded.
+- The card journal shows recorded time, actor (human or agent), and source/destination when captured and accessible. Archive CSV includes cards and available events; analytics CSV covers the selected reporting period.
+- Archiving revokes old public links. Restoring does not reactivate them. Archived cards are hidden from the live board, agent tools, Gantt, and current workload; their recorded events still count in period reports.
 
-В архиве можно скачать CSV карточек и доступных событий. В аналитике CSV выгружает показатели выбранного периода. [Правила архива и журнала](docs/analytics.md#archive-and-card-history).
+See [archive rules and routes](docs/analytics.md#archive-and-card-history).
 
+## Run locally
 
+With Docker and Compose installed:
 
-## Обзор ✨
-
-Trellolite — учебный и референс‑проект, демонстрирующий:
-- Чистый backend на Go + Postgres с простым хранилищем и миграциями
-- Реальное‑время через Server‑Sent Events (SSE) без внешних брокеров
-- Ванильный frontend (без фреймворков): HTML5 DnD, <dialog>, тёмная/светлая темы, i18n (EN/RU)
-- Позиционирование с разрежённой сеткой (sparse ints) и авто‑перепаковкой
-- Опциональные цвета для досок/списков/карточек с быстрым диалогом выбора
-- Базовая аутентификация (email+пароль) и OAuth (GitHub)
- - Базовая аутентификация (email+пароль) и OAuth (GitHub, Google)
-
-## Возможности 🚀
-
-- Доски, списки, карточки, комментарии к карточкам
-- Drag‑and‑drop:
-   - Карточки внутри списка и между списками
-   - Карточки и списки между окнами браузера (cross‑window DnD)
-   - Списки внутри доски и между досками (drag заголовка списка на доску в сайдбаре)
-   - Доски в сайдбаре (перестановка)
-- SSE‑события для синхронизации во всех открытых клиентах
-- Выбор цвета для: доски, списка, карточки (иконка палитры → диалог)
-- Темная/светлая/авто тема (переключатель в заголовке)
-- Группы и доступ к доскам: владелец доски может открыть её для своих групп; участники могут покидать группы
-- Фильтр видимости досок: две отжимаемые кнопки «Мои» и «Группы» с запоминанием состояния
-- Сворачиваемый сайдбар: в свернутом виде остаётся только кнопка разворота (гамбургер)
-- Визуальная подсказка для «чужих» досок из групп — иконка пользователей вместо иконки доски
-
-## Стек 🧰
-
-- Backend: Go 1.25+ (net/http, database/sql, pgx v5), логирование через slog
-- DB: Postgres 16
-- Frontend: ванильные HTML/CSS/JS + EventSource (SSE), HTML5 Drag and Drop, i18n
-- Runtime: Docker Compose, multi‑stage сборка
-
-### Технологии и языки
-
-- Языки: Go, SQL, HTML5, CSS3, JavaScript (ES6+)
-- Протоколы/веб‑API: HTTP/1.1, Server‑Sent Events (EventSource), HTML5 Drag and Drop, DOM, Fetch API
-- БД и драйверы: PostgreSQL 16, pgx v5, database/sql
-- UI и доступность: нативные элементы (dialog, details/summary), aria‑атрибуты, клавиатурная навигация контекстного меню
-- i18n: собственный лёгкий рантайм (`web/i18n/i18n.js`) + словари (`en.json`, `ru.json`)
-- Сборка/контейнеры: Docker multi‑stage, distroless runtime image
-
-## Структура 🗂️
-
-```
-docker-compose.yml
-Dockerfile
-go.mod
-README.md
-server/
-   api.go        // HTTP API и SSE
-   main.go       // запуск сервера, статические файлы
-   models.go     // структуры данных/JSON
-   store.go      // SQL, миграции, позиционирование и перемещения
-web/
-   index.html    // разметка, диалоги, иконки
-   styles.css    // темы, компоненты, DnD‑подсветки
-   app.js        // логика UI, API, SSE, DnD, i18n и контекстные меню
-   i18n/         // словари en.json, ru.json и рантайм i18n.js
-```
-
-## Быстрый старт (Docker) 🐳
-
-Требуется установленный Docker (Desktop) и Docker Compose.
-
-```powershell
+```sh
 docker compose up -d --build
+docker compose logs -f app
 ```
 
-Откройте: http://localhost:8080
+Open [http://localhost:8080](http://localhost:8080). `docker compose down` stops the stack without removing its database volume. [Taskfile](taskfile.yml) alternatives: `task up`, `task logs`, `task down`.
 
-Остановка:
+For local Go development, start only PostgreSQL with `docker compose up -d db`, then run from the repository root:
 
-```powershell
-docker compose down
-```
-
-Альтернатива через Taskfile (установите go-task):
-
-```powershell
-task up    # сборка и запуск
-task logs  # логи
-task down  # остановка
-```
-
-## Локальная разработка 💻
-
-1) Поднимите Postgres из compose или локально. Значение по умолчанию в контейнере:
-
-```
-postgres://postgres:postgres@localhost:5432/trellolite?sslmode=disable
-```
-
-2) Запустите сервер локально (нужен Go):
-
-```powershell
-$env:DATABASE_URL = "postgres://postgres:postgres@localhost:5432/trellolite?sslmode=disable"
+```sh
+export DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5433/trellolite?sslmode=disable'
 go run ./server
 ```
 
-3) Откройте http://localhost:8080
+Those credentials and disabled TLS are for the disposable local Compose service only. For PowerShell use `$env:DATABASE_URL = '…'`. Go 1.25+, PostgreSQL 16 in Compose; Node.js 22+ is only needed for the optional agent adapter.
 
-Миграции применяются автоматически на старте (создание таблиц и недостающих колонок, включая color).
+## Deploy and configure
 
-## Аутентификация 🔐
+Build with the [Dockerfile](Dockerfile) and attach a PostgreSQL database. On Railway use the app’s actual internal HTTP port (default `8080`, configured by `ADDR`); HTTPS terminates at the platform. Set `DATABASE_URL` from the database service in the platform’s secret settings, not in Git.
 
-Trellolite использует cookie‑сессии. Неавторизованные пользователи видят только страницу входа `/web/login.html` (корень `/` отдает её до входа). После входа доступны API и UI досок.
+| Purpose | Variables and notes |
+| --- | --- |
+| Server | `ADDR` (default `:8080`), `DATABASE_URL`. Use the database provider’s TLS settings. |
+| Public URL | `PUBLIC_BASE_URL`: trusted HTTPS origin without a path. Defaults to Railway’s public domain when configured. Use the Railway service URL until a custom domain passes TLS verification. |
+| Browser sessions | `COOKIE_SECURE=true` for HTTPS. `COOKIE_SAMESITE` defaults to `lax`; `SESSION_COOKIE_NAME` and `SESSION_TTL` are optional. |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, optionally `SMTP_USERNAME` and `SMTP_PASSWORD`. Configure a working transport for verification and reset. One-time links are held in the server process; multi-instance operation needs a shared token service. |
+| GitHub / Google | Optional `OAUTH_GITHUB_*` and `OAUTH_GOOGLE_*` variables (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URL`). Register the exact callback `/api/auth/oauth/github/callback` or `/api/auth/oauth/google/callback` on the deployed origin. |
 
-Эндпоинты:
-- POST /api/auth/register — создать пользователя (email+пароль)
-- POST /api/auth/login — войти
-- POST /api/auth/logout — выйти
-- GET /api/auth/me — текущий пользователь (анонимно возвращает `{user:null}`)
-- GET /api/auth/providers — доступные OAuth провайдеры (GitHub/Google)
-- GET /api/auth/oauth/github/start — начало OAuth
-- GET /api/auth/oauth/github/callback — коллбэк OAuth
- - GET /api/auth/oauth/google/start — начало OAuth
- - GET /api/auth/oauth/google/callback — коллбэк OAuth
- - POST /api/auth/reset — запрос на сброс пароля по почте
- - POST /api/auth/reset/confirm — подтверждение сброса по токену
+For local Compose see [`.env.example`](.env.example). The service variables passed through Compose are in [docker-compose.yml](docker-compose.yml). No agent keys are needed in server configuration.
 
-UI:
-- `/web/login.html` содержит форму email+пароль и кнопку «Войти через GitHub» (появляется, если настроен OAuth). Кнопки оформлены единообразно; «Регистрация» и «Забыли пароль?» выглядят как ссылки.
-- В основном интерфейсе слева — панель пользователя (имя/почта, инициалы) и «Выйти». Сайдбар можно свернуть; останется только кнопка‑гамбургер.
-- Ссылка «Забыли пароль?» отправляет одноразовую ссылку на подтверждённый адрес. После смены пароля старые сеансы завершаются.
+**Database upgrades.** Back up before deploying. The app migrates the schema at startup, including agent credentials, schedule columns, archive metadata, and history triggers. The database role must be able to create and alter application objects, own or have appropriate privileges on the existing schema, and create/replace PL/pgSQL functions and triggers. A failed migration prevents startup; check logs and permissions rather than deleting data. An older binary cannot manage archived cards or record actor names reliably; keep the migrated database and roll forward to manage archives.
 
-Фильтр видимости досок:
-- В шапке списка досок — две отжимаемые кнопки «Мои» и «Группы». Состояние запоминается в localStorage.
-   - Мои — доски, созданные вами
-   - Группы — доски, открытые группам, в которых вы состоите
-   - Обе включены — показываются все доступные.
-   - Для досок, доступных через группы и не вами созданных, в списке показывается иконка пользователей.
+**After deployment.** Check `GET /api/health` for HTTP 200 and `"ok": true`. This checks the running app, not end-to-end login, mail or database transactions. Confirm browser sign-in, then use a test board to verify the analytics, archive/restore and agent setup; do not run integration tests against production.
 
-## API (кратко) 📡
+## Develop and test
 
-- Boards
-   - GET /api/boards — список
-   - POST /api/boards {title}
-   - GET /api/boards/{id}, GET /api/boards/{id}/full
-   - PATCH /api/boards/{id} {title?, color?}
-   - POST /api/boards/{id}/move {new_index}
-   - DELETE /api/boards/{id}
-   - GET /api/boards/{id}/events — SSE поток
-- Lists
-   - GET /api/boards/{id}/lists
-   - POST /api/boards/{id}/lists {title}
-   - PATCH /api/lists/{id} {title?, pos?, color?}
-   - POST /api/lists/{id}/move {new_index, target_board_id?}
-   - DELETE /api/lists/{id}
-- Cards
-   - GET /api/lists/{id}/cards
-   - POST /api/lists/{id}/cards {title, description}
-   - PATCH /api/cards/{id} {title?, description?, pos?, due_at?, color?}
-   - POST /api/cards/{id}/move {target_list_id, new_index}
-   - DELETE /api/cards/{id}
-- Comments
-   - GET /api/cards/{id}/comments
-   - POST /api/cards/{id}/comments {body}
+Go uses `net/http`, `database/sql`, pgx v5, and structured `slog` logs. The frontend uses plain HTML/CSS/JavaScript, Fetch and SSE. See [routes](server/api.go), [storage](server/store.go), [web entry](web/index.html) and [development tasks](taskfile.yml).
 
-- Groups (для текущего пользователя)
-   - GET /api/my/groups — список групп пользователя и его роль
-   - POST /api/groups {name} — создать свою группу (создатель — админ)
-   - DELETE /api/groups/{id} — удалить свою группу (только админ группы)
-   - GET /api/groups/{id}/users — участники группы
-   - POST /api/groups/{id}/users {user_id} — добавить участника
-   - DELETE /api/groups/{id}/users/{user_id} — убрать участника
-   - POST /api/groups/{id}/leave — покинуть группу (для не‑админов)
+| API | Entry points |
+| --- | --- |
+| Authentication | `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`; `GET /api/auth/me`, `/api/auth/providers`; password reset at `/api/auth/reset` and `/api/auth/reset/confirm`. |
+| Boards and sharing | `/api/boards`, `/api/boards/{id}/full`, `/api/boards/{id}/events` (SSE), `/api/boards/{id}/groups`, `/api/my/groups`. |
+| Lists and cards | `/api/boards/{id}/lists`, `/api/lists/{id}/cards`, `/api/cards/{id}`, `/api/cards/{id}/move`, `/api/cards/{id}/comments`. |
+| Planning and archive | [Reporting, scheduling, archive and history API](docs/analytics.md). |
+| Agent tokens | [OpenAPI `/api/v1`](web/openapi.json); key management uses the signed-in browser. |
 
-- Boards ↔ Groups
-   - GET /api/boards/{id}/groups — группы, у которых есть доступ к доске
-   - POST /api/boards/{id}/groups {group_id} — дать доступ группе (только владелец доски)
-   - DELETE /api/boards/{id}/groups/{group_id} — убрать доступ (только владелец доски)
-
-Ответы — JSON. На ошибки — { ok:false, error:"..." } и соответствующий HTTP код.
-
-## События SSE 🔔
-
-Подписка клиента: EventSource(`/api/boards/{id}/events`).
-
-Примеры типов событий: board.moved, board.updated, list.created|updated|deleted|moved, card.created|updated|deleted|moved, comment.created. Клиентская логика обновляет UI инкрементально либо перерисовывает разметку при сложных изменениях.
-
-## DnD и позиционирование 🧲
-
-- Позиции — разрежённые целые (шаг 1000). При нехватке промежутка — фоновая пере-нумерация и повтор попытки.
-- DnD с ограничением «тянуть только за хэндл» для списков и досок, чтобы не ломать карточки.
-- Перенос списка между досками — перетаскиванием заголовка списка на доску в сайдбаре.
-
-## Цвета 🎨
-
-Иконка палитры на досках, списках и карточках открывает диалог выбора цвета:
-- Предустановленные свотчи + произвольный цвет
-- Сброс (без цвета)
-- Сохранение через PATCH color; UI раскрашивается, другие клиенты получают обновления по SSE.
-
-## Переменные окружения ⚙️
-
-- ADDR — адрес сервера, по умолчанию `:8080`
-- DATABASE_URL — строка подключения к Postgres; по умолчанию для docker `postgres://postgres:postgres@db:5432/trellolite?sslmode=disable`
-
-### Аутентификация
-- SESSION_COOKIE_NAME — имя cookie сессии (по умолчанию trellolite_sess)
-- SESSION_TTL — срок жизни сессии (например, `336h` для 14 дней)
-- COOKIE_SAMESITE — `lax` (по умолчанию), `strict`, `none`
-- COOKIE_SECURE — `true` в проде (HTTPS), `false` в dev
-
-OAuth (GitHub):
-- OAUTH_GITHUB_CLIENT_ID
-- OAUTH_GITHUB_CLIENT_SECRET
-- OAUTH_GITHUB_REDIRECT_URL (например, `http://localhost:8080/api/auth/oauth/github/callback`)
-
-OAuth (Google):
-SMTP (для писем подтверждения/сброса):
-- PUBLIC_BASE_URL: HTTPS-адрес без пути, например `https://trellolite.example.org`. По умолчанию берётся `RAILWAY_PUBLIC_DOMAIN`. Для локального теста укажите `http://localhost:8080`.
-- SMTP_HOST / SMTP_PORT
-- SMTP_FROM
-- SMTP_USERNAME / SMTP_PASSWORD (опционально)
-
-- OAUTH_GOOGLE_CLIENT_ID
-- OAUTH_GOOGLE_CLIENT_SECRET
-- OAUTH_GOOGLE_REDIRECT_URL (например, `http://localhost:8080/api/auth/oauth/google/callback`)
-
-При наличии настроенных значений GitHub‑провайдера на странице входа появится кнопка «Войти через GitHub». Сессии — cookie httpOnly.
-
-### Настройка OAuth (GitHub)
-
-1) Создайте OAuth App в GitHub: Settings → Developer settings → OAuth Apps → New OAuth App.
-   - Homepage URL: `http://localhost:8080`
-   - Authorization callback URL: `http://localhost:8080/api/auth/oauth/github/callback`
-2) Скопируйте `.env.example` в `.env` и заполните идентификатор и секрет:
-
-```env
-OAUTH_GITHUB_CLIENT_ID=...
-OAUTH_GITHUB_CLIENT_SECRET=...
-OAUTH_GITHUB_REDIRECT_URL=http://localhost:8080/api/auth/oauth/github/callback
+```sh
+go vet ./...
+go test ./...
+node --test integrations/agent/test.mjs
 ```
 
-3) Перезапустите контейнеры:
+For database integration tests, set `TRELLOLITE_TEST_PORT` to an isolated disposable PostgreSQL instance on loopback, then run `go test -race -count=1 ./...`. If port 8080 is taken, change the host port mapping for Compose or `ADDR` for a standalone server. For startup failures, inspect logs for database connectivity and migration errors first.
 
-```powershell
-docker compose up -d --build
-```
+## License
 
-Compose автоматически подхватит `.env`. После этого кнопка GitHub появится на странице входа, а полный OAuth‑флоу заработает.
-
-### Настройка OAuth (Google)
-
-1) Создайте OAuth‑клиент в Google Cloud Console: APIs & Services → Credentials → Create Credentials → OAuth client ID (Application type: Web application).
-   - Authorized JavaScript origins: `http://localhost:8080`
-   - Authorized redirect URIs: `http://localhost:8080/api/auth/oauth/google/callback`
-2) Добавьте переменные в `.env`:
-
-```env
-OAUTH_GOOGLE_CLIENT_ID=...
-OAUTH_GOOGLE_CLIENT_SECRET=...
-OAUTH_GOOGLE_REDIRECT_URL=http://localhost:8080/api/auth/oauth/google/callback
-```
-
-3) Перезапустите контейнеры:
-
-```powershell
-docker compose up -d --build
-```
-
-Кнопка Google появится на странице входа, если провайдер сконфигурирован.
-
-### Ограничение запросов и восстановление пароля
-
-Для снижения brute‑force на `/api/auth/register|login|reset|reset/confirm` действует простая in‑memory квота на IP (на dev сервере). В проде замените на внешний middleware/прокси.
-
-Для регистрации и восстановления настройте SMTP и `PUBLIC_BASE_URL`. Для локальной разработки используйте тестовый почтовый сервер. Ссылки действуют 30 минут для подтверждения и 15 минут для сброса, хранятся в памяти экземпляра и не записываются в журналы. На нескольких репликах нужен общий сервис одноразовых токенов.
-
-## Тёмная/светлая тема 🌗
-
-Переключатель в левом верхнем углу (light/dark/auto). Хранится в localStorage.
-
-## Тестирование и качество ✅
-
-- При сборке используется multi‑stage Docker; бинарник на distroless image
-- Логи HTTP с длительностью (slog JSON)
-- Миграции запускаются на старте (idempotent)
-
-## Траблшутинг 🛠️
-
-- Ошибка вида `column "color" does not exist` — перезапустите контейнеры после обновления кода: миграция добавит недостающие колонки.
-
-```powershell
-docker compose up -d --build
-```
-
-- Порт 8080 занят — задайте `ADDR`, например `:8081`.
-
-## Лицензия 📄
-
-MIT. Используйте свободно в учебных и демонстрационных целях.
-
+MIT.

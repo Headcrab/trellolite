@@ -68,12 +68,14 @@ PATCH, omitting `due_at` preserves it, sending `""` clears it.
 ## Operation
 
 On startup the application adds a nullable planned date, a coverage marker,
-and transactional PostgreSQL triggers for card/list changes. There is no
-synthetic backfill. The triggers work with the preceding application build;
-they persist on a binary rollback. The initial migration needs permission
-to create PL/pgSQL functions and triggers. Events hold IDs and timestamps,
-not titles or comments. They are removed on card or board deletion. The
-report uses a read-only repeatable-read snapshot and indexed event ranges.
+and transactional PostgreSQL triggers for card/list changes. Archive upgrades
+add archive metadata and actor/column snapshots to those events. There is no
+synthetic backfill. The triggers persist on a binary rollback. The migration
+role needs permission to create/alter app objects and create or replace
+PL/pgSQL functions and triggers. Event rows do not contain task descriptions
+or comment bodies. Card or board deletion removes related events; archiving
+does not. Reports use a read-only repeatable-read snapshot and indexed
+event ranges.
 
 Tests: run `go test ./...` for calendar validation. To include the handler,
 migration and rollback checks, use an isolated disposable PostgreSQL server
