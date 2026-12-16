@@ -101,6 +101,9 @@ begin
     if old.archived_at is not null and coalesce(current_setting('trellolite.archiving',true),'')<>'yes' then
         if tg_op='UPDATE' and new.assignee_user_id is null and
             (to_jsonb(old)-'assignee_user_id')=(to_jsonb(new)-'assignee_user_id') then return new; end if;
+        if tg_op='UPDATE' and pg_trigger_depth()>1 and to_jsonb(new)->>'assignee_agent_id' is null and
+            to_jsonb(old)->>'assignee_agent_id' is not null and
+            (to_jsonb(old)-'assignee_agent_id')=(to_jsonb(new)-'assignee_agent_id') then return new; end if;
         raise exception 'restore archived card before editing' using errcode='23514';
     end if;
     if tg_op='DELETE' then return old; end if;

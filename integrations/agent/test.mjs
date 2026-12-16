@@ -46,7 +46,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   t.after(mcp.close);
   await mcp.start();
   const { tools } = await mcp.request('tools/list');
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 16);
   for (const { inputSchema, annotations } of tools) {
     assert.equal(inputSchema.additionalProperties, false);
     assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
@@ -58,6 +58,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   assert.deepEqual(await mcp.call('list_boards'), { boards: [] });
   await mcp.call('get_board', { board_id: 1 });
   await mcp.call('list_members', { board_id: 1 });
+  await mcp.call('list_agents', { board_id: 1 });
   await mcp.call('search_cards', { board_id: 1, q: 'A & B', limit: 5, after: 2 });
   await mcp.call('resolve_card_code', { code: 'TL-3' });
   await mcp.call('get_card', { card_id: 3 });
@@ -65,18 +66,18 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await write('create_board', { title: 'Доска', lists: ['A', 'B'] });
   await write('create_list', { board_id: 1, title: 'C' });
   await write('rename_list', { list_id: 2, title: 'X' });
-  await write('create_card', { list_id: 2, title: 'Task', description: 'Тест' });
-  await write('update_card', { card_id: 3, due_at: '', assignee_id: 0 });
+  await write('create_card', { list_id: 2, title: 'Task', description: 'Тест', assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' });
+  await write('update_card', { card_id: 3, due_at: '', assignee_id: 0, requested_at: '' });
   await write('move_card', { card_id: 3, target_list_id: 4, expected_list_id: 2, new_index: 0 });
   await write('add_comment', { card_id: 3, body: 'OK' });
-  const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/card-refs/TL-3', '/cards/3', '/cards/3/comments'];
+  const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/agents', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/card-refs/TL-3', '/cards/3', '/cards/3/comments'];
   assert.deepEqual(seen, [
     ...paths.map(path => ['GET', '/api/v1' + path, undefined, null]),
     ['POST', '/api/v1/boards', key + '-create_board', { title: 'Доска', lists: ['A', 'B'] }],
     ['POST', '/api/v1/boards/1/lists', key + '-create_list', { title: 'C' }],
     ['PATCH', '/api/v1/lists/2', key + '-rename_list', { title: 'X' }],
-    ['POST', '/api/v1/lists/2/cards', key + '-create_card', { title: 'Task', description: 'Тест' }],
-    ['PATCH', '/api/v1/cards/3', key + '-update_card', { due_at: '', assignee_id: 0 }],
+    ['POST', '/api/v1/lists/2/cards', key + '-create_card', { title: 'Task', description: 'Тест', assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' }],
+    ['PATCH', '/api/v1/cards/3', key + '-update_card', { due_at: '', assignee_id: 0, requested_at: '' }],
     ['POST', '/api/v1/cards/3/move', key + '-move_card', { target_list_id: 4, expected_list_id: 2, new_index: 0 }],
     ['POST', '/api/v1/cards/3/comments', key + '-add_comment', { body: 'OK' }],
   ]);
@@ -91,7 +92,11 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
     await assert.rejects(mcp.call('resolve_card_code', { code }), /invalid_arguments/);
   }
   await assert.rejects(write('update_card', { card_id: 3, code: 'ABC-42' }), /invalid_arguments/);
-  assert.equal(seen.length, 15);
+  await assert.rejects(write('update_card', { card_id: 3, assignee_id: 1, assignee_agent_id: 1 }), /invalid_arguments/);
+  await assert.rejects(write('create_card', { title: 'Task', list_id: 1, assignee_agent_id: -1 }), /invalid_arguments/);
+  await assert.rejects(write('update_card', { card_id: 3, requested_at: 1234 }), /invalid_arguments/);
+  await assert.rejects(write('update_card', { card_id: 3, email: 'person@example.invalid' }), /invalid_arguments/);
+  assert.equal(seen.length, 16);
 });
 
 test('modern stdio: discovery, protocol errors and conflict returned as tool error', async t => {

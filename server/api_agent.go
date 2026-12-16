@@ -122,6 +122,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
 		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},
+		"GET /api/v1/boards/{id}/agents":   {"agents", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/members":  {"members", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/cards":    {"search", boardResourceID, 200},
 		"GET /api/v1/cards/{id}":           {"card", cardResourceID, 200},

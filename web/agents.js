@@ -10,6 +10,11 @@
   const revokeDialog = $('revokeDialog');
   let boards = new Map();
   let keys = [];
+  let profiles = [];
+  const profileEndpoint = '/api/me/agent-profiles';
+  const profileDialog = $('profileDialog');
+  let editingProfile;
+  let profileLoadFailed = false;
   let revoking;
   let busy = false;
   let unverified = false;
@@ -42,13 +47,17 @@
       error.status = response.status;
       throw error;
     }
-    return response.json();
+    return response.status === 204 ? null : response.json();
   }
 
   function setBusy(value) {
     busy = value;
     for (const button of document.querySelectorAll('main button')) button.disabled = value;
     $('createKey').disabled = value || unverified;
+    $('newProfile').disabled = value || unverified || profileLoadFailed;
+    $('saveProfile').disabled = $('cancelProfile').disabled = value;
+    $('importApply').disabled = value || unverified;
+    $('assignmentImport').readOnly = value;
     $('confirmRevoke').disabled = value;
     $('cancelRevoke').disabled = value;
   }
@@ -128,6 +137,131 @@
     }
   }
 
+  const activeKeys = () => keys.filter(k => new Date(k.expires_at) > new Date());
+  function renderProfiles(){
+    const list = $('agentProfiles');
+    list.replaceChildren();
+    if(profileLoadFailed || !profiles.length){
+      list.append(node('li',tr(profileLoadFailed ? 'profileLoadError' : 'noProfiles'),'muted'));
+      return;
+    }
+    for(const profile of profiles){
+      const row = node('li',null,'key-heading');
+      const body = node('div');
+      const linked = activeKeys().filter(key => profile.key_ids?.includes(key.id));
+      const title = profile.name + ' · #' + profile.id;
+      body.append(node('h3',title), node('bdi',profile.email,'muted'),
+        node('p',linked.length ? tr('keys') + ': ' + linked.map(k => '#' + k.id).join(', ') : tr('inactive'),'muted'));
+      const edit = node('button',tr('editProfile'),'btn edit-profile');
+      edit.type = 'button';
+      edit.setAttribute('aria-label',tr('editProfile') + ': ' + title);
+      edit.addEventListener('click',() => openProfile(profile));
+      row.append(body,edit);
+      list.append(row);
+    }
+  }
+
+  function openProfile(profile){
+    if(busy || profileLoadFailed) return;
+    editingProfile = profile?.id;
+    $('profileTitle').textContent = tr(profile ? 'profileTitle' : 'addProfile');
+    $('profileName').value = profile?.name || '';
+    $('profileEmail').value = profile?.email || '';
+    $('profileError').textContent = $('profileStatus').textContent = '';
+    const options = $('profileKeys');
+    options.replaceChildren();
+    const used = new Set(profiles.filter(p => p.id !== editingProfile).flatMap(p => p.key_ids || []));
+    for(const key of activeKeys()){
+      if(used.has(key.id)) continue;
+      const label = node('label',null,'choice');
+      const input = node('input');
+      input.type = 'checkbox';
+      input.value = key.id;
+      input.checked = !!profile?.key_ids?.includes(key.id);
+      const detail = node('span',key.name + ' · #' + key.id);
+      detail.append(node('span',(key.board_ids || []).map(boardName).join(', ') || tr('noAssigned'),'muted'));
+      label.append(input,detail);
+      options.append(label);
+    }
+    if(!options.children.length) options.append(node('p',tr('noFreeKeys'),'muted'));
+    profileDialog.showModal();
+    $('profileName').focus();
+  }
+
+  $('newProfile').addEventListener('click',() => openProfile());
+  $('cancelProfile').addEventListener('click',() => profileDialog.close());
+  profileDialog.addEventListener('cancel',event => { if(busy) event.preventDefault(); });
+  $('profileForm').addEventListener('submit',async event => {
+    event.preventDefault();
+    if(busy || unverified || profileLoadFailed) return;
+    const payload = {
+      name: $('profileName').value.trim(),
+      email: $('profileEmail').value.trim(),
+      key_ids: [...$('profileKeys').querySelectorAll('input:checked')].map(el => Number(el.value))
+    };
+    if(!payload.name || !payload.email || payload.key_ids.length > 30){
+      $('profileError').textContent = tr('profileInvalid');
+      return;
+    }
+    setBusy(true);
+    $('profileError').textContent = '';
+    try {
+      const saved = await request(profileEndpoint + (editingProfile ? '/' + editingProfile : ''),
+        editingProfile ? 'PATCH' : 'POST', payload);
+      if(!saved?.id) throw new Error('missing profile');
+      profiles = [saved, ...profiles.filter(p => p.id !== saved.id)];
+      renderProfiles();
+      profileDialog.close();
+      $('profileStatus').textContent = tr('profileSaved',{name:saved.name});
+    } catch(error){
+      const messages = {400:'profileInvalid',403:'forbidden',409:'profileConflict',429:'slowDown'};
+      $('profileError').textContent = tr(messages[error.status] || 'profileUnknown');
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  function validImport(payload){
+    if(!Array.isArray(payload?.cards) || Object.keys(payload).length !== 1 ||
+        !payload.cards.length || payload.cards.length > 100) return false;
+    const seen = new Set();
+    return payload.cards.every(card => {
+      if(typeof card?.code !== 'string' || !/^[a-z0-9]{1,4}-[1-9][0-9]{0,18}$/i.test(card.code)) return false;
+      const code = card.code.toUpperCase();
+      if(seen.has(code)) return false;
+      seen.add(code);
+      const fields = ['code','requested_at','assignee_id','assignee_agent_id'];
+      if(Object.keys(card).some(key => !fields.includes(key))) return false;
+      if(('assignee_id' in card) === ('assignee_agent_id' in card)) return false;
+      const id = card.assignee_id ?? card.assignee_agent_id;
+      if(!Number.isSafeInteger(id) || id <= 0) return false;
+      return !('requested_at' in card) || (typeof card.requested_at === 'string' &&
+        /T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(card.requested_at) &&
+        Number.isFinite(Date.parse(card.requested_at)));
+    });
+  }
+
+  $('assignmentImport').addEventListener('input',() => { $('importStatus').textContent = ''; });
+  $('importForm').addEventListener('submit',async event => {
+    event.preventDefault();
+    if(busy || unverified) return;
+    const status = $('importStatus');
+    let body;
+    try { body = JSON.parse($('assignmentImport').value); } catch {}
+    if(!validImport(body)){ status.textContent = tr('importInvalid'); return; }
+    setBusy(true);
+    status.textContent = t('settings.loading');
+    try {
+      const result = await request('/api/me/assignment-import','POST',body);
+      if(!Number.isInteger(result?.updated)) throw new Error('missing result');
+      $('assignmentImport').value = '';
+      status.textContent = tr('importSuccess',{count:result.updated});
+    } catch(error){
+      const errors = {400:'importInvalid',403:'importDenied',404:'importDenied',409:'importConflict',429:'slowDown'};
+      status.textContent = tr(errors[error.status] || 'importUnknown');
+    } finally { setBusy(false); }
+  });
+
   function renderAudit(events) {
     const list = $('audit');
     list.replaceChildren();
@@ -147,9 +281,10 @@
     setBusy(true);
     $('status').textContent = t('settings.loading');
     try {
-      const [{user}, choices, agents, events] = await Promise.all([
+      const [{user}, choices, agents, events, people] = await Promise.all([
         request('/api/auth/me'), request('/api/boards?scope=all'), request(endpoint),
-        request(endpoint + '/audit').catch(() => undefined)
+        request(endpoint + '/audit').catch(() => undefined),
+        request(profileEndpoint).catch(() => undefined)
       ]);
       if (!user) { location.replace('/web/login.html'); return; }
       if (user.lang && user.lang !== i18n.lang) await i18n.setLang(user.lang);
@@ -157,6 +292,9 @@
       $('verifyHint').hidden = !unverified;
       boards = new Map((choices || []).map(board => [board.id, board.title]));
       keys = agents || [];
+      profileLoadFailed = people === undefined;
+      profiles = people || [];
+      renderProfiles();
       renderBoards();
       renderKeys();
       if (events === undefined) $('audit').replaceChildren(node('li', tr('auditError'), 'muted'));
@@ -248,6 +386,7 @@
     try {
       await request(endpoint + '/' + revoking, 'DELETE');
       keys = keys.filter(key => key.id !== revoking);
+      renderProfiles();
       renderKeys();
       revokeDialog.close();
       $('status').textContent = tr('revoked');

@@ -29,7 +29,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema+archiveSchema+cardCodeSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema)
 	return err
 }
 
@@ -394,8 +394,11 @@ func (s *Store) DeleteList(ctx context.Context, id int64) error {
 
 func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code
-	 from cards where list_id=$1 order by pos, id`, listID)
+		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.pos,c.due_at,
+        c.assignee_user_id,c.created_at,coalesce(c.description_is_md,false),c.code,
+        c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,'')
+        from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id
+        where c.list_id=$1 order by c.pos,c.id`, listID)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +406,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -412,10 +415,10 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 }
 
 func (s *Store) CreateCard(ctx context.Context, listID int64, title, description string, isMD bool) (Card, error) {
-	return s.createCard(ctx, listID, title, description, isMD, nil)
+	return s.createCard(ctx, listID, title, description, isMD, nil, 0, assignmentInput{}, nil)
 }
 
-func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
+func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time) (Card, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Card{}, err
@@ -430,23 +433,33 @@ func (s *Store) createCard(ctx context.Context, listID int64, title, description
 			return Card{}, err
 		}
 	}
-	out, err := createCard(ctx, tx, listID, title, description, isMD, parentID)
+	out, err := createCard(ctx, tx, listID, title, description, isMD, parentID, due)
 	if err != nil {
 		return out, err
+	}
+	if !input.empty() {
+		if _, err = input.apply(ctx, tx, bid, out.ID, false); err != nil {
+			return Card{}, err
+		}
+		if err = tx.QueryRowContext(ctx, `select c.assignee_user_id,c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,'')
+            from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id where c.id=$1`,
+			out.ID).Scan(&out.AssigneeUserID, &out.AssigneeAgentID, &out.RequestedAt, &out.Assignee); err != nil {
+			return Card{}, err
+		}
 	}
 	return out, tx.Commit()
 }
 
-func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
+func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64, due *time.Time) (Card, error) {
 	var next int64 = 1000
 	_ = db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from cards where list_id=$1`, listID).Scan(&next)
 	var c Card
 	err := db.QueryRowContext(ctx,
-		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id)
-     select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0)
+		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id,due_at)
+     select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0),$7
      where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
 	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code`,
-		listID, title, description, next, isMD, parentID).
+		listID, title, description, next, isMD, parentID, due).
 		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code)
 	return c, err
 }
@@ -1019,7 +1032,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, assigneeUserID *int64, parentID *int64) error {
+func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, bid int64, input assignmentInput, parentID *int64) error {
 	q := "update cards set "
 	args := []any{}
 	idx := 1
@@ -1049,17 +1062,12 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 		args = append(args, *descriptionIsMD)
 		idx++
 	}
-	if assigneeUserID != nil {
-		set = append(set, fmt.Sprintf("assignee_user_id=nullif($%d::bigint,0)", idx))
-		args = append(args, *assigneeUserID)
-		idx++
-	}
 	if parentID != nil {
 		set = append(set, fmt.Sprintf("parent_card_id=nullif($%d::bigint,0)", idx))
 		args = append(args, *parentID)
 		idx++
 	}
-	if len(set) == 0 {
+	if len(set) == 0 && input.empty() {
 		return nil
 	}
 	q += fmt.Sprintf("%s where id=$%d and list_id is not null", joinComma(set), idx)
@@ -1083,12 +1091,17 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 			return err
 		}
 	}
-	res, err := tx.ExecContext(ctx, q, args...)
-	if err != nil {
+	if _, err = input.apply(ctx, tx, bid, id, false); err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	if len(set) > 0 {
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
 	}
 	return tx.Commit()
 }
@@ -1140,7 +1153,7 @@ func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error
 	var c Card
 	err := s.db.QueryRowContext(ctx, `
 	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''), c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
-		   coalesce(u.name, u.email, '') as assignee
+		   case when strpos(u.name,'@')=0 then u.name else '' end as assignee
 	from card_shares cs
 	join cards c on c.id = cs.card_id and c.list_id is not null
 	left join users u on u.id = c.assignee_user_id
@@ -1181,6 +1194,11 @@ func (s *Store) MoveCard(ctx context.Context, cardID int64, targetList int64, ne
 // renumbering), and the caller's audit/receipt must succeed together.
 func moveCardTx(ctx context.Context, tx *sql.Tx, cardID, listID, targetList int64, newIndex int) error {
 	if targetList != listID {
+		var src, dst int64
+		if err := tx.QueryRowContext(ctx, `select a.board_id,b.board_id from lists a,lists b
+            where a.id=$1 and b.id=$2 for share of a,b`, listID, targetList).Scan(&src, &dst); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, `
 with recursive sub as (
   select id from cards where id=$1 and list_id=$3
@@ -1191,6 +1209,11 @@ update cards set list_id=$2, parent_card_id=case when id=$1 then null else paren
  where id in (select id from sub) and list_id=$3`, cardID, targetList, listID)
 		if err != nil {
 			return err
+		}
+		if src != dst {
+			if err = checkMovedAssignments(ctx, tx, dst, targetList, cardID); err != nil {
+				return err
+			}
 		}
 	}
 	for attempt := 0; attempt < 2; attempt++ {
@@ -1267,6 +1290,9 @@ retry:
 	if targetBoardID != 0 && targetBoardID != boardID {
 		if _, err = tx.ExecContext(ctx, `update lists set board_id=$1 where id=$2`, targetBoardID, listID); err != nil {
 			_ = tx.Rollback()
+			return err
+		}
+		if err = checkMovedAssignments(ctx, tx, targetBoardID, listID, 0); err != nil {
 			return err
 		}
 		boardID = targetBoardID

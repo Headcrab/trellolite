@@ -23,13 +23,22 @@
 
 按完整编号查找时，可调用 `resolve_card_code` 并传入 `{"code":"TL-98"}`，或请求 `GET /api/v1/card-refs/TL-98`。后续操作使用返回的数字 `id` 和当前的 `list_id`。字段 `code` 为只读。
 
-15 个工具可检查身份及权限、读取看板快照与成员、搜索卡片、创建及编辑列表和卡片、分配负责人、移动卡片以及读写评论。智能体不能操作已归档卡片。示例：
+16 个工具可检查身份及权限、读取看板快照与成员、搜索卡片、创建及编辑列表和卡片、分配负责人、移动卡片以及读写评论。智能体不能操作已归档卡片。示例：
 
 - “在‘发布’看板查找与迁移有关的卡片，列出 ID 和截止时间。只读。”
 - “创建‘上线’看板，包含‘待办’、‘进行中’、‘已完成’三列。在待办中添加‘检查登录’，返回相应 ID。”
 - “将此卡片移到‘进行中’，评论说明已开始验证，然后检查最新的看板快照。有冲突时只报告当前状态。”
 
 使用 TrelloLite 返回的 ID。重试写操作时使用**同一**请求 ID 和原参数（REST 中对应 `Idempotency-Key`）。移动卡片时，服务端会核对预期的来源列；有冲突时请刷新数据。[接入指南](integrations/agent/README.md) 包含 MCP 配置、CLI 示例和测试环境演示。
+
+## 为成员或智能体分配任务
+
+打开 **Agent access → Agent profiles → Add agent**，填写名称和接收通知的邮箱，并关联一个或多个有效密钥。只有看板所有者的智能体，且其关联密钥有权访问该看板时，才能被选为负责人。轮换密钥时，将新密钥关联到原档案，档案 ID 和现有分配保持不变。解除所有关联后，该智能体将不再接受新分配。看板目录只显示智能体的名称和 ID，不返回邮箱或密钥详情。
+
+- 在新建或编辑卡片时选择**看板成员**或**智能体**。分配任务本身不会授予访问权限。跨看板移动卡片或列表前，所有负责人（包括子任务负责人）都必须有权访问目标看板。
+- **Requested** 按浏览器本地时区显示原始任务提出时间，与卡片创建时间、甘特图计划开始日期、截止时间相互独立。未知时留空。即使成员和智能体的数字 ID 相同，工作量统计也会区分两者。
+- 更换负责人时，系统将带有 `/?card=TL-98` 私有链接的邮件加入队列，收件人为成员的已验证邮箱或智能体的通知邮箱。打开卡片仍需看板权限。只编辑其他字段、再次选择同一负责人或取消分配均不会触发邮件。保存成功不等于邮件已送达。
+- 看板所有者可使用 **Import past assignments** 静默补录，每批最多 100 张卡片。提供 `code`、`assignee_id`（成员）或 `assignee_agent_id`（档案）二选一，以及可选的 RFC 3339 时间 `requested_at`。若与现有值冲突，整批将被拒绝。通过 `list_members` 和 `list_agents` 查询可用 ID。
 
 ## 排期与报表
 
@@ -81,6 +90,7 @@ go run ./server
 | 公网地址 | `PUBLIC_BASE_URL`：不带路径的可信 HTTPS 站点地址。未配置时，若 Railway 提供了公开域名则使用该域名。自定义域名通过 TLS 检查前，请使用 Railway 服务地址。 |
 | 浏览器会话 | HTTPS 下设置 `COOKIE_SECURE=true`；`COOKIE_SAMESITE` 默认为 `lax`，可选设定 `SESSION_COOKIE_NAME` 和 `SESSION_TTL`。 |
 | 邮件 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM`；可选 `SMTP_USERNAME` 和 `SMTP_PASSWORD`。邮箱验证和密码重置需要可用的 SMTP。一次性链接保存在服务器进程中；多实例部署需要共享令牌服务。 |
+| 分配通知 | 配置启用 TLS 的 SMTP（465 或 STARTTLS）及可信的 HTTPS 站点地址。`ASSIGNMENT_ORIGIN` 仅对分配邮件中的卡片链接覆盖 `PUBLIC_BASE_URL`。使用自己可控的邮箱测试，分别检查队列日志和邮件是否到达。 |
 | GitHub / Google | 可选 `OAUTH_GITHUB_*` 和 `OAUTH_GOOGLE_*`（`CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URL`）。在对应服务注册与实际站点完全一致的回调地址，路径为 `/api/auth/oauth/github/callback` 或 `/api/auth/oauth/google/callback`。 |
 
 本地 Compose 配置可参考 [`.env.example`](.env.example)；传给容器的环境变量见 [docker-compose.yml](docker-compose.yml)。无需在服务器环境变量中预置智能体密钥。
@@ -100,6 +110,7 @@ go run ./server
 | 列表与卡片 | `/api/boards/{id}/lists`、`/api/lists/{id}/cards`、`/api/cards/{id}`、`/api/cards/{id}/move`、`/api/cards/{id}/comments`。 |
 | 排期与归档 | [报表、排期、归档和记录 API](docs/analytics.md)。 |
 | 智能体密钥 | [OpenAPI `/api/v1`](web/openapi.json)；密钥通过已登录的浏览器管理。 |
+| 负责人 | 登录会话：`/api/me/agent-profiles`、`/api/me/assignment-import`、`/api/boards/{id}/agents`。Bearer：`GET /api/v1/boards/{id}/agents` 返回可选档案的 ID 和名称。 |
 
 ```sh
 go vet ./...

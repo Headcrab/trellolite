@@ -121,6 +121,9 @@ func main() {
 
 	api := newAPI(store, log)
 	api.routes(mux)
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go api.assignmentWorker(workerCtx)
 
 	srv := &http.Server{Addr: addr, Handler: withLogging(log, withBrowserSecurity(mux)),
 		ReadTimeout: 15 * time.Second, ReadHeaderTimeout: 10 * time.Second,

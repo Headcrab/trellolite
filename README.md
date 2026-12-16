@@ -23,13 +23,22 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 Resolve an exact code using `resolve_card_code` with `{"code":"TL-98"}` or `GET /api/v1/card-refs/TL-98`. Use the returned numeric `id` and current `list_id` for subsequent operations. The `code` field is read-only.
 
-The 15 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
+The 16 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
 
 - “On the Release board, find cards about migration and return their IDs and deadlines. Read only.”
 - “Create a Launch board with Queue, In Progress and Done. Add ‘Check sign-in’ to Queue. Return the IDs.”
 - “Move this card to In Progress, comment that verification started, then check the board snapshot. On conflict, show the current state.”
 
 Use IDs returned by TrelloLite. Retrying a write uses the **same** request ID and payload (`Idempotency-Key` in REST). A move checks the observed source column; on a conflict, reload rather than force the operation. See the [setup guide](integrations/agent/README.md) for MCP configuration, CLI examples and a staging demo.
+
+## People and agent assignments
+
+In **Agent access → Agent profiles**, add a name and a notification email, then link one or more active keys. An agent is selectable only on its owner’s boards covered by a linked key. When rotating a key, link its replacement to the same profile. The profile ID and assignments survive rotation; removing all keys stops new assignments. The board directory exposes names and IDs, not agent mailboxes or key details.
+
+- In a new or existing card, pick a **board member** or an **agent**. Assignment grants no access. Before moving cards or a whole list between boards, check assignees on subtasks too: each needs access to the destination.
+- **Requested** records the original task request in the browser’s local time. It is separate from creation, the Gantt start date and the deadline. Leave it empty if unknown. Analytics separates human and agent workloads even when their numeric IDs match.
+- A new assignment queues a private `/?card=TL-98` link for the verified member or the agent’s configured address. The recipient still needs board access. Editing other fields, selecting the same assignee again or unassigning queues no email. A saved card is not a delivery receipt.
+- **Import past assignments** lets a board owner fill missing assignments and request dates silently, up to 100 cards per batch. Each row needs `code` and exactly one of `assignee_id` (person) or `assignee_agent_id` (profile), with optional `requested_at` in RFC 3339. Existing conflicting values reject the batch. The normal API uses `list_members` and `list_agents` to discover IDs.
 
 ## Plan and report
 
@@ -81,6 +90,7 @@ Build with the [Dockerfile](Dockerfile) and attach a PostgreSQL database. On Rai
 | Public URL | `PUBLIC_BASE_URL`: trusted HTTPS origin without a path. Defaults to Railway’s public domain when configured. Use the Railway service URL until a custom domain passes TLS verification. |
 | Browser sessions | `COOKIE_SECURE=true` for HTTPS. `COOKIE_SAMESITE` defaults to `lax`; `SESSION_COOKIE_NAME` and `SESSION_TTL` are optional. |
 | Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, optionally `SMTP_USERNAME` and `SMTP_PASSWORD`. Configure a working transport for verification and reset. One-time links are held in the server process; multi-instance operation needs a shared token service. |
+| Assignment mail | Configure SMTP with TLS (465 or STARTTLS) and a trusted HTTPS origin. `ASSIGNMENT_ORIGIN` overrides `PUBLIC_BASE_URL` for private card links only. Test end-to-end with a recipient you control; check the queue logs separately from inbox delivery. |
 | GitHub / Google | Optional `OAUTH_GITHUB_*` and `OAUTH_GOOGLE_*` variables (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URL`). Register the exact callback `/api/auth/oauth/github/callback` or `/api/auth/oauth/google/callback` on the deployed origin. |
 
 For local Compose see [`.env.example`](.env.example). The service variables passed through Compose are in [docker-compose.yml](docker-compose.yml). No agent keys are needed in server configuration.
@@ -100,6 +110,7 @@ Go uses `net/http`, `database/sql`, pgx v5, and structured `slog` logs. The fron
 | Lists and cards | `/api/boards/{id}/lists`, `/api/lists/{id}/cards`, `/api/cards/{id}`, `/api/cards/{id}/move`, `/api/cards/{id}/comments`. |
 | Planning and archive | [Reporting, scheduling, archive and history API](docs/analytics.md). |
 | Agent tokens | [OpenAPI `/api/v1`](web/openapi.json); key management uses the signed-in browser. |
+| Assignees | Session: `/api/me/agent-profiles`, `/api/me/assignment-import`, `/api/boards/{id}/agents`. Bearer: `GET /api/v1/boards/{id}/agents` returns eligible profile IDs and names. |
 
 ```sh
 go vet ./...

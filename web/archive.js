@@ -60,7 +60,9 @@
     if(c.created_at) info.push(t('report.created') + ': ' + format(c.created_at));
     if(c.start_date) info.push(t('report.start') + ': ' + c.start_date);
     if(c.due_at) info.push(t('report.due') + ': ' + format(c.due_at));
-    if(c.assignee) info.push(t('report.owner') + ': ' + c.assignee);
+    if(c.requested_at) info.push(t('app.dialogs.card.requested') + ': ' + format(c.requested_at));
+    if(c.assignee_agent_id || c.assignee_id || c.assignee) info.push(t('report.owner') + ': ' +
+      (c.assignee_agent_id ? t('app.dialogs.card.agentName',{name:c.assignee || '#' + c.assignee_agent_id}) : c.assignee || '#' + c.assignee_id));
     $('archivedMeta').textContent = info.join(' · ');
     $('archivedNotes').textContent = c.description || tr('noDescription');
     history.showModal();

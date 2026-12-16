@@ -173,14 +173,22 @@ ul{list-style:none; padding:0; margin:0}
 .card .btn-color{opacity:.75}
 .btn-color:hover{opacity:1}
 .card:hover{border-color:color-mix(in srgb, var(--accent) 38%, var(--border))}
-.card .assignee{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:22px; height:22px; border-radius:50%; flex:0 0 22px;
-  background:color-mix(in srgb, var(--accent) 22%, var(--panel));
-  color:var(--ink); font-weight:700; font-size:12px;
-  border:1px solid color-mix(in srgb, var(--accent) 44%, var(--border));
+.card .task-meta {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px;
+  width:100%; min-width:0; margin-top:3px; font-size:12px; color:var(--muted)
 }
-/* assignee name is hidden on cards to save space; we only show the avatar circle */
+.card .assignee {
+  display:inline-flex; align-items:center; gap:5px; min-width:0; max-width:100%; font-weight:600;
+  color:var(--ink); border-radius:6px; background:var(--hover); padding:3px 7px
+}
+.card .assignee.agent { color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--card)) }
+.card .assignee bdi { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.task-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:0 14px }
+.task-dates input, .task-dates label { min-width:0; max-width:100% }
+.task-dates input { font:inherit; font-size:14px }
+.task-dates input[type="datetime-local"] { color-scheme:inherit; min-height:43px }
+.assignment-hint { display:block; color:var(--muted); margin-top:5px; line-height:1.45; font-size:13px }
+.assignment-hint:empty { display:none }
 .card[style*="--clr:"]{ box-shadow:inset 3px 0 0 var(--clr) }
 #boards li[style*="--clr:"] .ico svg{ color:var(--clr) }
 .add-card{padding:0 8px 8px}
@@ -299,6 +307,8 @@ ul{list-style:none; padding:0; margin:0}
 }
 
 .card-dialog .form-group input[type="text"],
+.card-dialog .form-group input[type="datetime-local"],
+.card-dialog .form-group select,
 .card-dialog .form-group textarea {
   width: 100%;
   padding: 12px 16px;

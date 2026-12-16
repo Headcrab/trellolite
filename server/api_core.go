@@ -172,6 +172,10 @@ func mailReady() bool {
 // sendEmail sends a plain-text email via SMTP if SMTP_* env vars are configured.
 // Required: SMTP_HOST, SMTP_PORT, SMTP_FROM. Optional: SMTP_USERNAME, SMTP_PASSWORD.
 func (a *api) sendEmail(to, subject, body string) error {
+	return a.sendEmailID(to, subject, body, "")
+}
+
+func (a *api) sendEmailID(to, subject, body, deliveryID string) error {
 	host := getenv("SMTP_HOST", "")
 	port := getenv("SMTP_PORT", "")
 	from := getenv("SMTP_FROM", "")
@@ -207,6 +211,9 @@ func (a *api) sendEmail(to, subject, body string) error {
 		msgIDDomain = envelopeFrom[i+1:]
 	}
 	msgID := "<" + strconv.FormatInt(time.Now().UnixNano(), 10) + "@" + msgIDDomain + ">"
+	if deliveryID != "" {
+		msgID = "<trellolite-" + deliveryID + "@" + msgIDDomain + ">"
+	}
 	msg := "From: " + headerFrom + "\r\n" +
 		"To: " + to + "\r\n" +
 		"Subject: " + subj + "\r\n" +
@@ -216,6 +223,9 @@ func (a *api) sendEmail(to, subject, body string) error {
 		"Content-Type: text/plain; charset=UTF-8\r\n" +
 		"Content-Transfer-Encoding: 8bit\r\n\r\n" +
 		body + "\r\n"
+	if deliveryID != "" {
+		return deliverAssignment(host, port, auth, envelopeFrom, to, []byte(msg))
+	}
 	err := smtp.SendMail(addr, auth, envelopeFrom, []string{to}, []byte(msg))
 	if err != nil {
 		a.log.Error("smtp send failed")

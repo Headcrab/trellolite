@@ -6,6 +6,7 @@ const api = {
   async listProjects(){ return fetchJSON('/api/projects'); },
   async createProject(name){ return fetchJSON('/api/projects', {method:'POST', body:{name}}); },
   async boardMembers(id){ return fetchJSON(`/api/boards/${id}/members`); },
+  async boardAgents(id){ return fetchJSON('/api/boards/' + id + '/agents'); },
   async getBoard(id){ return fetchJSON('/api/boards/'+id) },
   async getBoardFull(id){ return fetchJSON(`/api/boards/${id}/full`) },
   async updateBoard(id, title){ return fetchJSON(`/api/boards/${id}`, {method:'PATCH', body:{title}}) },
@@ -54,7 +55,12 @@ async function fetchJSON(url, opts={}){
   const res = await fetch(url, init);
   if(!res.ok){
     let msg = res.statusText;
-    try { const j = await res.json(); if(j && j.error) msg = j.error } catch{}
+    try {
+      const j = await res.json();
+      if(j?.error) msg = j.error;
+      if(j?.code === 'ineligible_assignee') msg = t('app.dialogs.card.moveConflict');
+      if(j?.code === 'invalid_assignee') msg = t('app.dialogs.card.invalidAssignee');
+    } catch{}
     if(res.status === 401){
       // redirect to login page only for non-GET (mutation) requests
       const method = (init.method||'GET').toUpperCase();
@@ -83,7 +89,8 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   btnRenameBoard: el('btnRenameBoard'), btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
-  cvAssignee: el('cvAssignee'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
+  cardAssignee: el('cardAssignee'), cardRequestedAt: el('cardRequestedAt'),
+  cvAssignee: el('cvAssignee'), cvRequestedAt: el('cvRequestedAt'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
   btnAddComment: el('btnAddComment'), btnCloseCardView: el('btnCloseCardView'), btnSaveCardView: el('btnSaveCardView'),
   dlgConfirm: el('dlgConfirm'), formConfirm: el('formConfirm'), confirmMessage: el('confirmMessage'),
   dlgColor: el('dlgColor'), formColor: el('formColor'), colorCustom: el('colorCustom'),
@@ -421,22 +428,22 @@ function bindUI(){
     const description_is_md = !!els.formCard.querySelector('[name="description_is_md"]')?.checked;
     const due_at = (els.cardDueAt && els.cardDueAt.dataset.iso) ? els.cardDueAt.dataset.iso : '';
     const listId = parseInt(els.formCard.dataset.listId, 10);
-    if(!title || !listId) return;
+    const submit = els.formCard.querySelector('button[type="submit"]');
+    if(!title || !listId || submit.disabled) return;
+    const fields = assignmentChanges(els.cardAssignee, els.cardRequestedAt);
+    if(due_at) fields.due_at = due_at;
+    const board = state.currentBoardId;
+    submit.disabled = true;
     try {
-      const c = await api.createCardAdvanced(listId, { title, description, description_is_md });
-      if(due_at){ try { await api.updateCardFields(c.id, { due_at }); c.due_at = due_at; } catch{} }
-      if(!state.cards.has(listId)) state.cards.set(listId, []);
-      const arr = state.cards.get(listId);
-      if(!arr.some(x => x.id === c.id)){
-        arr.push(c);
-        const cardsEl = document.querySelector(`.cards[data-list-id="${listId}"]`);
-        if(cardsEl) renderListCardsTree(cardsEl, listId);
-      }
-      els.formCard.reset(); 
+      await api.createCardAdvanced(listId, { title, description, description_is_md, ...fields });
+      els.formCard.reset();
       delete els.formCard.dataset.listId;
       els.dlgCard.close();
-    } catch(err){ 
-  alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать карточку: ' + err.message)); 
+      if(state.currentBoardId === board) await renderBoard(board);
+    } catch(err){
+      alert(t('app.errors.cant_save',{msg: err.message}));
+    } finally {
+      submit.disabled = false;
     }
   });
 
@@ -557,13 +564,18 @@ function bindUI(){
     const description = els.cvDescription.value.trim(); if(description !== c.description) payload.description = description;
   const isMdToggle = document.getElementById('cvMdToggle');
   if(isMdToggle){ const md = isMdToggle.getAttribute('aria-pressed') === 'true'; if(typeof c.description_is_md === 'boolean'){ if(md !== !!c.description_is_md) payload.description_is_md = md; } else { payload.description_is_md = md; } }
-  const dueVal = els.cvDueAt.dataset.iso || '';
-  if(dueVal) payload.due_at = dueVal; else if(c.due_at) payload.due_at = '';
-  // Assignee (value '0' means clear)
-  if(els.cvAssignee){ const v = els.cvAssignee.value || '0'; const cur = c.assignee_id ? String(c.assignee_id) : '0'; if(v !== cur){ payload.assignee_id = Number(v); } }
+    if(els.btnSaveCardView.disabled || !els.cvRequestedAt.reportValidity()) return;
+    const dueVal = els.cvDueAt.dataset.iso || '';
+    if(dueVal !== (els.cvDueAt.dataset.original || '')) payload.due_at = dueVal;
+    Object.assign(payload, assignmentChanges(els.cvAssignee, els.cvRequestedAt));
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
-    try { await api.updateCardFields(c.id, payload); els.dlgCardView.close(); renderBoard(state.currentBoardId); }
-  catch(err){ alert(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить карточку: ' + err.message)); }
+    els.btnSaveCardView.disabled = true;
+    try {
+      await api.updateCardFields(c.id, payload);
+      if(state.currentCard === c) els.dlgCardView.close();
+      renderBoard(state.currentBoardId);
+    } catch(err){ alert(t('app.errors.cant_save',{msg: err.message})); }
+    finally { els.btnSaveCardView.disabled = false; }
   });
   // Live preview on typing
   if(els.cvDescription){ els.cvDescription.addEventListener('input', () => { renderCvDescriptionPreview(state.currentCard||{}); }); }
@@ -911,7 +923,7 @@ async function buildContextMenuItems(e){
     const listId = parseInt(targetList.dataset.id, 10);
     const l = state.lists.find(x => x.id === listId);
     return [
-      { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { els.formCard.reset(); els.formCard.dataset.listId = listId; els.dlgCard.returnValue=''; els.dlgCard.showModal(); } },
+      { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { openNewCard(listId); } },
     { label: (typeof t==='function'? t('app.ctx.rename_list') : 'Переименовать список'), action: async () => {
       const current = l?.title || targetList.querySelector('h3')?.textContent?.trim() || '';
       const name = await inputDialog({ title:'Переименование списка', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
@@ -1002,7 +1014,7 @@ async function buildContextMenuItems(e){
   const cardsContainer = e.target.closest('.cards');
   if(cardsContainer){
     const listId = parseInt(cardsContainer.dataset.listId || '0', 10);
-  return [ { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { els.formCard.reset(); els.formCard.dataset.listId = listId; els.dlgCard.returnValue=''; els.dlgCard.showModal(); } } ];
+  return [ { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { openNewCard(listId); } } ];
   }
 
   // Fallback: generic new board
@@ -1404,11 +1416,7 @@ function buildListColumn(l){
     } catch(err){ alert('Не удалось удалить список: ' + err.message); }
   });
 
-  col.querySelector('.btn-add-card').addEventListener('click', () => {
-  els.formCard.reset();
-  if(els.cardDueAt){ els.cardDueAt.value=''; delete els.cardDueAt.dataset.iso; }
-  els.formCard.dataset.listId = l.id; els.dlgCard.returnValue=''; els.dlgCard.showModal();
-  });
+  col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
 
   // Apply list color and color picker handler
   if(l.color){ col.style.setProperty('--clr', l.color); }
@@ -1460,17 +1468,11 @@ function setCardCollapsed(id, val){
 function renderCard(c){
   const el = document.createElement('article');
   el.className = 'card'; el.draggable = true; el.dataset.id = c.id;
-  // Assignee badge (if known)
-  let assigneeHTML = '';
-  if(c.assignee_id && state.currentBoardId && state.boardMembers.has(state.currentBoardId)){
-    const u = (state.boardMembers.get(state.currentBoardId)||[]).find(x => x.id === c.assignee_id);
-    if(u){ const display = (u.name||u.email||('#'+u.id)); const initials = display.trim().slice(0,1).toUpperCase(); const title = (typeof t==='function' ? t('app.dialogs.card.assignee_title', {name: display}) : ('Исполнитель: '+display)); assigneeHTML = `<span class="assignee" title="${escapeHTML(title)}">${escapeHTML(initials)}</span>`; }
-  }
   const cardColorLbl = (typeof t==='function'? t('app.ctx.color') : 'Цвет…');
   const shareLbl = (typeof t==='function'? t('app.ctx.share') : 'Поделиться');
   const collapsed = isCardCollapsed(c.id);
   const toggleTitle = (typeof t==='function'? t('app.card.toggle_children') : 'Скрыть/показать вложенные');
-  el.innerHTML = `<button class="btn icon btn-collapse" title="${toggleTitle}" aria-label="${toggleTitle}" aria-expanded="${collapsed?'false':'true'}">${collapsed?'▸':'▾'}</button><button type="button" class="title" title="${escapeHTML(c.title)}">${escapeHTML(c.title)}</button>${assigneeHTML}
+  el.innerHTML = `<button class="btn icon btn-collapse" title="${toggleTitle}" aria-label="${toggleTitle}" aria-expanded="${collapsed?'false':'true'}">${collapsed?'▸':'▾'}</button><button type="button" class="title" title="${escapeHTML(c.title)}">${escapeHTML(c.title)}</button>
   <button class="btn icon btn-share" title="${shareLbl}" aria-label="${shareLbl}">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
       <path d="M10.59 13.41a1 1 0 0 0 1.41 1.41l4.95-4.95a3 3 0 1 0-4.24-4.24l-1.41 1.41a1 1 0 0 0 1.41 1.41l1.41-1.41a1 1 0 1 1 1.41 1.41l-4.95 4.95ZM13.41 10.59a1 1 0 0 0-1.41-1.41L7.05 14.13a3 3 0 1 0 4.24 4.24l1.41-1.41a1 1 0 0 0-1.41-1.41l-1.41 1.41a1 1 0 1 1-1.41-1.41l4.95-4.95Z"/>
@@ -1479,6 +1481,7 @@ function renderCard(c){
   <button class="btn icon btn-color" title="${cardColorLbl}" aria-label="${cardColorLbl}"><svg aria-hidden="true"><use href="#i-palette" xlink:href="#i-palette"></use></svg></button><div class="children" data-parent-id="${c.id}"></div>`;
   const code = cardRefs.normalize(c.code);
   if(code) el.querySelector('.title').after(cardRefs.button(code));
+  renderTaskMeta(el, c);
   el.querySelector('.title').addEventListener('click', () => openCard(c));
   // Preserve double-click on card whitespace without also opening parent cards.
   el.addEventListener('dblclick', e => {
@@ -1520,9 +1523,8 @@ async function openCard(c){
   state.currentCard = c;
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
-  // Assignee select
-  await populateAssigneeSelect();
-  if(els.cvAssignee){ els.cvAssignee.value = c.assignee_id ? String(c.assignee_id) : '0'; }
+  populateAssigneeSelect(els.cvAssignee, c);
+  setRequestedAt(els.cvRequestedAt, c.requested_at);
   els.cvTitle.value = c.title || '';
   els.cvDescription.value = c.description || '';
   applyMdToggle(c);
@@ -1532,6 +1534,7 @@ async function openCard(c){
   renderCvDescriptionPreview(c);
   if(c.due_at){ const {text, iso} = toLocalTextAndISO(c.due_at); els.cvDueAt.value = text; els.cvDueAt.dataset.iso = iso; }
   else { els.cvDueAt.value=''; delete els.cvDueAt.dataset.iso; }
+  els.cvDueAt.dataset.original = els.cvDueAt.dataset.iso || '';
   // Открываем диалог сразу, чтобы сбой загрузки комментариев не блокировал редактирование
   els.cvComments.innerHTML = '';
   cardRefs.controls(el('cvRefs'), c, 'cv');
@@ -1546,17 +1549,123 @@ async function openCard(c){
   }
 }
 
-async function populateAssigneeSelect(){
-  const wrap = document.getElementById('assigneeField');
-  if(!els.cvAssignee){ return; }
-  els.cvAssignee.innerHTML = '';
-  const optNone = document.createElement('option'); optNone.value = '0'; optNone.textContent = (typeof t==='function'? t('app.dialogs.card.not_assigned') : '— Не назначен —'); els.cvAssignee.appendChild(optNone);
+function openNewCard(listId){
+  els.formCard.reset();
+  delete els.cardDueAt.dataset.iso;
+  setRequestedAt(els.cardRequestedAt, '');
+  populateAssigneeSelect(els.cardAssignee);
+  els.formCard.dataset.listId = listId;
+  els.dlgCard.returnValue = '';
+  els.dlgCard.showModal();
+}
+
+function setRequestedAt(input, value){
+  const date = new Date(value);
+  // datetime-local has no zone. Use the offset at this instant (including DST).
+  input.value = value && Number.isFinite(date.getTime())
+    ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,19) : '';
+  input.dataset.original = input.value;
+}
+
+function assignmentChanges(select, requested){
+  const changes = {};
+  const value = select.value;
+  if(!select.disabled && value && value !== select.dataset.original){
+    if(value.startsWith('agent:')) changes.assignee_agent_id = Number(value.slice(6));
+    else if(value === '0' && select.dataset.original.startsWith('agent:')) changes.assignee_agent_id = 0;
+    else changes.assignee_id = Number(value);
+  }
+  // Do not truncate fractional seconds or change a DST fold on unrelated edits.
+  if(requested.value !== requested.dataset.original){
+    changes.requested_at = requested.value ? new Date(requested.value).toISOString() : '';
+  }
+  return changes;
+}
+
+function assigneeLabel(c){
+  const human = (state.boardMembers.get(state.currentBoardId) || []).find(u => u.id === c.assignee_id);
+  const name = c.assignee || human?.name || '#' + (c.assignee_agent_id || c.assignee_id);
+  return c.assignee_agent_id ? t('app.dialogs.card.agentName',{name}) : name;
+}
+
+function renderTaskMeta(card, c){
+  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at) return;
+  const row = document.createElement('div');
+  row.className = 'task-meta';
+  if(c.assignee_id || c.assignee_agent_id){
+    const badge = document.createElement('span');
+    badge.className = c.assignee_agent_id ? 'assignee agent' : 'assignee';
+    const label = document.createElement('bdi');
+    label.textContent = assigneeLabel(c);
+    badge.title = t('app.dialogs.card.assignee_title', {name:label.textContent});
+    badge.append(label);
+    row.append(badge);
+  }
+  if(c.requested_at && Number.isFinite(Date.parse(c.requested_at))){
+    const time = document.createElement('time');
+    const date = new Date(c.requested_at);
+    const lang = document.documentElement.lang;
+    const prefix = t('app.dialogs.card.requested') + ': ';
+    time.dateTime = c.requested_at;
+    time.textContent = prefix + date.toLocaleDateString(lang,{day:'numeric',month:'short'});
+    time.title = prefix + date.toLocaleString(lang);
+    row.append(time);
+  }
+  card.querySelector('.children').before(row);
+}
+
+async function populateAssigneeSelect(select, c = {}){
   const bid = state.currentBoardId;
-  if(!bid){ if(wrap) wrap.hidden = true; return; }
-  if(wrap) wrap.hidden = false;
-  let members = state.boardMembers.get(bid);
-  if(!members){ try{ members = await api.boardMembers(bid); state.boardMembers.set(bid, members||[]); }catch{ members = []; } }
-  for(const u of members||[]){ const o = document.createElement('option'); o.value = String(u.id); o.textContent = u.name || u.email || ('#'+u.id); els.cvAssignee.appendChild(o); }
+  const hint = el(select.id + 'Hint');
+  const original = c.assignee_agent_id ? 'agent:' + c.assignee_agent_id : String(c.assignee_id || 0);
+  const none = new Option(t('app.dialogs.card.not_assigned'), '0');
+  select.replaceChildren(none);
+  select.dataset.original = original;
+  select.disabled = true;
+  if(original !== '0') select.add(new Option(assigneeLabel(c), original, true, true));
+  hint.textContent = t('settings.loading');
+  const [members, agents] = await Promise.all([
+    api.boardMembers(bid).catch(() => undefined), api.boardAgents(bid).catch(() => undefined)
+  ]);
+  // A previous request may finish after opening another card on the same board.
+  if(select.firstChild !== none || bid !== state.currentBoardId) return;
+  select.replaceChildren(none);
+  for(const [items, key, prefix] of [[members,'people',''],[agents,'agents','agent:']]){
+    if(!items?.length) continue;
+    const names = new Set(), repeated = new Set();
+    for(const item of items){
+      if(names.has(item.name)) repeated.add(item.name);
+      names.add(item.name);
+    }
+    const group = document.createElement('optgroup');
+    group.label = t('app.dialogs.card.' + key);
+    for(const item of items){
+      if(item.is_active === false || item.email_verified === false) continue;
+      const name = item.name || '#' + item.id;
+      const label = prefix ? t('app.dialogs.card.agentName',{name})
+        : item.name && repeated.has(item.name)
+          ? name + ' · #' + item.id : name;
+      group.append(new Option(label, prefix + item.id));
+    }
+    if(group.children.length) select.append(group);
+  }
+  select.value = original;
+  if(!select.value){
+    // Revoked access (or an unavailable directory) must not unassign a card on save.
+    const current = new Option(assigneeLabel(c), original, true, true);
+    current.disabled = true;
+    select.add(current);
+    select.value = original;
+  }
+  select.disabled = members === undefined && agents === undefined;
+  const showHint = () => {
+    const notes = [];
+    if(members === undefined || agents === undefined) notes.push(t('app.dialogs.card.directoryError'));
+    if(select.value !== '0' && select.value !== original) notes.push(t('app.dialogs.card.notify'));
+    hint.textContent = notes.join(' ');
+  };
+  select.onchange = showHint;
+  showHint();
 }
 
 function applyMdToggle(c){
@@ -1838,7 +1947,7 @@ function enableCardsDnD(container){
   if(srcListId !== listId){ const srcEl = document.querySelector(`.cards[data-list-id="${srcListId}"]`); if(srcEl) renderListCardsTree(srcEl, srcListId); }
   await api.updateCardFields(cardId, { parent_id: parentId || 0 });
   await api.moveCard(cardId, listId, newIndex);
-      } catch(err){ alert((typeof t==='function'? t('app.errors.cant_move',{msg: err.message}) : ('Не удалось переместить: '+err.message))); }
+      } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
       return;
     }
     // Внешний dnd из другого окна
@@ -1871,7 +1980,7 @@ function enableCardsDnD(container){
   if(srcListId !== listId){ const srcEl = document.querySelector(`.cards[data-list-id="${srcListId}"]`); if(srcEl) renderListCardsTree(srcEl, srcListId); }
   await api.updateCardFields(cid, { parent_id: parentId || 0 });
   await api.moveCard(cid, listId, newIndex);
-      } catch(err){ alert((typeof t==='function'? t('app.errors.cant_move',{msg: err.message}) : ('Не удалось переместить: '+err.message))); }
+      } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     }
   });
 }
@@ -1925,7 +2034,7 @@ function enableListsDnD(listColumn){
     const siblings = [...document.querySelectorAll('.lists .list')];
     const newIndex = siblings.findIndex(x => x.dataset.id == listColumn.dataset.id);
     const id = parseInt(listColumn.dataset.id, 10);
-    try { await api.moveList(id, newIndex); } catch(err){ console.warn('Не удалось переместить список:', err.message); }
+    try { await api.moveList(id, newIndex); } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     listColumn.draggable = false;
   });
   const container = document.querySelector('.lists');
@@ -1961,7 +2070,7 @@ function enableListsDnD(listColumn){
       const after = getDragAfterList(container, e.clientX);
       const cols = [...container.querySelectorAll('.list')];
       const newIndex = (after ? cols.indexOf(after) : cols.length);
-      try{ await api.moveList(Number(payload.id), newIndex, state.currentBoardId); }catch(err){ console.warn('Не удалось переместить список:', err.message); }
+      try{ await api.moveList(Number(payload.id), newIndex, state.currentBoardId); }catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     });
     container.dataset.dndListsAttached = '1';
   }
@@ -2049,7 +2158,7 @@ function enableBoardsDnD(){
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){
       const listId = parseInt(draggingList.dataset.id, 10);
-      try { await api.moveList(listId, 1<<30, targetBoardId); state.dragListCrossDrop = true; } catch(err){ console.warn('Не удалось переместить список между досками:', err.message); }
+      try { await api.moveList(listId, 1<<30, targetBoardId); state.dragListCrossDrop = true; } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
       return;
     }
     // Внешний dnd списка: принимаем только наш кастомный MIME или префиксованный fallback
@@ -2063,7 +2172,7 @@ function enableBoardsDnD(){
       }
     }catch{}
     if(payload && payload.kind==='list'){
-      try { await api.moveList(Number(payload.id), 1<<30, targetBoardId); } catch(err){ console.warn('Не удалось переместить список между досками:', err.message); }
+      try { await api.moveList(Number(payload.id), 1<<30, targetBoardId); } catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     }
   });
 }
@@ -2142,7 +2251,7 @@ function ensureNestDnDInitialized(){
     try{
       await api.updateCardFields(sourceCardId, { parent_id: targetCardId });
       await api.moveCard(sourceCardId, listId, newIndex);
-    }catch(err){ alert((typeof t==='function'? t('app.errors.cant_move',{msg: err.message}) : ('Не удалось переместить: '+err.message))); }
+    }catch(err){ alert(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     // refresh target list tree for responsiveness
     const cardsEl = document.querySelector(`.cards[data-list-id="${listId}"]`);
   if(cardsEl){ renderListCardsTree(cardsEl, listId); }

@@ -20,6 +20,10 @@ GET /api/boards/12/analytics?from=2026-12-01&to=2026-12-31&tz=Asia%2FAlmaty&done
   selected reporting period. `entered_at` is the last recorded entry to the
   current list on this board (including imports), not the last edit. It is
   absent if an older card has no such record.
+* `assignee_id` identifies a person; `assignee_agent_id` identifies an agent
+  profile, not a key. Group by type and ID, never the numeric ID alone.
+  `requested_at` records when the task was requested. It does not change
+  creation counts, `start_date`, `due_at`, list history or completion counts.
 * `summary` counts over the whole window, `daily` over each local day. Each
   covers **active and archived cards still on this board**. Archiving does not
   subtract a completion. The separate `archived_count` describes the archive

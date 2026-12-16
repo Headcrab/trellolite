@@ -78,8 +78,8 @@ func (c *agentCall) writeCard(body []byte) error {
 		Title       *string `json:"title"`
 		Description *string `json:"description"`
 		ParentID    *int64  `json:"parent_id"`
-		AssigneeID  *int64  `json:"assignee_id"`
-		DueAt       *string `json:"due_at"`
+		assignmentInput
+		DueAt *string `json:"due_at"`
 	}
 	if err := agentDecode(body, &req); err != nil {
 		return err
@@ -88,7 +88,7 @@ func (c *agentCall) writeCard(body []byte) error {
 	if create && req.Title == nil || !create && req.ParentID != nil {
 		return badInput
 	}
-	if req.Title == nil && req.Description == nil && req.AssigneeID == nil && req.DueAt == nil {
+	if req.Title == nil && req.Description == nil && req.assignmentInput.empty() && req.DueAt == nil {
 		return badInput
 	}
 	if req.Title != nil {
@@ -103,26 +103,10 @@ func (c *agentCall) writeCard(body []byte) error {
 	var due *time.Time
 	if req.DueAt != nil && *req.DueAt != "" {
 		v, err := time.Parse(time.RFC3339, *req.DueAt)
-		if err != nil || v.Year() <= 0 {
+		if err != nil || v.UTC().Year() <= 0 || v.UTC().Year() > 9999 {
 			return problem(400, "invalid_due_at", "Use an RFC3339 timestamp with timezone.")
 		}
 		due = &v
-	}
-	if req.AssigneeID != nil && *req.AssigneeID != 0 {
-		users, err := boardMembers(c.ctx, c.tx, c.boardID)
-		if err != nil {
-			return err
-		}
-		found := false
-		for _, u := range users {
-			if u.IsActive && u.ID == *req.AssigneeID {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return problem(400, "invalid_assignee", "Select an active board member.")
-		}
 	}
 	if create {
 		if req.ParentID != nil {
@@ -139,21 +123,20 @@ func (c *agentCall) writeCard(body []byte) error {
 		if req.Description != nil {
 			desc = *req.Description
 		}
-		card, err := createCard(c.ctx, c.tx, c.listID, *req.Title, desc, false, req.ParentID)
+		card, err := createCard(c.ctx, c.tx, c.listID, *req.Title, desc, false, req.ParentID, due)
 		if err != nil {
 			return err
 		}
 		c.id = card.ID
-		if req.DueAt == nil && req.AssigneeID == nil {
-			return nil
-		}
 	}
-	// Omission preserves the value; an empty deadline or assignee 0 clears it.
-	_, err := c.tx.ExecContext(c.ctx, `
-        update cards set title=coalesce($1,title),description=coalesce($2,description),
-            due_at=case when $3 then $4 else due_at end,
-            assignee_user_id=case when $5::bigint is null then assignee_user_id else nullif($5::bigint,0) end
-        where id=$6 and list_id=$7`, req.Title, req.Description, req.DueAt != nil, due, req.AssigneeID, c.id, c.listID)
+	if _, err := req.assignmentInput.apply(c.ctx, c.tx, c.boardID, c.id, false); err != nil {
+		return err
+	}
+	if create || req.Title == nil && req.Description == nil && req.DueAt == nil {
+		return nil
+	}
+	_, err := c.tx.ExecContext(c.ctx, `update cards set title=coalesce($1,title),description=coalesce($2,description),
+        due_at=case when $3 then $4 else due_at end where id=$5 and list_id=$6`, req.Title, req.Description, req.DueAt != nil, due, c.id, c.listID)
 	return err
 }
 

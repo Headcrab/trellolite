@@ -8,9 +8,9 @@
   <title data-t="agents.page">Доступ для агентов | Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png">
   <link rel="stylesheet" href="/web/styles.css?v=2">
-  <link rel="stylesheet" href="/web/agents.css">
+  <link rel="stylesheet" href="/web/agents.css?v=6">
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/agents.js" defer></script>
+  <script src="/web/agents.js?v=6" defer></script>
 </head>
 <body>
   <header class="agent-bar">
@@ -68,6 +68,25 @@
         <button class="btn primary" id="createKey" data-t="agents.issue">Создать ключ</button>
       </form>
       <div class="overview">
+        <section class="panel" aria-labelledby="profilesTitle">
+          <div class="panel-heading">
+            <h2 id="profilesTitle" data-t="agents.profiles">Агенты-исполнители</h2>
+            <button type="button" class="btn primary" id="newProfile" data-t="agents.addProfile">Добавить агента</button>
+          </div>
+          <p class="muted" data-t="agents.profileHint">Укажите адрес для писем с прямой ссылкой на задачу. К профилю можно привязать несколько ключей.</p>
+          <ul id="agentProfiles"></ul>
+          <p id="profileStatus" role="status"></p>
+        </section>
+        <details class="panel" id="importPanel">
+          <summary data-t="agents.importTitle">Перенос старых назначений</summary>
+          <p class="muted" data-t="agents.importHint">Только для владельца доски. До 100 карточек в формате JSON. Импорт заполняет пропуски без отправки писем.</p>
+          <form id="importForm" autocomplete="off">
+            <label for="assignmentImport" data-t="agents.importLabel">Коды карточек, исполнители и даты постановки</label>
+            <textarea id="assignmentImport" rows="5" spellcheck="false" required maxlength="64000" dir="ltr" placeholder='{"cards":[{"code":"TL-42","assignee_agent_id":3,"requested_at":"2026-01-10T14:15:00+05:00"},{"code":"TL-43","assignee_id":2}]}'></textarea>
+            <button class="btn" id="importApply" type="submit" data-t="agents.importApply">Применить без писем</button>
+            <p id="importStatus" role="status"></p>
+          </form>
+        </details>
         <section class="panel" aria-labelledby="keysTitle">
           <div class="panel-heading">
             <h2 id="keysTitle" data-t="agents.keys">Ключи доступа</h2>
@@ -92,6 +111,27 @@
       </div>
     </div>
   </main>
+  <dialog id="profileDialog" aria-labelledby="profileTitle">
+    <form id="profileForm" autocomplete="off">
+      <h2 id="profileTitle"></h2>
+      <label><span data-t="agents.name">Имя агента</span>
+        <input type="text" id="profileName" maxlength="80" pattern="[^@]+" required>
+      </label>
+      <label><span data-t="agents.email">Почта агента</span>
+        <input type="email" id="profileEmail" maxlength="254" required dir="ltr" spellcheck="false" autocapitalize="none">
+      </label>
+      <fieldset>
+        <legend data-t="agents.keys">Ключи доступа</legend>
+        <p class="muted" data-t="agents.profileScope">Агента можно выбрать только на досках, доступных по активному ключу. Снимите все отметки, чтобы убрать его из списка новых назначений.</p>
+        <div id="profileKeys"></div>
+      </fieldset>
+      <p id="profileError" role="alert"></p>
+      <menu>
+        <button type="button" class="btn" id="cancelProfile" data-t="app.dialogs.cancel">Отмена</button>
+        <button type="submit" class="btn primary" id="saveProfile" data-t="app.dialogs.card.save">Сохранить</button>
+      </menu>
+    </form>
+  </dialog>
   <dialog id="tokenDialog" aria-labelledby="tokenTitle" aria-describedby="tokenHint">
     <h2 id="tokenTitle" data-t="agents.issued">Ключ создан</h2>
     <p id="tokenHint" data-t="agents.oneTime">Ключ виден только сейчас. Сохраните его в хранилище секретов для агента. Не отправляйте в чат.</p>

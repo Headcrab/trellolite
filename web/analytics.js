@@ -95,8 +95,9 @@
         const isDone = c.list_id === done;
         const end = localDay(c.due_at);
         const late = done && !isDone && c.due_at && Date.parse(c.due_at) < Date.parse(data.now);
-        return {...c, isDone, late, end, owner:String(c.assignee_id || 0),
-          who:c.assignee || (c.assignee_id ? '#' + c.assignee_id : tr('unassigned'))};
+        return {...c, isDone, late, end, owner:c.assignee_agent_id ? 'agent:' + c.assignee_agent_id : String(c.assignee_id || 0),
+          who:c.assignee_agent_id ? t('app.dialogs.card.agentName',{name:c.assignee || '#' + c.assignee_agent_id})
+            : c.assignee || (c.assignee_id ? '#' + c.assignee_id : tr('unassigned'))};
       });
       $('status').textContent = '';
       $('report').hidden = false;
@@ -125,7 +126,7 @@
     const late = cards.filter(c => c.late).length;
     $('overdue').textContent = done ? late : '–';
     $('overdue').classList.toggle('zero', !late);
-    $('unassigned').textContent = cards.filter(c => !c.assignee_id).length;
+    $('unassigned').textContent = cards.filter(c => !c.assignee_id && !c.assignee_agent_id).length;
     const archiveCount = data.archived_count;
     $('archivedFigure').hidden = !Number.isInteger(archiveCount);
     $('archivedCount').textContent = archiveCount ?? '';

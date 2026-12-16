@@ -13,7 +13,9 @@ const fields = {
   description: { type: 'string', maxLength: 16384 },
   body: { type: 'string', minLength: 1, maxLength: 4096, pattern: '\\S' },
   due_at: { type: 'string', description: 'RFC 3339 timestamp with time zone. To clear on update use "".' },
-  assignee_id: { ...id, minimum: 0, description: 'Board member ID. To unassign on update use 0.' },
+  requested_at: { type: 'string', description: 'When the task was originally requested, RFC 3339 with offset. Omit if unknown. Use "" to clear on update.' },
+  assignee_agent_id: { ...id, minimum: 0, description: 'Profile ID from list_agents, not a key ID. Replaces a person; 0 unassigns. New assignments trigger email.' },
+  assignee_id: { ...id, minimum: 0, description: 'Human ID from list_members. Replaces an agent; 0 unassigns. New assignments trigger email.' },
   code: { type: 'string', pattern: '^[A-Za-z0-9]{1,4}-[1-9][0-9]{0,18}$', description: 'Exact immutable card code, e.g. TL-98.' },
   q: { type: 'string', maxLength: 200, description: 'Case-insensitive substring of title or description, or exact card code.' },
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
@@ -37,6 +39,7 @@ tool('whoami', 'Check agent identity, permissions, board IDs and expiration.', '
 tool('list_boards', 'List accessible boards with IDs.', 'GET', '/boards', [], [], 'boards');
 tool('get_board', 'Fetch a board, ordered columns and cards keyed by list ID in one call. For large boards prefer search_cards.', 'GET', '/boards/:board_id', ['board_id']);
 tool('list_members', 'Look up board members before assigning a card.', 'GET', '/boards/:board_id/members', ['board_id'], [], 'members');
+tool('list_agents', 'List assignable agent profiles on one board. Returns profile IDs and names, not emails or keys.', 'GET', '/boards/:board_id/agents', ['board_id'], [], 'agents');
 tool('search_cards', 'Find or page through cards on one board. Continue with next_after if present.', 'GET', '/boards/:board_id/cards', ['board_id'], ['q', 'limit', 'after']);
 tool('resolve_card_code', 'Resolve a complete card code across permitted boards. Returns current board_id, list_id and numeric id for get_card. Active cards only.', 'GET', '/card-refs/:code', ['code']);
 tool('get_card', 'Read one task, including its current list_id.', 'GET', '/cards/:card_id', ['card_id']);
@@ -44,8 +47,8 @@ tool('list_comments', 'Read comments on one card.', 'GET', '/cards/:card_id/comm
 tool('create_board', 'Create a board with optional initial columns. Requires create_boards.', 'POST', '/boards', ['title'], ['lists']);
 tool('create_list', 'Append a column to a board.', 'POST', '/boards/:board_id/lists', ['board_id', 'title']);
 tool('rename_list', 'Rename a column.', 'PATCH', '/lists/:list_id', ['list_id', 'title']);
-tool('create_card', 'Create a task in a column. Omit unused fields.', 'POST', '/lists/:list_id/cards', ['list_id', 'title'], ['description', 'due_at', 'assignee_id', 'parent_id']);
-tool('update_card', 'Patch only supplied fields of a task. Include at least one change.', 'PATCH', '/cards/:card_id', ['card_id'], ['title', 'description', 'due_at', 'assignee_id']);
+tool('create_card', 'Create a task in a column. Omit unused fields.', 'POST', '/lists/:list_id/cards', ['list_id', 'title'], ['description', 'due_at', 'requested_at', 'assignee_id', 'assignee_agent_id', 'parent_id']);
+tool('update_card', 'Patch only supplied fields of a task. Include at least one change.', 'PATCH', '/cards/:card_id', ['card_id'], ['title', 'description', 'due_at', 'requested_at', 'assignee_id', 'assignee_agent_id']);
 tool('move_card', 'Reorder or move a task within its board. Supply the last observed source list to avoid overwriting another move.', 'POST', '/cards/:card_id/move', ['card_id', 'target_list_id', 'expected_list_id'], ['new_index']);
 tool('add_comment', 'Add one comment to a card.', 'POST', '/cards/:card_id/comments', ['card_id', 'body']);
 
@@ -93,6 +96,7 @@ async function call(name, args, signal) {
     if (!valid(args[key], properties[key])) return failure('invalid_arguments', 'Invalid ' + key);
   }
 
+  if (args.assignee_id > 0 && args.assignee_agent_id > 0) return failure('invalid_arguments', 'Choose one assignee: a person or an agent.');
   const { request_id, ...params } = args;
   const path = op.path.replace(/:(\w+)/g, (_, key) => {
     const value = params[key];

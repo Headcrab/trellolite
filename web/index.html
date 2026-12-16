@@ -6,7 +6,7 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
-  <link rel="stylesheet" href="/web/styles.css?v=5">
+  <link rel="stylesheet" href="/web/styles.css?v=6">
   <script src="/web/i18n/i18n.js" defer></script>
   <script src="/web/card-refs.js" defer></script>
 </head>
@@ -167,11 +167,22 @@
           </div>
         </div>
         
-        <div class="form-group">
-          <label for="cardDueAt" data-t="app.dialogs.card.due">Срок</label>
-          <input id="cardDueAt" name="due_at" type="text" placeholder="дд.мм.гггг чч:мм" readonly>
+        <div class="task-dates">
+          <div class="form-group">
+            <label for="cardRequestedAt" data-t="app.dialogs.card.requested">Поставлена</label>
+            <input id="cardRequestedAt" type="datetime-local" step="1" max="9999-12-31T23:59:59">
+          </div>
+          <div class="form-group">
+            <label for="cardDueAt" data-t="app.dialogs.card.due">Срок</label>
+            <input id="cardDueAt" name="due_at" type="text" placeholder="дд.мм.гггг чч:мм" readonly>
+          </div>
         </div>
-        
+        <div class="form-group">
+          <label for="cardAssignee" data-t="app.dialogs.card.assignee">Исполнитель</label>
+          <select id="cardAssignee" aria-describedby="cardAssigneeHint"></select>
+          <small id="cardAssigneeHint" class="assignment-hint" role="status"></small>
+        </div>
+
         <div id="cardFormStatus" class="form-status"></div>
         
         <div class="form-actions">
@@ -195,12 +206,18 @@
   <textarea id="cvDescription" rows="6" placeholder="" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
   <!-- Markdown toggle button injected by JS; preview container follows -->
       </label>
-      <label><span data-t="app.dialogs.card.due">Срок</span>
-        <input id="cvDueAt" type="text" placeholder="дд.мм.гггг  чч:мм" readonly>
+      <div class="task-dates">
+        <label><span data-t="app.dialogs.card.requested">Поставлена</span>
+          <input id="cvRequestedAt" type="datetime-local" step="1" max="9999-12-31T23:59:59">
+        </label>
+        <label><span data-t="app.dialogs.card.due">Срок</span>
+          <input id="cvDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly>
+        </label>
+      </div>
+      <label id="assigneeField"><span data-t="app.dialogs.card.assignee">Исполнитель</span>
+        <select id="cvAssignee" aria-describedby="cvAssigneeHint"></select>
       </label>
-      <label id="assigneeField" hidden><span data-t="app.dialogs.card.assignee">Исполнитель</span>
-        <select id="cvAssignee"></select>
-      </label>
+      <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
       <section>
         <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
         <ul id="cvComments"></ul>
@@ -413,6 +430,6 @@
   </svg>
 
   <script src="/web/card-history.js" defer></script>
-  <script src="/web/app.js?v=5" defer></script>
+  <script src="/web/app.js?v=6" defer></script>
 </body>
 </html>

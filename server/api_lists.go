@@ -101,6 +101,10 @@ func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request, s boardScop
 		return
 	}
 	if err := a.store.MoveList(humanActor(r.Context(), s.user), id, req.TargetBoardID, req.NewIndex); err != nil {
+		if errors.Is(err, ineligibleAssignee) {
+			agentFailure(w, err)
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return

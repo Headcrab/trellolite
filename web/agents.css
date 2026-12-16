@@ -94,3 +94,23 @@ dialog menu { margin-top: 18px; flex-wrap: wrap }
   #workspace:not([hidden]), .overview { gap: 14px }
 }
 @media print { #tokenDialog, #tokenValue { display: none !important } }
+
+#agentProfiles { margin:0; overflow-wrap:anywhere }
+#agentProfiles li { margin-top:12px; border-top:1px solid var(--border); padding-top:12px }
+#agentProfiles bdi { overflow-wrap:anywhere; min-width:0; display:block }
+#agentProfiles .key-heading { flex-wrap:nowrap }
+#agentProfiles .key-heading > div { min-width:0 }
+#agentProfiles .edit-profile { flex:none }
+#profilesTitle, #profileKeys, #importPanel summary { overflow-wrap:anywhere }
+.panel-heading + .muted, #importPanel p, #profileStatus:not(:empty) { margin-top:12px }
+#profileKeys { max-height:180px; overflow:auto; margin-top:8px }
+#profileKeys .choice { flex-direction:row; margin:0 }
+#profileDialog { max-height:calc(100dvh - 24px); overflow:auto }
+#importPanel summary { font-weight:600; cursor:pointer }
+#importForm label { display:block; margin-top:12px; font-size:13px; font-weight:600 }
+#assignmentImport {
+  display:block; width:100%; min-width:0; margin:8px 0 12px; color:var(--ink);
+  background:var(--bg); border:1px solid var(--border); border-radius:9px;
+  padding:10px; resize:vertical; font:13px/1.5 ui-monospace, monospace;
+}
+@media print { #agentProfiles, #profileDialog, #importPanel { display:none !important } }

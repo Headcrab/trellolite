@@ -12,19 +12,21 @@ import (
 )
 
 type reportCard struct {
-	Code       string     `json:"code"`
-	ID         int64      `json:"id"`
-	ListID     int64      `json:"list_id"`
-	ParentID   *int64     `json:"parent_id,omitempty"`
-	Title      string     `json:"title"`
-	Color      string     `json:"color,omitempty"`
-	Pos        int64      `json:"pos"`
-	CreatedAt  time.Time  `json:"created_at"`
-	AssigneeID *int64     `json:"assignee_id,omitempty"`
-	Assignee   string     `json:"assignee,omitempty"`
-	StartDate  string     `json:"start_date,omitempty"`
-	DueAt      *time.Time `json:"due_at,omitempty"`
-	EnteredAt  *time.Time `json:"entered_at,omitempty"`
+	Code            string     `json:"code"`
+	ID              int64      `json:"id"`
+	ListID          int64      `json:"list_id"`
+	ParentID        *int64     `json:"parent_id,omitempty"`
+	Title           string     `json:"title"`
+	Color           string     `json:"color,omitempty"`
+	Pos             int64      `json:"pos"`
+	CreatedAt       time.Time  `json:"created_at"`
+	AssigneeID      *int64     `json:"assignee_id,omitempty"`
+	Assignee        string     `json:"assignee,omitempty"`
+	AssigneeAgentID *int64     `json:"assignee_agent_id,omitempty"`
+	RequestedAt     *time.Time `json:"requested_at,omitempty"`
+	StartDate       string     `json:"start_date,omitempty"`
+	DueAt           *time.Time `json:"due_at,omitempty"`
+	EnteredAt       *time.Time `json:"entered_at,omitempty"`
 }
 
 type reportCounts struct {
@@ -208,10 +210,11 @@ func (p reportWindow) day(t time.Time) int {
 func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindow) error {
 	rows, err := tx.QueryContext(ctx, `
         select c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
-               c.assignee_user_id,coalesce(u.name,''),coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
+               c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
                 where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1)
         from lists l join cards c on l.id=c.list_id left join users u on c.assignee_user_id=u.id
+        left join agent_profiles ap on ap.id=c.assignee_agent_id
         where l.board_id=$1 order by l.pos,l.id,c.pos,c.id`, rep.Board.ID)
 	if err != nil {
 		return err
@@ -219,7 +222,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
 	defer rows.Close()
 	for rows.Next() {
 		var c reportCard
-		if err = rows.Scan(&c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.StartDate, &c.DueAt, &c.EnteredAt); err != nil {
+		if err = rows.Scan(&c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt); err != nil {
 			return err
 		}
 		rep.Cards = append(rep.Cards, c)

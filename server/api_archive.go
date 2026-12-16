@@ -60,9 +60,10 @@ func (a *api) withArchiveRead(next boardAction) http.HandlerFunc {
 
 func fetchArchived(ctx context.Context, db queryer, bid int64, full bool) ([]archivedCard, error) {
 	rows, err := db.QueryContext(ctx, `select c.code,c.id,c.title,c.archived_list_id,c.archived_list_title,c.archived_parent_id,c.archived_at,
-        coalesce(c.archived_by,''),c.description,c.description_is_md,c.assignee_user_id,coalesce(u.name,''),
+        coalesce(c.archived_by,''),c.description,c.description_is_md,c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,
         c.due_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.created_at,c.pos,coalesce(c.color,'')
         from cards c left join users u on u.id=c.assignee_user_id
+        left join agent_profiles ap on ap.id=c.assignee_agent_id
         where c.archived_board_id=$1 order by c.archived_at desc,c.archive_root_id,c.pos,c.id`, bid)
 	if err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ func fetchArchived(ctx context.Context, db queryer, bid int64, full bool) ([]arc
 	out := []archivedCard{}
 	for rows.Next() {
 		var c archivedCard
-		if err = rows.Scan(&c.Code, &c.ID, &c.Title, &c.ListID, &c.ListTitle, &c.ParentID, &c.ArchivedAt, &c.ArchivedBy, &c.Description, &c.DescriptionIsMD, &c.AssigneeID, &c.Assignee, &c.DueAt, &c.StartDate, &c.CreatedAt, &c.Pos, &c.Color); err != nil {
+		if err = rows.Scan(&c.Code, &c.ID, &c.Title, &c.ListID, &c.ListTitle, &c.ParentID, &c.ArchivedAt, &c.ArchivedBy, &c.Description, &c.DescriptionIsMD, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.DueAt, &c.StartDate, &c.CreatedAt, &c.Pos, &c.Color); err != nil {
 			return nil, err
 		}
 		if !full {
@@ -209,7 +210,9 @@ func archiveTree(ctx context.Context, tx *sql.Tx, bid, root, expectedList int64,
 	// any remaining active parent. Keep group identities for reconstruction.
 	res, err := tx.ExecContext(ctx, `with recursive sub(id) as (
            select $1::bigint union select c.id from cards c join sub s on c.parent_card_id=s.id where c.list_id=$2
-        ), revoke as (delete from card_shares cs using sub where cs.card_id=sub.id)
+        ), revoke as (delete from card_shares cs using sub where cs.card_id=sub.id),
+           cancel_mail as (update assignment_outbox set status='cancelled',finished_at=now()
+               where card_id in (select id from sub) and status='pending')
         update cards set archived_at=statement_timestamp(),archived_board_id=$3,archived_list_id=$2,
           archived_list_title=$4,archived_parent_id=parent_card_id,archive_root_id=$1,archived_by=$5,
           list_id=null,parent_card_id=null

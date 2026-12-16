@@ -30,6 +30,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 		}
 		c.key.BoardIDs = ids
 		return c.key, nil
+	case "agents":
+		return boardAgents(c.ctx, c.tx, c.boardID)
 	case "members":
 		users, err := boardMembers(c.ctx, c.tx, c.boardID)
 		if err != nil {
@@ -37,7 +39,7 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 		}
 		members := []map[string]any{}
 		for _, u := range users {
-			if u.IsActive {
+			if u.IsActive && u.EmailVerified {
 				members = append(members, map[string]any{"id": u.ID, "name": u.Name})
 			}
 		}
@@ -168,8 +170,10 @@ func (c *agentCall) search(raw string) (any, error) {
 // Suffixes are private SQL constants. All caller input is passed as parameters.
 func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
 	rows, err := c.tx.QueryContext(c.ctx, `select x.code,x.id,x.list_id,x.parent_card_id,x.title,x.description,
-        coalesce(x.color,''),x.pos,x.due_at,x.assignee_user_id,x.created_at,coalesce(x.description_is_md,false)
-        from cards x join lists l on l.id=x.list_id where l.board_id=$1`+suffix, append([]any{c.boardID}, args...)...)
+        coalesce(x.color,''),x.pos,x.due_at,x.assignee_user_id,x.created_at,coalesce(x.description_is_md,false),
+        x.assignee_agent_id,x.requested_at,coalesce(u.name,p.name,'')
+        from cards x join lists l on l.id=x.list_id left join users u on u.id=x.assignee_user_id
+        left join agent_profiles p on p.id=x.assignee_agent_id where l.board_id=$1`+suffix, append([]any{c.boardID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +181,7 @@ func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
 	out := []Card{}
 	for rows.Next() {
 		var x Card
-		if err := rows.Scan(&x.Code, &x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD); err != nil {
+		if err := rows.Scan(&x.Code, &x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD, &x.AssigneeAgentID, &x.RequestedAt, &x.Assignee); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

@@ -25,6 +25,8 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		Description     string `json:"description"`
 		DescriptionIsMD bool   `json:"description_is_md"`
 		ParentID        *int64 `json:"parent_id"`
+		DueAt           string `json:"due_at"`
+		assignmentInput
 	}
 	if err := readJSON(w, r, &req); err != nil || len(req.Title) == 0 {
 		if err != nil {
@@ -40,8 +42,22 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 			return
 		}
 	}
-	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID)
+	var due *time.Time
+	if req.DueAt != "" {
+		stamp, err := time.Parse(time.RFC3339, req.DueAt)
+		if err != nil || stamp.UTC().Year() < 1 || stamp.UTC().Year() > 9999 {
+			writeError(w, 400, "invalid due date")
+			return
+		}
+		due = &stamp
+	}
+	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, s.boardID, req.assignmentInput, due)
 	if err != nil {
+		var inputErr *agentError
+		if errors.As(err, &inputErr) {
+			agentFailure(w, err)
+			return
+		}
 		a.log.Error("create card", "err", err)
 		writeError(w, 500, "internal error")
 		return
@@ -62,8 +78,8 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		DueAt           *string `json:"due_at"`
 		Color           *string `json:"color"`
 		DescriptionIsMD *bool   `json:"description_is_md"`
-		AssigneeID      *int64  `json:"assignee_id"`
-		ParentID        *int64  `json:"parent_id"`
+		assignmentInput
+		ParentID *int64 `json:"parent_id"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		writeError(w, 400, "invalid payload")
@@ -81,21 +97,15 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 			due.Time, due.Valid = stamp, true
 		}
 	}
-	if req.AssigneeID != nil && *req.AssigneeID != 0 {
-		members, err := a.store.BoardMembers(r.Context(), s.boardID)
-		if err != nil {
-			writeError(w, 500, "internal error")
-			return
-		}
-		found := false
-		for _, member := range members {
-			if member.ID == *req.AssigneeID {
-				found = true
-				break
-			}
-		}
-		if !found {
-			writeError(w, 400, "assignee must be a board member")
+	if _, err := req.parse(); err != nil {
+		agentFailure(w, err)
+		return
+	}
+	// The legacy parent move is a separate transaction. Check any requested
+	// destination before moving a subtree, then recheck when writing.
+	if req.ParentID != nil && *req.ParentID != 0 && (idValue(req.AssigneeID) > 0 || idValue(req.AgentID) > 0) {
+		if _, err := assignmentRecipient(r.Context(), a.store.db, s.boardID, idValue(req.AssigneeID), idValue(req.AgentID)); err != nil {
+			agentFailure(w, err)
 			return
 		}
 	}
@@ -125,7 +135,12 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		}
 	}
 
-	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, req.AssigneeID, req.ParentID); err != nil {
+	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID); err != nil {
+		var inputErr *agentError
+		if errors.As(err, &inputErr) {
+			agentFailure(w, err)
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return
@@ -141,8 +156,8 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 	if bid, _, e := a.store.BoardAndListByCard(r.Context(), id); e == nil {
-		if req.AssigneeID != nil {
-			a.bus.Publish(Event{Type: "card.assignee_changed", Entity: "card", BoardID: bid, Payload: map[string]any{"id": id, "assignee_id": req.AssigneeID}})
+		if req.AssigneeID != nil || req.AgentID != nil {
+			a.bus.Publish(Event{Type: "card.assignee_changed", Entity: "card", BoardID: bid, Payload: map[string]any{"id": id, "assignee_id": req.AssigneeID, "assignee_agent_id": req.AgentID}})
 		} else {
 			a.bus.Publish(Event{Type: "card.updated", Entity: "card", BoardID: bid, Payload: map[string]any{"id": id}})
 		}
@@ -181,6 +196,10 @@ func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request, s boardScop
 		return
 	}
 	if err := a.store.MoveCard(humanActor(r.Context(), s.user), id, req.TargetListID, req.NewIndex); err != nil {
+		if errors.Is(err, ineligibleAssignee) {
+			agentFailure(w, err)
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return

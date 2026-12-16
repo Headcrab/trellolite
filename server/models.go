@@ -37,6 +37,8 @@ type Card struct {
 	DueAt           *time.Time `json:"due_at,omitempty"`
 	AssigneeUserID  *int64     `json:"assignee_id,omitempty"`
 	Assignee        string     `json:"assignee,omitempty"`
+	AssigneeAgentID *int64     `json:"assignee_agent_id,omitempty"`
+	RequestedAt     *time.Time `json:"requested_at,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 }
 
