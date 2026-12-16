@@ -1261,7 +1261,7 @@ async function openBoard(id){
 let sse;
 let boardRequest = 0;
 const pendingCardMoves = new Map(); // card ID -> board ID
-async function renderBoard(id){
+async function renderBoard(id, { preserveOnError = false } = {}){
   // A PATCH or an unrelated SSE can request a snapshot before /move commits.
   // Keep the optimistic order until the last write settles, then read once.
   if(!els.lists.childElementCount) els.boardTitle.textContent = typeof t === 'function' ? t('app.board.loading') : 'Загрузка...';
@@ -1285,7 +1285,7 @@ async function renderBoard(id){
     if(sse) { sse.close(); sse = null; }
     sse = new EventSource(`/api/boards/${id}/events`);
     sse.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch{} };
-  } catch(err){ if(stale()) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); alert((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
+  } catch(err){ if(stale() || preserveOnError) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); alert((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
 }
 
 function onEvent(ev){
@@ -1442,6 +1442,7 @@ function renderLists(){
     els.lists.appendChild(buildListColumn(l));
   }
   ensureCardDnDInitialized();
+  ensureTouchColumnDnD();
 }
 
 function isCardCollapsed(id){
@@ -2015,6 +2016,138 @@ function enableListsDnD(listColumn){
     });
     container.dataset.dndListsAttached = '1';
   }
+}
+
+// HTML drag events only handle desktop columns. The touch grip captures
+// one finger on the board, leaving swipes outside the grip to native scrolling.
+function ensureTouchColumnDnD(){
+  const root = els.lists;
+  if(root.dataset.dndTouchColumns) return;
+  root.dataset.dndTouchColumns = '1';
+  let drag, marker, point, frame = 0, lastFrame = 0, saving = false;
+  const columns = () => [...root.children].filter(el => el.classList.contains('list'));
+  const stillOnBoard = () => drag?.board === state.currentBoardId && drag.column.parentElement === root;
+  const stopScroll = () => {
+    cancelAnimationFrame(frame);
+    frame = lastFrame = 0;
+  };
+  function mark(node, atEnd = false){
+    if(marker === node && node?.classList.contains('column-drop-after') === atEnd) return;
+    marker?.classList.remove('column-drop-before', 'column-drop-after');
+    marker = node;
+    marker?.classList.add(atEnd ? 'column-drop-after' : 'column-drop-before');
+  }
+  function finish(){
+    const previous = drag;
+    drag = point = null;
+    stopScroll();
+    mark(null);
+    previous?.column.classList.remove('touch-column-held');
+    root.classList.remove('touch-column-dragging');
+    if(previous && root.hasPointerCapture(previous.id)) root.releasePointerCapture(previous.id);
+  }
+  function destination(){
+    if(!point || !stillOnBoard()) return null;
+    const box = root.getBoundingClientRect();
+    if(point.x < box.left || point.x > box.left + root.clientWidth ||
+       point.y < box.top || point.y >= box.top + root.clientHeight) return null;
+    const cols = columns(), from = cols.indexOf(drag.column);
+    const siblings = cols.filter(col => col !== drag.column);
+    const before = siblings.find(col => {
+      const rect = col.getBoundingClientRect();
+      return point.x < rect.left + rect.width / 2;
+    }) || null;
+    return {from, index: before ? siblings.indexOf(before) : siblings.length, before, last: siblings.at(-1)};
+  }
+  function preview(){
+    const drop = destination();
+    if(!drop || drop.index === drop.from) mark(null);
+    else mark(drop.before || drop.last, !drop.before);
+  }
+  function speed(){
+    if(!point || !stillOnBoard() || root.scrollWidth <= root.clientWidth) return 0;
+    const box = root.getBoundingClientRect();
+    const x = point.x - box.left, edge = Math.min(64, root.clientWidth / 4);
+    if(x < 0 || x > root.clientWidth || point.y < box.top || point.y >= box.top + root.clientHeight) return 0;
+    if(x < edge && root.scrollLeft > 0) return -(105 + 725 * (1 - x / edge));
+    if(x > root.clientWidth - edge && root.scrollLeft < root.scrollWidth - root.clientWidth)
+      return 105 + 725 * (1 - (root.clientWidth - x) / edge);
+    return 0;
+  }
+  function autoscroll(now){
+    frame = 0;
+    if(!stillOnBoard()){ finish(); return; }
+    const velocity = speed();
+    if(!velocity){ stopScroll(); return; }
+    root.scrollLeft += velocity * (lastFrame ? Math.min(32, now - lastFrame) : 16) / 1000;
+    lastFrame = now;
+    preview();
+    frame = requestAnimationFrame(autoscroll);
+  }
+  root.addEventListener('pointerdown', e => {
+    if(saving || drag || !state.currentBoardId || e.pointerType === 'mouse' || !e.isPrimary || e.button !== 0) return;
+    if(root.classList.contains('card-dragging') || root.querySelector('.list.dragging')) return;
+    const column = e.target.closest('.list > header > .drag-handle')?.closest('.list');
+    if(!column || column.parentElement !== root || columns().length < 2) return;
+    root.setPointerCapture(e.pointerId);
+    drag = {id: e.pointerId, board: state.currentBoardId, column, x: e.clientX, y: e.clientY, active: false};
+    e.preventDefault(); // Do not also arm mouse HTML DnD after a touch press.
+  });
+  root.addEventListener('pointermove', e => {
+    if(drag?.id !== e.pointerId) return;
+    if(!stillOnBoard()){ finish(); return; }
+    if(!drag.active){
+      const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
+      if(dy >= 9 && dy > dx){ finish(); return; }
+      if(dx < 8) return;
+      drag.active = true;
+      root.classList.add('touch-column-dragging');
+      drag.column.classList.add('touch-column-held');
+    }
+    point = {x: e.clientX, y: e.clientY};
+    preview();
+    if(!speed()) stopScroll();
+    else if(!frame) frame = requestAnimationFrame(autoscroll);
+  });
+  root.addEventListener('pointerup', async e => {
+    if(drag?.id !== e.pointerId) return;
+    const {column, board, active} = drag;
+    point = {x: e.clientX, y: e.clientY};
+    const drop = active ? destination() : null;
+    finish();
+    if(!drop || drop.index === drop.from) return;
+    const originalNext = column.nextElementSibling;
+    root.insertBefore(column, drop.before);
+    // Keep the dropped column in view when the board snaps on narrow screens.
+    const style = getComputedStyle(root);
+    if(style.scrollSnapType !== 'none'){
+      const box = root.getBoundingClientRect();
+      const pad = parseFloat(style.scrollPaddingLeft) || 0;
+      root.scrollTo({left: root.scrollLeft + column.getBoundingClientRect().left - box.left - root.clientLeft - pad, behavior: 'instant'});
+    }
+    saving = true;
+    try { await api.moveList(Number(column.dataset.id), drop.index); }
+    catch(err){
+      if(board === state.currentBoardId){
+        if(column.parentElement === root){
+          const before = originalNext?.parentElement === root ? originalNext :
+            columns().filter(col => col !== column)[drop.from] || null;
+          root.insertBefore(column, before);
+        }
+        await renderBoard(board, {preserveOnError: true});
+        if(board === state.currentBoardId) alert(t('app.errors.cant_move', {msg: err.message}));
+      }
+    } finally { saving = false; }
+  });
+  for(const name of ['pointercancel', 'lostpointercapture']){
+    root.addEventListener(name, e => { if(drag?.id === e.pointerId) finish(); });
+  }
+  root.addEventListener('contextmenu', e => { if(drag && e.target.closest('.drag-handle')) e.preventDefault(); });
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && drag){ e.preventDefault(); finish(); }
+  });
+  window.addEventListener('blur', finish);
+  document.addEventListener('visibilitychange', () => { if(document.hidden) finish(); });
 }
 
 function getDragAfterList(container, x){

@@ -132,6 +132,21 @@ ul{list-style:none; padding:0; margin:0}
 .list header{ display:flex; align-items:center; gap:4px; padding:8px }
 .list .drag-handle{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; color:var(--muted); cursor:grab}
 .list .drag-handle svg{width:16px; height:16px}
+.list > header > .drag-handle{ touch-action:none; user-select:none; -webkit-user-select:none }
+.lists.touch-column-dragging{ scroll-snap-type:none; scroll-behavior:auto }
+.list.touch-column-held{ opacity:.72; outline:2px solid var(--accent); outline-offset:-2px }
+.list.touch-column-held > header > .drag-handle{ cursor:grabbing; color:var(--accent); background:var(--hover); border-radius:10px }
+.list.column-drop-before,.list.column-drop-after{ position:relative }
+.list.column-drop-before::after,.list.column-drop-after::after{
+  position:absolute; content:""; inset-block:4px; width:4px; border-radius:999px;
+  background:var(--accent); box-shadow:0 0 0 1px var(--panel);
+  z-index:1; pointer-events:none;
+}
+.list.column-drop-before::after{ left:-8px }
+.list.column-drop-after::after{ right:-8px }
+@media(any-pointer:coarse){
+  .list > header > .drag-handle{ width:44px; height:44px }
+}
 .list.dragging{opacity:.85}
 .lists .list{transition:transform .15s ease}
 .list header h3{ margin:0; font-size:14px; flex:1; min-width:0; overflow-wrap:anywhere; max-height:4.5em; overflow:auto }
