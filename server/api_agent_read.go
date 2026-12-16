@@ -109,8 +109,7 @@ func (c *agentCall) result() (any, error) {
 }
 
 func (c *agentCall) comments(cardID, commentID int64) ([]Comment, error) {
-	rows, err := c.tx.QueryContext(c.ctx, `
-        select m.id,m.card_id,m.body,m.created_at,m.user_id,coalesce(u.name,'')
+	rows, err := c.tx.QueryContext(c.ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`
         from comments m join cards x on x.id=m.card_id join lists l on l.id=x.list_id
         left join users u on u.id=m.user_id
         where l.board_id=$1 and ($2::bigint=0 or m.card_id=$2) and ($3::bigint=0 or m.id=$3)
@@ -121,8 +120,8 @@ func (c *agentCall) comments(cardID, commentID int64) ([]Comment, error) {
 	defer rows.Close()
 	out := []Comment{}
 	for rows.Next() {
-		var m Comment
-		if err := rows.Scan(&m.ID, &m.CardID, &m.Body, &m.CreatedAt, &m.UserID, &m.Author); err != nil {
+		m, err := scanComment(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, m)

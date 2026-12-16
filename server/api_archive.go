@@ -412,9 +412,9 @@ func (a *api) handleArchiveComments(w http.ResponseWriter, r *http.Request, s bo
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `select x.id,x.card_id,x.body,x.created_at,x.user_id,coalesce(u.name,'')
-      from cards c join comments x on x.card_id=c.id left join users u on u.id=x.user_id
-      where c.id=$1 and c.archived_board_id=$2 order by x.id`, s.id, s.boardID)
+	rows, err := tx.QueryContext(ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`
+      from cards c join comments m on m.card_id=c.id left join users u on u.id=m.user_id
+      where c.id=$1 and c.archived_board_id=$2 order by m.id`, s.id, s.boardID)
 	if err != nil {
 		a.archiveError(w, err)
 		return
@@ -422,7 +422,7 @@ func (a *api) handleArchiveComments(w http.ResponseWriter, r *http.Request, s bo
 	out := []Comment{}
 	for rows.Next() {
 		var c Comment
-		if err = rows.Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.UserID, &c.Author); err != nil {
+		if c, err = scanComment(rows); err != nil {
 			break
 		}
 		out = append(out, c)

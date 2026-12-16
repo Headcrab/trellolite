@@ -60,6 +60,7 @@
     $('saveProfile').disabled = $('cancelProfile').disabled = value;
     $('importApply').disabled = value || unverified;
     $('assignmentImport').readOnly = value;
+    $('allowOwnerComments').disabled = value || unverified || !$('allowWrite').checked;
     $('confirmRevoke').disabled = value;
     $('cancelRevoke').disabled = value;
   }
@@ -167,6 +168,7 @@
       const level = key.permissions.includes('write') ? 'editing' : 'reading';
       const permissions = [tr(level)];
       if (key.permissions.includes('create_boards')) permissions.push(tr('creating'));
+      if (key.allow_owner_comments === true) permissions.push(tr('ownerCommentsEnabled'));
       const used = key.last_used_at ? tr('used', {date: date(key.last_used_at)}) : tr('unused');
       row.append(heading, node('strong', permissions.join(' · ')), node('p', scopeLabel(key), 'muted'),
         node('p', expiryLabel(key) + ' · ' + used, 'muted'));
@@ -351,6 +353,8 @@
   function syncWrite() {
     $('allowCreate').disabled = !$('allowWrite').checked;
     if ($('allowCreate').disabled) $('allowCreate').checked = false;
+    $('allowOwnerComments').disabled = busy || unverified || !$('allowWrite').checked;
+    if (!$('allowWrite').checked) $('allowOwnerComments').checked = false;
   }
 
   const setBoardChecks = chosen => {
@@ -364,6 +368,7 @@
       name: $('agentName').value, days: $('expiresDays').value,
       never: $('lifetimeNever').checked, all: $('allBoards').checked,
       write: $('allowWrite').checked, create: $('allowCreate').checked,
+      ownerComments: $('allowOwnerComments').checked,
       boards: selected(), search: $('boardSearch').value
     };
     editingGrant = key;
@@ -381,6 +386,7 @@
     $('allBoards').checked = key.all_boards;
     $('allowWrite').checked = key.permissions.includes('write');
     $('allowCreate').checked = key.permissions.includes('create_boards');
+    $('allowOwnerComments').checked = key.allow_owner_comments === true;
     $('boardSearch').value = '';
     setBoardChecks(key.board_ids);
     $('error').textContent = '';
@@ -407,6 +413,7 @@
     $('allBoards').checked = draft.all;
     $('allowWrite').checked = draft.write;
     $('allowCreate').checked = draft.create;
+    $('allowOwnerComments').checked = draft.ownerComments;
     $('boardSearch').value = draft.search;
     setBoardChecks(draft.boards);
     $('error').textContent = '';
@@ -428,7 +435,8 @@
       ...(never ? {never_expires: true} : {expires_days: $('expiresDays').valueAsNumber}),
       ...(all ? {all_boards: true} : {board_ids: selected()}),
       write: $('allowWrite').checked,
-      create_boards: $('allowCreate').checked
+      create_boards: $('allowCreate').checked,
+      allow_owner_comments: $('allowWrite').checked && $('allowOwnerComments').checked
     };
     if (!payload.name) {
       $('error').textContent = tr('nameError');
@@ -457,10 +465,12 @@
           expiry: keep ? 'keep' : never ? 'never' : 'days',
           ...(!keep && !never ? {expires_days: payload.expires_days} : {}),
           write: payload.write,
-          create_boards: payload.create_boards
+          create_boards: payload.create_boards,
+          allow_owner_comments: payload.allow_owner_comments
         };
         const updated = await request(endpoint + '/' + grant.id, 'PATCH', settings);
-        if (updated?.id !== grant.id || updated.grant_revision !== grant.grant_revision + 1)
+        if (updated?.id !== grant.id || updated.grant_revision !== grant.grant_revision + 1 ||
+            updated.allow_owner_comments !== settings.allow_owner_comments)
           throw new Error('incomplete grant response');
         keys = keys.map(key => key.id === updated.id ? updated : key);
         finishGrantEdit(false);
@@ -471,7 +481,8 @@
         return;
       }
       const {token, agent} = await request(endpoint, 'POST', payload);
-      if (!token || !agent) throw new Error('incomplete response');
+      if (!token || !agent || agent.allow_owner_comments !== payload.allow_owner_comments)
+        throw new Error('incomplete response');
       $('tokenValue').textContent = token;
       $('tokenSummary').textContent = scopeLabel(agent) + ' · ' + expiryLabel(agent);
       tokenDialog.showModal();
@@ -545,6 +556,7 @@
   $('origin').textContent = location.origin;
   form.addEventListener('input', () => { $('error').textContent = ''; });
   $('allowWrite').addEventListener('change', syncWrite);
+  syncWrite();
   $('lifetimeKeep').addEventListener('change', syncLifetime);
   $('lifetimeTimed').addEventListener('change', syncLifetime);
   $('lifetimeNever').addEventListener('change', syncLifetime);

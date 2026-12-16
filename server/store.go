@@ -30,7 +30,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema)
 	return err
 }
 
@@ -754,17 +754,17 @@ func (s *Store) BoardAndListByCard(ctx context.Context, cardID int64) (int64, in
 
 func (s *Store) CommentsByCard(ctx context.Context, cardID int64) ([]Comment, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select c.id, c.card_id, c.body, c.created_at, c.user_id, coalesce(u.name, u.email, '') as author
-		 from comments c left join users u on u.id = c.user_id
-		 where c.card_id=$1 order by c.id`, cardID)
+		`select `+commentBaseSQL+`coalesce(m.author_label,u.name,u.email,'')`+commentAuthorshipSQL+`
+		 from comments m left join users u on u.id=m.user_id
+		 where m.card_id=$1 order by m.id`, cardID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Comment
 	for rows.Next() {
-		var c Comment
-		if err := rows.Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.UserID, &c.Author); err != nil {
+		c, err := scanComment(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)

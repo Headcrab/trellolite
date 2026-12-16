@@ -37,7 +37,9 @@ To change colors on existing items, use `set_board_color`, `update_list` or `upd
 
 ## People and agent assignments
 
-In **Agent access → Agent profiles**, add a name and a notification email, then link one or more active keys. An agent is selectable only on its owner’s boards covered by a linked key. When rotating a key, link its replacement to the same profile. The profile ID and assignments survive rotation; removing all keys stops new assignments. The board directory exposes names and IDs, not agent mailboxes or key details.
+In **Agent access → Agent profiles**, add a name and a notification email, then link one or more active keys. On the owner's own boards, an agent is selectable when a linked key covers the board. When rotating a key, link its replacement to the same profile. The profile ID and assignments survive rotation; removing all keys stops new assignments. The board directory exposes names and IDs, not agent mailboxes or key details.
+
+Group managers can add or remove agent profiles under **Groups → Agents**. Only a profile owner who manages the group can add it, and any manager can remove it. Group profiles can be selected on shared boards only while a linked active key already grants that board. Group membership never expands a key's access.
 
 - In a new or existing card, pick a **board member** or an **agent**. Assignment grants no access. Before moving cards or a whole list between boards, check assignees on subtasks too: each needs access to the destination.
 - **Requested** records the original task request in the browser’s local time. It is separate from creation, the Gantt start date and the deadline. Leave it empty if unknown. Analytics separates human and agent workloads even when their numeric IDs match.

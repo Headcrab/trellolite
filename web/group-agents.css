@@ -1,0 +1,36 @@
+/* Group manager controls and the shared group agent modal. */
+#dlgGroupsPanel .group-manager-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+}
+#dlgGroupsPanel .group-manager-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+@media (max-width:520px) {
+  #dlgGroupsPanel .group-manager-row { grid-template-columns:minmax(0,1fr); }
+  #dlgGroupsPanel .group-manager-actions { justify-content:flex-start; }
+}
+dialog.group-agents-dialog {
+  width:542px; max-width:calc(100vw - 24px); max-height:min(700px, calc(100dvh - 24px)); overflow:auto;
+  padding:clamp(14px,4vw,24px); color:var(--ink); background:var(--panel);
+}
+.group-agents-dialog header h3 { margin:0; }
+.group-agents-dialog p { margin:0; overflow-wrap:anywhere; }
+.group-agents-dialog .ga-name { margin-block:4px 12px; font-weight:600; }
+.group-agents-dialog :is(#groupAgentsHint,.ga-summary,.ga-status) { line-height:1.4; }
+.group-agents-dialog :is(.ga-status,.ga-summary):not(:empty) { margin-block-start:10px; }
+.group-agents-dialog .ga-error { font-weight:650; }
+.group-agents-dialog .ga-reload { margin-block-start:8px; }
+.group-agents-dialog .ga-sections:not([hidden]) { display:grid; gap:12px; margin-block-start:14px; }
+.group-agents-dialog fieldset {
+  min-inline-size:0; margin:0; padding:4px 8px 8px; border:1px solid var(--border); border-radius:12px;
+}
+.group-agents-dialog legend { padding:0 5px; font-weight:650; }
+.group-agents-dialog fieldset > p { padding:6px 4px; }
+.group-agents-dialog form label.ga-option {
+  display:flex; flex-direction:row; align-items:center; gap:9px; min-height:44px;
+  padding:4px 6px; margin:0; line-height:1.35; cursor:pointer; border-radius:8px; overflow-wrap:anywhere;
+}
+.group-agents-dialog .ga-option:focus-within { outline:2px solid var(--focus,var(--accent,#3b82f6)); outline-offset:-2px; }
+.group-agents-dialog input[type="checkbox"] { width:18px; height:18px; flex:0 0 auto; accent-color:var(--accent,#3b82f6); }
+.group-agents-dialog menu { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:14px 0 0; padding:0; }
+.group-agents-dialog button[hidden] { display:none; }
+
+.group-agents-dialog .ga-instructions:not([hidden]) { margin-block-start:12px; }

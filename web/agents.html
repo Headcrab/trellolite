@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/agents.js?v=9" defer></script>
+  <script src="/web/agents.js?v=10" defer></script>
 </head>
 <body>
   <header class="agent-bar">
@@ -89,6 +89,12 @@
             <input id="allowCreate" type="checkbox" disabled>
             <span><strong data-t="agents.create">Создавать доски</strong>
               <span class="muted" data-t="agents.createHint">Требует права на изменения. Агент также получит доступ к доскам, которые создаст сам.</span>
+            </span>
+          </label>
+          <label class="choice">
+            <input id="allowOwnerComments" type="checkbox" disabled aria-describedby="ownerCommentsHint">
+            <span><strong data-t="agents.ownerComments">Разрешить комментарии от моего имени</strong>
+              <span class="muted" id="ownerCommentsHint" data-t="agents.ownerCommentsHint">По умолчанию комментарии идут от агента. С этим правом агент может отдельно выбрать ваше имя; TrelloLite укажет, через какого агента отправлен комментарий. Доступно только для ключа с правом записи.</span>
             </span>
           </label>
         </fieldset>

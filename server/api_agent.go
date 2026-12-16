@@ -313,6 +313,13 @@ func (c *agentCall) mutate(key string, body []byte) (any, bool, error) {
 		if err = c.authorize(); err != nil {
 			return nil, false, err
 		}
+		if c.action == "comment.created" {
+			// Editing or revoking an owner-comment grant is effective
+			// even when its caller retries a previously accepted write.
+			if _, _, err = c.validateComment(body); err != nil {
+				return nil, false, err
+			}
+		}
 		// Never replay cached content. Return the current resource constrained
 		// to the original board, even if a human has moved it elsewhere.
 		out, e := c.result()

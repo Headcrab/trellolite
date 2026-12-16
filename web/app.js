@@ -665,7 +665,10 @@ async function openGroupsPanel(){
         const row = document.createElement('div'); row.className='group-row';
         const usersLbl = (typeof t==='function'? t('app.groups_panel.users_btn') : 'Пользователи…');
         const delLbl = (typeof t==='function'? t('app.groups_panel.delete_btn') : 'Удалить');
-        row.innerHTML = `<span><svg aria-hidden=\"true\" style=\"width:14px;height:14px;vertical-align:-2px;margin-right:6px\"><use href=\"#i-users\"></use></svg>${escapeHTML(g.name)}</span><div class=\"spacer\"></div><button class=\"btn\" data-act=\"users\" data-id=\"${g.id}\">${usersLbl}</button><button class=\"btn\" data-act=\"del\" data-id=\"${g.id}\">${delLbl}</button>`;
+        const agentsBtn = state.user?.email_verified !== false
+          ? `<button type="button" class="btn" data-act="agents" data-id="${g.id}">${t('app.group_agents.manage')}</button>` : '';
+        row.classList.add('group-manager-row');
+        row.innerHTML = `<span data-group-name><svg aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px"><use href="#i-users"></use></svg>${escapeHTML(g.name)}</span><div class="group-manager-actions"><button type="button" class="btn" data-act="users" data-id="${g.id}">${usersLbl}</button>${agentsBtn}<button type="button" class="btn" data-act="del" data-id="${g.id}">${delLbl}</button></div>`;
         list.appendChild(row);
       }
       section(typeof t==='function'? t('app.groups_panel.member_title') : 'Группы, в которых я состою');
@@ -709,6 +712,10 @@ async function openGroupsPanel(){
         await api.myDeleteGroup(id);
         await rerender();
   }catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить: '+err.message)); }
+    }
+    if(btn.dataset.act==='agents'){
+      const name = btn.closest('.group-manager-row')?.querySelector('[data-group-name]')?.textContent;
+      window.groupAgents.open(id, name);
     }
     if(btn.dataset.act==='users'){
       // Открыть диалог управления участниками; если не админ системы — используем self-эндпоинты в обёртке
@@ -1973,7 +1980,7 @@ async function loadComments(cardId){
   for(const cm of comments){
     const li = document.createElement('li');
   const when = new Date(cm.created_at).toLocaleString();
-  const author = cm.author || '';
+  const author = commentAuthorLabel(cm);
   li.innerHTML = `<span class="muted">${escapeHTML(when)}${author?(' · '+escapeHTML(author)) : ''}</span>: ${escapeHTML(cm.body||'')}`;
     els.cvComments.appendChild(li);
   }

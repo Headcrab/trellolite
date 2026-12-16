@@ -43,12 +43,14 @@ type Card struct {
 }
 
 type Comment struct {
-	ID        int64     `json:"id"`
-	CardID    int64     `json:"card_id"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
-	UserID    *int64    `json:"user_id,omitempty"`
-	Author    string    `json:"author,omitempty"`
+	ID          int64     `json:"id"`
+	CardID      int64     `json:"card_id"`
+	Body        string    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+	UserID      *int64    `json:"user_id,omitempty"`
+	Author      string    `json:"author,omitempty"`
+	AuthorMode  string    `json:"author_mode,omitempty"`
+	AuthorAgent string    `json:"author_agent,omitempty"`
 }
 
 // Below are preliminary models for upcoming auth/admin features.

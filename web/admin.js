@@ -84,6 +84,7 @@ const adminState = {
   user: null,
   users: [],
   groups: [],
+  managedGroups: new Set(),
   currentTab: 'users'
 };
 
@@ -322,7 +323,13 @@ async function deleteUser(userId) {
 // Groups management
 async function loadGroups() {
   try {
-    const groups = await adminApi.listGroups();
+    const [groups, memberships] = await Promise.all([
+      adminApi.listGroups(),
+      adminState.user?.email_verified !== false
+        ? fetchJSON('/api/my/groups').catch(() => []) : [],
+    ]);
+    adminState.managedGroups = new Set((Array.isArray(memberships) ? memberships : [])
+      .filter(group => group.role >= 2).map(group => group.id));
     console.log('API response for groups:', groups);
     adminState.groups = Array.isArray(groups) ? groups : (groups.groups || []);
     console.log('Parsed groups:', adminState.groups);
@@ -350,6 +357,7 @@ function renderGroups() {
       <td>
         <div class="table-actions">
           <button class="btn btn-sm btn-members" data-action="members" data-id="${group.id}">${window.t ? t('admin.groups.members') : 'Участники'}</button>
+          ${adminState.managedGroups.has(group.id) ? `<button type="button" class="btn btn-sm btn-members" data-action="agents" data-id="${group.id}">${t('app.group_agents.manage')}</button>` : ''}
           <button class="btn btn-sm btn-delete" data-action="delete" data-id="${group.id}">${window.t ? t('admin.groups.delete') : 'Удалить'}</button>
         </div>
       </td>
@@ -364,7 +372,10 @@ function renderGroups() {
       if (act === 'members') {
         const row = e.currentTarget.closest('tr');
         const nameCell = row && row.children[1] ? row.children[1].textContent : '';
-  openGroupMembers(id, nameCell || 'Группа');
+        openGroupMembers(id, nameCell || 'Группа');
+      } else if (act === 'agents') {
+        const name = e.currentTarget.closest('tr')?.children[1]?.textContent;
+        if (adminState.managedGroups.has(id)) window.groupAgents.open(id,name);
       } else if (act === 'delete') {
         deleteGroup(id);
       }
