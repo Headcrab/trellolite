@@ -300,6 +300,27 @@
       "loading": "Loading…",
       "load_error": "Load error"
     },
+    "group_agents": {
+      "manage": "Agents…",
+      "title": "Group agents",
+      "hint": "Adding an agent to this group does not grant more board access. Only boards already allowed by its key and the owner’s permissions can be used.",
+      "selection": "Select agents to keep or add. Clear a selection to remove an agent.",
+      "loading": "Loading group agents…",
+      "saving": "Saving membership…",
+      "saved": "Agent membership saved.",
+      "reload": "Reload membership",
+      "members": "In this group",
+      "members_empty": "No agents in this group.",
+      "available": "Your other agent profiles",
+      "available_empty": "No other profiles to add.",
+      "profile": "Agent",
+      "pending": "To add: {add}. To remove: {remove}.",
+      "limit": "Save no more than {limit} changes at a time.",
+      "denied": "Only a verified manager of this group can change agent membership.",
+      "load_error": "Couldn't load agent membership. Try again.",
+      "save_error": "Saving could not be confirmed. Retry the same changes or reload membership.",
+      "stale": "Some profiles may have changed. Reload membership, then select again."
+    },
     "groups_panel": {
       "name_placeholder": "Group name",
       "create": "Create group",

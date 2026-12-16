@@ -49,7 +49,7 @@ var invalidRecipient = problem(400, "invalid_assignee", "Select an active, verif
 
 // Agents receive mail at the account owner's explicitly configured contact,
 // not at a key name, a card field, a request header or a submitted recipient.
-// Every lookup intersects today's grants with the board owner.
+// Every lookup checks current board eligibility and the agent's linked grant.
 func assignmentRecipient(ctx context.Context, db queryer, bid, uid, aid int64) (string, error) {
 	var email string
 	var err error
