@@ -96,8 +96,13 @@ func main() {
 				MaxAge:   -1,
 			})
 		}
-		// Unauthenticated: show public home/landing page with links to login/register
 		noStore(w)
+		// Preserve only a validated reference, never a caller-supplied redirect.
+		if code := r.URL.Query().Get("card"); cardCodeFormat.MatchString(code) {
+			http.Redirect(w, r, "/web/login.html?card="+code, http.StatusFound)
+			return
+		}
+		// Unauthenticated: show public home/landing page with links to login/register
 		http.ServeFile(w, r, "./web/home.html")
 	})
 

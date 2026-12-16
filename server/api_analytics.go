@@ -12,6 +12,7 @@ import (
 )
 
 type reportCard struct {
+	Code       string     `json:"code"`
 	ID         int64      `json:"id"`
 	ListID     int64      `json:"list_id"`
 	ParentID   *int64     `json:"parent_id,omitempty"`
@@ -206,7 +207,7 @@ func (p reportWindow) day(t time.Time) int {
 
 func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindow) error {
 	rows, err := tx.QueryContext(ctx, `
-        select c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
+        select c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
                c.assignee_user_id,coalesce(u.name,''),coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
                 where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1)
@@ -218,7 +219,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
 	defer rows.Close()
 	for rows.Next() {
 		var c reportCard
-		if err = rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.StartDate, &c.DueAt, &c.EnteredAt); err != nil {
+		if err = rows.Scan(&c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.StartDate, &c.DueAt, &c.EnteredAt); err != nil {
 			return err
 		}
 		rep.Cards = append(rep.Cards, c)

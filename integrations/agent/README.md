@@ -57,6 +57,7 @@
 
 ```sh
 node trellolite.mjs --tools
+printf '%s\n' '{"code":"TL-98"}' | node trellolite.mjs --call resolve_card_code
 printf '%s\n' '{"board_id":42,"q":"релиз","limit":10}' | node trellolite.mjs --call search_cards
 ```
 
@@ -75,10 +76,12 @@ CLI печатает один объект JSON. При ошибке код за
 | Цель | Инструменты |
 | --- | --- |
 | Проверить доступ, найти доску, участников | `whoami`, `list_boards`, `list_members` |
-| Получить всю доску или отдельные задачи | `get_board`, `search_cards`, `get_card` |
+| Получить всю доску или отдельные задачи | `get_board`, `search_cards`, `resolve_card_code`, `get_card` |
 | Создать доску с колонками или изменить колонки | `create_board`, `create_list`, `rename_list` |
 | Создать, изменить, назначить или переместить задачу | `create_card`, `update_card`, `move_card` |
 | Читать и писать комментарии | `list_comments`, `add_comment` |
+
+Код карточки вроде `TL-98` назначается сервером один раз и сохраняется при переносах. Команда `resolve_card_code` (REST: `GET /api/v1/card-refs/TL-98`) ищет по полному коду без учёта регистра среди активных карточек доступных досок. Она возвращает `id`, `code`, `board_id`, `list_id` и `archived: false`. Используйте `id` как `card_id`, а `list_id` как `expected_list_id` при переносе. Не вычисляйте доску по префиксу и не отправляйте `code` в теле записи. Для поиска на одной доске используйте `search_cards`: полное совпадение кода либо фрагмент заголовка или описания.
 
 Используйте ID из ответа. При совпадении заголовков уточните выбор. У `get_board` поле `lists` задаёт порядок колонок, `cards` группирует карточки по ID колонки. Для больших досок используйте `search_cards` с `limit` до 100 и передавайте `next_after` как `after` до последней страницы. Адаптер ограничивает ответ 4 МиБ.
 

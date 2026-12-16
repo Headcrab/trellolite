@@ -10,6 +10,8 @@ import (
 
 func (c *agentCall) read(r *http.Request) (any, error) {
 	switch c.action {
+	case "card.ref":
+		return resolveCardRef(c.ctx, c.tx, r.PathValue("code"), c.key.ownerID, c.key.ID)
 	case "me", "boards":
 		boards, err := listBoards(c.ctx, c.tx, c.key.ownerID, "all")
 		if err != nil {
@@ -150,7 +152,7 @@ func (c *agentCall) search(raw string) (any, error) {
 		}
 	}
 	cards, err := c.cards(` and x.id>$2 and ($3::text='' or strpos(lower(x.title),lower($3))>0
-        or strpos(lower(x.description),lower($3))>0) order by x.id limit $4`, after, term, limit+1)
+        or strpos(lower(x.description),lower($3))>0 or x.code=upper($3 collate "C")) order by x.id limit $4`, after, term, limit+1)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +167,7 @@ func (c *agentCall) search(raw string) (any, error) {
 
 // Suffixes are private SQL constants. All caller input is passed as parameters.
 func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
-	rows, err := c.tx.QueryContext(c.ctx, `select x.id,x.list_id,x.parent_card_id,x.title,x.description,
+	rows, err := c.tx.QueryContext(c.ctx, `select x.code,x.id,x.list_id,x.parent_card_id,x.title,x.description,
         coalesce(x.color,''),x.pos,x.due_at,x.assignee_user_id,x.created_at,coalesce(x.description_is_md,false)
         from cards x join lists l on l.id=x.list_id where l.board_id=$1`+suffix, append([]any{c.boardID}, args...)...)
 	if err != nil {
@@ -175,7 +177,7 @@ func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
 	out := []Card{}
 	for rows.Next() {
 		var x Card
-		if err := rows.Scan(&x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD); err != nil {
+		if err := rows.Scan(&x.Code, &x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

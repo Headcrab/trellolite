@@ -10,6 +10,8 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 - Organize boards by project and grant groups access. Use **Mine** and **Groups** to filter boards.
 - Add lists, nested cards, assignees, deadlines, colors, and comments. Drag cards between columns, lists between boards, and boards within the sidebar. Changes reach other open clients through Server-Sent Events (SSE).
+- **Card codes** like `TL-98` combine a short project prefix (board when there’s no project) with the global numeric card ID. The server assigns codes to existing and new cards, including subtasks. Moving, renaming, archiving or restoring a card keeps its code. A copy has a new code.
+- Click the code to copy it. To open a card across boards, enter the code in the top search box and press **Enter**. **Copy private link** inside the card copies `/?card=TL-98`. It opens the current board or archive after sign-in, subject to access. It never enables public sharing.
 - Use the responsive interface on phone or desktop. The browser UI supports English and Russian, light/dark/system themes, and keyboard navigation. This README is also available in Chinese.
 - Sign in with a password or configured GitHub/Google OAuth. Verification and password reset use email. Public card links are optional; board and archive APIs require access.
 
@@ -19,7 +21,9 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 2. Copy the key once into your client’s secret store. Set `TRELLOLITE_URL` to the trusted HTTPS origin without a path and `TRELLOLITE_TOKEN` to the key. Never put a key in a prompt, URL, command argument, or repository. The issuer can revoke a key and see recent actions.
 3. Use **stdio MCP or CLI** with Node.js 22+ and [the standalone adapter](integrations/agent/trellolite.mjs), or use **REST `/api/v1`** with bearer authentication. The app URL is not a remote MCP endpoint; cloud clients that support HTTP tools can use REST directly.
 
-The 14 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
+Resolve an exact code using `resolve_card_code` with `{"code":"TL-98"}` or `GET /api/v1/card-refs/TL-98`. Use the returned numeric `id` and current `list_id` for subsequent operations. The `code` field is read-only.
+
+The 15 tools cover identity, boards and members, snapshots, card search, creation and editing of lists/cards, assignments, moves, and comments. Archived cards are unavailable to agent tools. Example requests:
 
 - “On the Release board, find cards about migration and return their IDs and deadlines. Read only.”
 - “Create a Launch board with Queue, In Progress and Done. Add ‘Check sign-in’ to Queue. Return the IDs.”

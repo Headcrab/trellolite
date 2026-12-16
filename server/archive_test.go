@@ -65,8 +65,9 @@ func TestArchiveWorkflow(t *testing.T) {
 	check(err)
 	done, err := s.CreateList(ctx, b.ID, "Done")
 	check(err)
-	old, err := s.CreateCard(ctx, queue.ID, "Preexisting", "", false)
-	check(err)
+	// Insert with the legacy schema before the code column exists.
+	var old Card
+	check(db.QueryRow("insert into cards(list_id,title) values($1,'Preexisting') returning id", queue.ID).Scan(&old.ID))
 	check(s.Migrate(ctx))
 	check(s.Migrate(ctx))
 	a := newAPI(s, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -109,6 +110,13 @@ func TestArchiveWorkflow(t *testing.T) {
 	var before, after boardReport
 	call(key, "GET", reportPath, "", 200, &before)
 	call(key, "POST", item+"/archive", req, 200, nil)
+	var ref cardRef
+	call(key, "GET", "card-refs/"+c.Code, "", 200, &ref)
+	if !ref.Archived || ref.ListID != 0 || ref.BoardID != b.ID || ref.Code != c.Code {
+		t.Fatal("archived reference")
+	}
+	call(stranger, "GET", "card-refs/"+c.Code, "", 404, nil)
+	call(g.Token, "GET", "v1/card-refs/"+c.Code, "", 404, nil)
 	call(key, "GET", reportPath, "", 200, &after)
 	if after.ArchivedCount != 2 || len(after.Cards) != 1 || after.Cards[0].ID != old.ID ||
 		*after.Summary.Completed != *before.Summary.Completed || *after.Summary.Moves != *before.Summary.Moves ||
@@ -127,7 +135,7 @@ func TestArchiveWorkflow(t *testing.T) {
 	body := call(key, "GET", board+"/archive/export", "", 200, nil)
 	rec, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\ufeff"))).ReadAll()
 	check(err)
-	if len(rec) < 6 || !strings.Contains(body, "'=2+2") {
+	if len(rec) < 6 || !strings.Contains(body, c.Code) || !strings.Contains(body, "'=2+2") {
 		t.Fatal("CSV omits events or unsafe")
 	}
 	var history struct{ Events []historyEntry }
@@ -150,7 +158,7 @@ func TestArchiveWorkflow(t *testing.T) {
 		if x.ID == kid.ID && (x.ParentID == nil || *x.ParentID != c.ID) {
 			t.Fatal("restore lost parent")
 		}
-		if x.ID == c.ID && (x.Description != "preserve" || x.Title != "=2+2") {
+		if x.ID == c.ID && (x.Description != "preserve" || x.Title != "=2+2" || x.Code != c.Code) {
 			t.Fatal("restore changed content")
 		}
 	}

@@ -6,8 +6,9 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
-  <link rel="stylesheet" href="/web/styles.css?v=4">
+  <link rel="stylesheet" href="/web/styles.css?v=5">
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/card-refs.js" defer></script>
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
@@ -21,7 +22,8 @@
     <div class="tb-center">
       <form class="search" role="search" aria-label="" data-t-aria-label="app.search.boards_aria">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        <input id="q" type="search" aria-controls="boards" data-t-aria-label="app.search.boards_aria" placeholder="Поиск досок" data-t-placeholder="app.search.placeholder" autocomplete="off">
+        <input id="q" type="search" aria-controls="boards" data-t-aria-label="app.search.boards_aria" placeholder="Доска или код" data-t-placeholder="app.search.placeholder" autocomplete="off" enterkeyhint="go">
+        <button id="openByCode" type="submit" hidden class="btn" data-t-aria-label="app.refs.open" data-t-title="app.refs.open">↵</button>
       </form>
     </div>
     <div class="tb-right">
@@ -99,6 +101,7 @@
           <span data-t="app.board.new_list">Новый список</span>
         </button>
       </div>
+      <p id="cardRefError" role="status" hidden></p>
       <div id="emptyBoard" hidden>
         <p data-t="app.sidebar.empty">Нет доступных досок</p>
         <button class="btn primary" id="createFirstBoard" data-t="app.sidebar.new_board">Новая доска</button>
@@ -181,7 +184,10 @@
 
   <dialog aria-labelledby="dlgCardViewHeading" id="dlgCardView">
     <div class="dialog-body">
-      <h3 id="dlgCardViewHeading" data-t="app.dialogs.card.edit">Карточка</h3>
+      <div class="ref-heading">
+        <h3 id="dlgCardViewHeading" data-t="app.dialogs.card.edit">Карточка</h3>
+        <div class="ref-controls" id="cvRefs" hidden></div>
+      </div>
       <label><span data-t="app.dialogs.card.title">Заголовок</span>
             <input id="cvTitle" maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.title">
       </label>
@@ -407,6 +413,6 @@
   </svg>
 
   <script src="/web/card-history.js" defer></script>
-  <script src="/web/app.js?v=4" defer></script>
+  <script src="/web/app.js?v=5" defer></script>
 </body>
 </html>

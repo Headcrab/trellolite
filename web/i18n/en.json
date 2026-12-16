@@ -5,7 +5,7 @@
     "intro": "View and restore cards hidden from the board.",
     "cards": "Archived cards",
     "export": "Download CSV",
-    "search": "Find by title, description or #ID",
+    "search": "Title, description, code or #ID",
     "column": "Column",
     "allColumns": "All columns",
     "chooseColumn": "Choose a column",
@@ -211,9 +211,16 @@
   },
   "app": {
     "brand": "Trellolite",
-    "search": {
-      "placeholder": "Search boards",
-      "boards_aria": "Search boards"
+    "search": {"placeholder": "Board or code", "boards_aria": "Search boards or open a card by code"},
+    "refs": {
+      "copy": "Copy code {code}",
+      "copied": "Copied {code}",
+      "link": "Copy private link",
+      "linkHint": "Copy private link for people with board access",
+      "linkCopied": "Private link copied",
+      "open": "Open card by code (Enter)",
+      "manual": "Copy this value:",
+      "unavailable": "Card not found or you don’t have access."
     },
     "theme": {
       "toggle": "Toggle theme"

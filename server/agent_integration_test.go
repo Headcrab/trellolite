@@ -34,7 +34,7 @@ func TestAgentContract(t *testing.T) {
 				continue
 			}
 			ops++
-			req := httptest.NewRequest(strings.ToUpper(method), "/api/v1"+strings.ReplaceAll(path, "{id}", "1"), nil)
+			req := httptest.NewRequest(strings.ToUpper(method), "/api/v1"+strings.NewReplacer("{id}", "1", "{code}", "TL-1").Replace(path), nil)
 			req.AddCookie(&http.Cookie{Name: "trellolite_sess", Value: "browser-session"})
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
@@ -43,7 +43,7 @@ func TestAgentContract(t *testing.T) {
 			}
 		}
 	}
-	if ops != 14 {
+	if ops != 15 {
 		t.Fatalf("spec has %d operations", ops)
 	}
 }
@@ -193,6 +193,20 @@ func TestAgentWorkflow(t *testing.T) {
 	cardBody := fmt.Sprintf(`{"title":"Issue","description":"Fix 100%%","due_at":"2026-12-21T10:00:00Z","assignee_id":%d}`, owner.ID)
 	concurrent("POST", list, "new-card", cardBody, 201)
 	call(token, "POST", list, "new-card", cardBody, 201, &card)
+	if card.Code != "BUI-"+agentNumber(card.ID) {
+		t.Fatal("missing replay code")
+	}
+	var ref cardRef
+	refPath := "v1/card-refs/" + strings.ToLower(card.Code)
+	call(readOnly.Token, "GET", refPath, "", "", 200, &ref)
+	if ref.ID != card.ID || ref.BoardID != bid || ref.ListID != queue || ref.Code != card.Code || ref.Archived {
+		t.Fatal("wrong agent reference")
+	}
+	var matches struct{ Cards []Card }
+	call(token, "GET", b+"/cards?q="+strings.ToLower(card.Code), "", "", 200, &matches)
+	if len(matches.Cards) != 1 || matches.Cards[0].Code != card.Code {
+		t.Fatal("search by code failed")
+	}
 	if card.DueAt == nil || card.AssigneeUserID == nil {
 		t.Fatal("card details")
 	}
@@ -275,6 +289,7 @@ func TestAgentWorkflow(t *testing.T) {
 	call(member.Token, "POST", path+"/comments", "guestmsg", `{"body":"done"}`, 201, nil)
 	check(s.RemoveUserFromGroup(ctx, group.ID, guest.ID))
 	call(member.Token, "GET", b, "", "", 403, nil)
+	call(member.Token, "GET", refPath, "", "", 404, nil)
 	call(member.Token, "POST", path+"/comments", "guestmsg", `{"body":"done"}`, 403, nil)
 	var me agentKey
 	call(member.Token, "GET", "v1/me", "", "", 200, &me)

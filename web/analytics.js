@@ -217,9 +217,10 @@
 
   function taskInfo(c) {
     const info = node('div',null,'task-info');
-    const link = node('a',c.title,'task-link');
-    link.title = c.title;
-    link.href = '/?board=' + board + '&card=' + c.id;
+    const code = cardRefs.normalize(c.code);
+    const link = node('a',code ? code + ' · ' + c.title : c.title,'task-link');
+    link.title = link.textContent;
+    link.href = code ? cardRefs.path(code) : '/?board=' + board + '&card=' + c.id;
     const meta = c.isDone && lists.get(c.list_id) === tr('done') ? c.who : [lists.get(c.list_id),c.who].join(' · ');
     const status = c.late ? tr('late') : c.isDone ? tr('done') : '';
     const sub = node('span',(status ? status + ' · ' : '') + meta,

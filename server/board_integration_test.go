@@ -97,7 +97,16 @@ func TestBoardContracts(t *testing.T) {
 			}
 		})
 	}
-	run(owner, "GET", board+"/full", "", 200)
+	refPath := "/api/card-refs/" + strings.ToLower(card.Code)
+	run("", "GET", refPath, "", 401)
+	run(owner, "GET", "/api/card-refs/bad", "", 400)
+	run(member, "GET", refPath, "", 404)
+	run(owner, "GET", "/api/card-refs/NOPE-987654321", "", 404)
+	run(owner, "GET", refPath, "", 200)
+	run(owner, "PATCH", item, `{"code":"NEW-23"}`, 400)
+	if card.Code != "FIR-"+agentNumber(card.ID) || !strings.Contains(run(owner, "GET", board+"/full", "", 200), card.Code) {
+		t.Fatal("missing board card reference")
+	}
 	run(owner, "POST", list+"/move", fmt.Sprintf(`{"target_board_id":%d}`, other.ID), 403)
 	run(owner, "POST", item+"/move", fmt.Sprintf(`{"target_list_id":%d}`, target.ID), 403)
 	run(owner, "PATCH", item, fmt.Sprintf(`{"parent_id":%d}`, parent.ID), 400)
@@ -120,7 +129,11 @@ func TestBoardContracts(t *testing.T) {
 	if link.Token == "" {
 		t.Fatal("missing share link")
 	}
-	if !strings.Contains(run("", "GET", "/api/public/share/"+link.Token, "", 200), `"body":"ok"`) {
+	public := run("", "GET", "/api/public/share/"+link.Token, "", 200)
+	if strings.Contains(public, card.Code) {
+		t.Fatal("public link disclosed private reference")
+	}
+	if !strings.Contains(public, `"body":"ok"`) {
 		t.Fatal("shared card comments")
 	}
 	check(s.RemoveUserFromGroup(ctx, group.ID, bob.ID))
@@ -142,6 +155,12 @@ func TestBoardContracts(t *testing.T) {
 		t.Fatal("subtree move")
 	}
 	run(owner, "GET", item+"/comments", "", 403)
+	run(owner, "GET", refPath, "", 404)
+	var ref cardRef
+	check(json.Unmarshal([]byte(run(member, "GET", refPath, "", 200)), &ref))
+	if ref.Code != card.Code || ref.BoardID != other.ID || ref.ListID != target.ID || ref.Archived {
+		t.Fatal("code did not follow cross-board move")
+	}
 	run(member, "PATCH", fmt.Sprintf("/api/cards/%d", child.ID), `{"parent_id":0}`, 200)
 	run(member, "POST", list+"/move", fmt.Sprintf(`{"target_board_id":%d}`, other.ID), 200)
 	run(owner, "GET", list+"/cards", "", 403)

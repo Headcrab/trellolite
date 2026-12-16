@@ -236,10 +236,14 @@ async function init(){
   loadScope();
   const btnGroupsPanel = document.getElementById('btnGroupsPanel');
   if(btnGroupsPanel){ btnGroupsPanel.addEventListener('click', openGroupsPanel); }
-  // Topbar search binding (client-side filter)
+  // Board titles filter locally. Only a submitted exact code performs a lookup.
   const q = document.getElementById('q');
   if(q){
-    const apply = () => { state.searchQuery = (q.value||'').trim().toLowerCase(); renderBoardsList(); };
+    const apply = () => {
+      state.searchQuery = q.value.trim().toLowerCase();
+      el('openByCode').hidden = !cardRefs.normalize(q.value);
+      renderBoardsList();
+    };
     let timer;
     q.addEventListener('click', () => applySidebarState(false));
     q.addEventListener('input', () => {
@@ -248,8 +252,11 @@ async function init(){
     });
     q.form.addEventListener('submit', e => {
       e.preventDefault();
+      clearTimeout(timer);
+      const code = cardRefs.normalize(q.value);
+      if(code){ location.assign(cardRefs.path(code)); return; }
       applySidebarState(false);
-      clearTimeout(timer); apply();
+      apply();
       els.boards.querySelector('.t')?.focus();
     });
     q.addEventListener('keydown', e => {
@@ -276,17 +283,48 @@ async function init(){
   } catch {
     state.user = null; updateUserBar(); location.href = '/web/login.html'; return;
   }
-  // Links from analytics target only boards returned by the normal access check.
+  // Resolve references through the authenticated endpoint, not by guessing
+  // the board from the prefix or fetching every accessible board's cards.
   const params = new URLSearchParams(location.search);
-  const targetBoard = Number(params.get('board'));
+  const pending = cardRefs.consumeLogin();
+  const requestedCode = cardRefs.normalize(params.get('card')) || (!location.search ? pending : '');
+  let targetBoard = Number(params.get('board')), ref;
+  const unavailable = () => {
+    el('cardRefError').hidden = false;
+    el('cardRefError').textContent = t('app.refs.unavailable');
+  };
+  if(requestedCode){
+    try {
+      ref = await fetchJSON('/api/card-refs/' + encodeURIComponent(requestedCode));
+      if(ref?.code !== requestedCode || !Number.isSafeInteger(ref.board_id) || ref.board_id <= 0){
+        throw new Error('invalid card reference');
+      }
+      if(ref.archived){
+        location.replace('/web/archive.html?' + new URLSearchParams({board:ref.board_id, card:ref.code}));
+        return;
+      }
+      targetBoard = ref.board_id;
+    } catch {
+      ref = null;
+      unavailable();
+    }
+  } else if(params.has('card') && !(targetBoard > 0 && /^[1-9]\d*$/.test(params.get('card')))){
+    unavailable();
+  }
   if(targetBoard > 0){
     scopeMineBtn.setAttribute('aria-pressed', 'true');
     scopeGroupsBtn.setAttribute('aria-pressed', 'true');
   }
   await refreshBoards(targetBoard); bindUI(); setupContextMenu();
-  if(targetBoard > 0 && targetBoard === state.currentBoardId && params.has('card')){
-    const cardID = Number(params.get('card'));
-    const card = [...state.cards.values()].flat().find(c => c.id === cardID);
+  if(ref){
+    const card = findCardInState(ref.id)?.card;
+    if(targetBoard === state.currentBoardId && card?.code === requestedCode){
+      document.querySelector('.card[data-id="' + card.id + '"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      openCard(card);
+    } else unavailable();
+  } else if(!requestedCode && targetBoard > 0 && targetBoard === state.currentBoardId && params.has('card')){
+    // Numeric links from existing reports and bookmarks remain valid.
+    const card = findCardInState(Number(params.get('card')))?.card;
     if(card) openCard(card);
   }
   el('createFirstBoard').addEventListener('click', () => els.btnNewBoard.click());
@@ -505,6 +543,11 @@ function bindUI(){
     if(el('activeCardHistory').open && state.currentCard)
       window.cardHistory.show(el('historyActive'), state.currentCard.id);
     else window.cardHistory.clear(el('historyActive'));
+  });
+  els.dlgCardView.addEventListener('close', () => {
+    if(new URLSearchParams(location.search).has('card')){
+      history.replaceState(null, '', '/?board=' + state.currentBoardId);
+    }
   });
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
   els.btnSaveCardView.addEventListener('click', async () => {
@@ -1434,6 +1477,8 @@ function renderCard(c){
     </svg>
   </button>
   <button class="btn icon btn-color" title="${cardColorLbl}" aria-label="${cardColorLbl}"><svg aria-hidden="true"><use href="#i-palette" xlink:href="#i-palette"></use></svg></button><div class="children" data-parent-id="${c.id}"></div>`;
+  const code = cardRefs.normalize(c.code);
+  if(code) el.querySelector('.title').after(cardRefs.button(code));
   el.querySelector('.title').addEventListener('click', () => openCard(c));
   // Preserve double-click on card whitespace without also opening parent cards.
   el.addEventListener('dblclick', e => {
@@ -1489,7 +1534,10 @@ async function openCard(c){
   else { els.cvDueAt.value=''; delete els.cvDueAt.dataset.iso; }
   // Открываем диалог сразу, чтобы сбой загрузки комментариев не блокировал редактирование
   els.cvComments.innerHTML = '';
+  cardRefs.controls(el('cvRefs'), c, 'cv');
+  el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
+  if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
     await loadComments(c.id);
   } catch(err){

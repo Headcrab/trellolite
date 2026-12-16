@@ -30,13 +30,15 @@
     const search = $('archiveSearch').value.trim().toLocaleLowerCase();
     const list = $('archiveList').value;
     const cards = data.cards.filter(c => (!list || list === String(c.list_id)) &&
-      (c.title + '\n' + (c.description || '') + '\n#' + c.id).toLocaleLowerCase().includes(search));
+      (c.title + '\n' + (c.description || '') + '\n#' + c.id + '\n#' + (c.code || '')).toLocaleLowerCase().includes(search));
     const table = $('archivedCards');
     table.replaceChildren();
     $('archiveCount').textContent = tr('cardCount',{count:cards.length,total:data.cards.length});
     if(!cards.length) table.append(node('p',tr(data.cards.length ? 'notFound' : 'empty'),'muted'));
     for(const c of cards){
       const row = node('article',null,'archive-card'), summary = node('div',null,'archive-summary');
+      const code = cardRefs.normalize(c.code);
+      if(code) summary.append(cardRefs.button(code));
       summary.append(node('h3',c.title),node('p',cardMeta(c),'muted'));
       const actions = node('div',null,'card-actions'), detail = node('button',tr('details'),'btn'),
         unarchive = node('button',tr('restore'),'btn');
@@ -53,6 +55,7 @@
   }
   function openHistory(c){
     $('historyTitle').textContent = c.title;
+    cardRefs.controls($('archiveRefs'), c, 'archived');
     const info = [cardMeta(c)];
     if(c.created_at) info.push(t('report.created') + ': ' + format(c.created_at));
     if(c.start_date) info.push(t('report.start') + ': ' + c.start_date);
@@ -186,6 +189,13 @@
       if(!user){ location.replace('/web/login.html'); return; }
       if(user.lang && user.lang !== i18n.lang) await i18n.setLang(user.lang);
       await load();
+      const code = cardRefs.normalize(new URLSearchParams(location.search).get('card'));
+      if(code && data){
+        const card = data.cards.find(c => c.code === code);
+        if(card) openHistory(card);
+        else $('archiveStatus').textContent = t('app.refs.unavailable');
+        window.history.replaceState(null, '', '/web/archive.html?board=' + board);
+      }
     }catch{ $('archiveStatus').textContent = t('report.failed'); }
   }
   new Promise(resolve => i18n.onReady(resolve)).then(init);

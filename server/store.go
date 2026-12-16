@@ -29,7 +29,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema+archiveSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema+archiveSchema+cardCodeSchema)
 	return err
 }
 
@@ -394,7 +394,7 @@ func (s *Store) DeleteList(ctx context.Context, id int64) error {
 
 func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false)
+		`select id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code
 	 from cards where list_id=$1 order by pos, id`, listID)
 	if err != nil {
 		return nil, err
@@ -403,7 +403,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -445,9 +445,9 @@ func createCard(ctx context.Context, db queryer, listID int64, title, descriptio
 		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id)
      select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0)
      where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
-	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false)`,
+	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code`,
 		listID, title, description, next, isMD, parentID).
-		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD)
+		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code)
 	return c, err
 }
 

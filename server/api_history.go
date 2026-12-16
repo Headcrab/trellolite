@@ -232,7 +232,7 @@ func (a *api) handleArchiveExport(w http.ResponseWriter, r *http.Request, s boar
 	_, _ = w.Write([]byte("\uFEFF"))
 	out := csv.NewWriter(w)
 	_ = out.Write([]string{"card_id", "title", "previous_column", "archived_at_utc", "archived_by", "parent_card_id", "assignee", "planned_start", "due_at_utc",
-		"event_id", "event_kind", "event_at_utc", "actor_kind", "actor", "from_board_id", "from_column_id", "from_column", "from_position", "to_board_id", "to_column_id", "to_column", "to_position"})
+		"event_id", "event_kind", "event_at_utc", "actor_kind", "actor", "from_board_id", "from_column_id", "from_column", "from_position", "to_board_id", "to_column_id", "to_column", "to_position", "code"})
 	row := func(c archivedCard, ev *historyEntry) {
 		r := []string{agentNumber(c.ID), csvCell(c.Title), csvCell(c.ListTitle), optTime(&c.ArchivedAt), csvCell(c.ArchivedBy), optID(c.ParentID), csvCell(c.Assignee), c.StartDate, optTime(c.DueAt)}
 		if ev == nil {
@@ -242,7 +242,7 @@ func (a *api) handleArchiveExport(w http.ResponseWriter, r *http.Request, s boar
 				optID(ev.FromBoard), optID(ev.FromList), csvCell(ev.FromTitle), optID(ev.FromPos),
 				optID(ev.ToBoard), optID(ev.ToList), csvCell(ev.ToTitle), optID(ev.ToPos))
 		}
-		_ = out.Write(r)
+		_ = out.Write(append(r, c.Code))
 	}
 	for rows.Next() {
 		e, err := scanHistory(rows)

@@ -118,6 +118,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	// Deliberate allowlist: no session, admin, destructive or public-share
 	// handlers can ever be reached through bearer authentication.
 	for route, op := range map[string]agentOp{
+		"GET /api/v1/card-refs/{code}":     {"card.ref", -1, 200},
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
 		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},

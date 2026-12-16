@@ -78,7 +78,9 @@
     </section>
   </main>
 
+  <script src="/web/card-refs.js"></script>
   <script>
+    const returnTo = cardRefs.rememberLogin();
     const qs = (s) => document.querySelector(s);
     const errorBox = qs('#error');
     function showError(msg){ errorBox.textContent = msg; errorBox.setAttribute('aria-hidden','false'); }
@@ -98,7 +100,7 @@
         const r = await fetch('/api/auth/me', { credentials:'include' });
         if (r.ok) {
           const data = await r.json().catch(()=>null);
-          if (data && data.user) { location.replace('/'); }
+          if (data && data.user) { location.replace(returnTo); }
         }
       } catch(e) {
         console.warn('ensureNotLoggedIn failed:', e);
@@ -152,7 +154,7 @@
           try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
           throw new Error(msg);
         }
-        location.replace('/');
+        location.replace(returnTo);
       } catch (err){
         showError(err.message || 'Ошибка сети');
       } finally {

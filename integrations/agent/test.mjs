@@ -46,7 +46,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   t.after(mcp.close);
   await mcp.start();
   const { tools } = await mcp.request('tools/list');
-  assert.equal(tools.length, 14);
+  assert.equal(tools.length, 15);
   for (const { inputSchema, annotations } of tools) {
     assert.equal(inputSchema.additionalProperties, false);
     assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
@@ -59,6 +59,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await mcp.call('get_board', { board_id: 1 });
   await mcp.call('list_members', { board_id: 1 });
   await mcp.call('search_cards', { board_id: 1, q: 'A & B', limit: 5, after: 2 });
+  await mcp.call('resolve_card_code', { code: 'TL-3' });
   await mcp.call('get_card', { card_id: 3 });
   await mcp.call('list_comments', { card_id: 3 });
   await write('create_board', { title: 'Доска', lists: ['A', 'B'] });
@@ -68,7 +69,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await write('update_card', { card_id: 3, due_at: '', assignee_id: 0 });
   await write('move_card', { card_id: 3, target_list_id: 4, expected_list_id: 2, new_index: 0 });
   await write('add_comment', { card_id: 3, body: 'OK' });
-  const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/cards/3', '/cards/3/comments'];
+  const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/card-refs/TL-3', '/cards/3', '/cards/3/comments'];
   assert.deepEqual(seen, [
     ...paths.map(path => ['GET', '/api/v1' + path, undefined, null]),
     ['POST', '/api/v1/boards', key + '-create_board', { title: 'Доска', lists: ['A', 'B'] }],
@@ -86,7 +87,11 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await assert.rejects(mcp.call('get_card', { card_id: -1 }), /invalid_arguments/);
   await assert.rejects(mcp.call('whoami', { url: 'override' }), /invalid_arguments/);
   await assert.rejects(mcp.call('delete_board', {}), /Unknown tool/);
-  assert.equal(seen.length, 14);
+  for (const code of ['abcde-1','A-0','TL-98/other','TL-1?x','/','',98]) {
+    await assert.rejects(mcp.call('resolve_card_code', { code }), /invalid_arguments/);
+  }
+  await assert.rejects(write('update_card', { card_id: 3, code: 'ABC-42' }), /invalid_arguments/);
+  assert.equal(seen.length, 15);
 });
 
 test('modern stdio: discovery, protocol errors and conflict returned as tool error', async t => {
@@ -152,4 +157,19 @@ test('demo requires explicit opt-in, verifies a fresh snapshot and reuses keys',
       card_id: 4, verified: true, replayed });
   }
   assert.deepEqual(seen.slice(0, 6), seen.slice(6));
+});
+
+test('CLI: stable code resolves to a card location; unknown cards stay unavailable', async t => {
+  const ref = {id:98, code:'TL-98', board_id:11, list_id:3, archived:false};
+  const { seen, env } = await fixture(t, (req, res) => {
+    if (req.url === '/api/v1/card-refs/tl-98') return ref;
+    res.statusCode = 404;
+    return { code:'not_found', error:'Not found' };
+  });
+  const lookup = code => run(env, script, ['--call', 'resolve_card_code'], JSON.stringify({code}));
+  assert.deepEqual(JSON.parse((await lookup('tl-98')).stdout), ref);
+  const missing = await lookup('TL-9');
+  assert.equal(missing.exit, 1);
+  assert.equal(JSON.parse(missing.stdout).status, 404);
+  assert.equal(seen.length, 2);
 });

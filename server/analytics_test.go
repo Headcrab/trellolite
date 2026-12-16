@@ -86,8 +86,9 @@ func TestManagerReports(t *testing.T) {
 	check(e)
 	archive, e := s.CreateList(ctx, b.ID, "Archive")
 	check(e)
-	old, e := s.CreateCard(ctx, done.ID, "legacy", "", false)
-	check(e)
+	// Simulate the previous application before cards had codes.
+	var old Card
+	check(db.QueryRow("insert into cards(list_id,title) values($1,'legacy') returning id", done.ID).Scan(&old.ID))
 	runSQL("update cards set created_at='2025-01-31T19:00:00Z' where id=$1", old.ID)
 	check(s.Migrate(ctx))
 	runSQL("update analytics_epoch set history_since='2025-02-01T00:00:00Z'")

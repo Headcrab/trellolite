@@ -673,3 +673,29 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 .card-history li{ border-top:1px solid var(--border); padding:7px 0; overflow-wrap:anywhere }
 .card-history p{ margin:2px 0 }
 .card-history time{ font-variant-numeric:tabular-nums }
+
+/* Permanent references stay separate from the editable title. */
+.topbar .search:has(#openByCode:not([hidden])) input{ padding-right:42px }
+#openByCode:not([hidden]){ position:absolute; right:3px; top:50%; transform:translateY(-50%); padding:2px 8px; color:var(--accent); font-size:17px; line-height:1.4 }
+#openByCode[hidden],.ref-controls[hidden]{ display:none }
+#cardRefError{ padding:10px 16px; margin:0; color:var(--danger) }
+.ref-heading,.ref-controls{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0 }
+.ref-heading{ justify-content:space-between; margin-bottom:10px }
+.ref-heading h3{ margin:0 }
+.card-code{
+  font:600 12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
+  letter-spacing:.015em; color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,var(--card));
+  border:none; padding:4px 7px; border-radius:6px; cursor:copy; overflow-wrap:anywhere; max-width:100%
+}
+.card-code:hover{ background:color-mix(in srgb,var(--accent) 15%,var(--card)) }
+.card:has(> .card-code) > .title{ order:-1; flex-basis:100% }
+.card > .card-code{ margin-right:auto }
+.ref-controls .card-code,.ref-controls .ref-link{ min-height:32px }
+.ref-controls .ref-link{ font-size:13px; white-space:normal }
+.ref-clipboard{ position:fixed; left:-9999px; top:0; opacity:0 }
+.ref-status{
+  position:fixed; z-index:10000; bottom:16px; left:50%; transform:translateX(-50%);
+  max-width:calc(100% - 24px); width:max-content; pointer-events:none;
+  color:var(--accent-ink); background:var(--accent); border-radius:8px; padding:8px 12px; font-size:13px; box-shadow:0 2px 12px #0002
+}
+@media(pointer:coarse){ .card-code,.ref-controls .ref-link{ min-height:36px } }
