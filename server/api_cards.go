@@ -1,33 +1,13 @@
 package main
 
 import (
-	"database/sql"
 	"errors"
 	"net/http"
 	"time"
 )
 
-func (a *api) handleCardsByList(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	u, errU := a.currentUser(r)
-	if errU != nil {
-		writeError(w, 401, "unauthorized")
-		return
-	}
-	if bid, e := a.store.BoardIDByList(r.Context(), id); e == nil {
-		ok, e2 := a.store.CanAccessBoard(r.Context(), u.ID, bid)
-		if e2 != nil {
-			a.log.Error("access check", "err", e2)
-		}
-		if !ok {
-			writeError(w, 403, "forbidden")
-			return
-		}
-	}
+func (a *api) handleCardsByList(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	items, err := a.store.CardsByList(r.Context(), id)
 	if err != nil {
 		a.log.Error("cards by list", "err", err)
@@ -37,12 +17,8 @@ func (a *api) handleCardsByList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, items)
 }
 
-func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var req struct {
 		Title           string `json:"title"`
 		Description     string `json:"description"`
@@ -56,16 +32,18 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid payload")
 		return
 	}
-	c, err := a.store.CreateCard(r.Context(), id, req.Title, req.Description, req.DescriptionIsMD)
+	if req.ParentID != nil && *req.ParentID != 0 {
+		_, parentList, err := a.store.BoardAndListByCard(r.Context(), *req.ParentID)
+		if err != nil || parentList != id {
+			writeError(w, 400, "parent must be in the same list")
+			return
+		}
+	}
+	c, err := a.store.createCard(r.Context(), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID)
 	if err != nil {
 		a.log.Error("create card", "err", err)
 		writeError(w, 500, "internal error")
 		return
-	}
-	// apply parent if provided
-	if req.ParentID != nil {
-		_ = a.store.UpdateCard(r.Context(), c.ID, nil, nil, nil, nil, nil, nil, req.ParentID)
-		c.ParentID = req.ParentID
 	}
 	writeJSON(w, 201, c)
 	if bid, e := a.store.BoardIDByList(r.Context(), c.ListID); e == nil {
@@ -73,12 +51,8 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var due *time.Time
 	var req struct {
 		Title           *string `json:"title"`
@@ -99,60 +73,47 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 			due = &t
 		}
 	}
-	// normalize parent_id: 0 -> NULL
-	if req.ParentID != nil && *req.ParentID == 0 {
-		req.ParentID = nil
-	}
-	// Validate assignee belongs to the same board members set (if provided)
-	if req.AssigneeID != nil {
-		if *req.AssigneeID == 0 {
-			// treat 0 as NULL to clear assignee
-			req.AssigneeID = nil
-		} else {
-			// ensure the user is among board members
-			if bid, _, e := a.store.BoardAndListByCard(r.Context(), id); e == nil {
-				members, e2 := a.store.BoardMembers(r.Context(), bid)
-				if e2 == nil {
-					found := false
-					for _, m := range members {
-						if m.ID == *req.AssigneeID {
-							found = true
-							break
-						}
-					}
-					if !found {
-						writeError(w, 400, "assignee must be a board member")
-						return
-					}
-				}
+	if req.AssigneeID != nil && *req.AssigneeID != 0 {
+		members, err := a.store.BoardMembers(r.Context(), s.boardID)
+		if err != nil {
+			writeError(w, 500, "internal error")
+			return
+		}
+		found := false
+		for _, member := range members {
+			if member.ID == *req.AssigneeID {
+				found = true
+				break
 			}
+		}
+		if !found {
+			writeError(w, 400, "assignee must be a board member")
+			return
 		}
 	}
 
-	// If parent change requested, validate and ensure list alignment
-	if req.ParentID != nil {
-		if *req.ParentID == id {
-			writeError(w, 400, "cannot set parent to self")
+	// A parent can move a subtree between lists, but never between boards.
+	if req.ParentID != nil && *req.ParentID != 0 {
+		parentBoard, parentList, err := a.store.BoardAndListByCard(r.Context(), *req.ParentID)
+		if err != nil || parentBoard != s.boardID || *req.ParentID == id {
+			writeError(w, 400, "invalid parent")
 			return
 		}
-		// Ensure parent exists and not descendant of id
-		var parentList int64
-		if err := a.store.db.QueryRowContext(r.Context(), `select list_id from cards where id=$1`, *req.ParentID).Scan(&parentList); err != nil {
-			if errors.Is(err, ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
-				writeError(w, 404, "parent not found")
-				return
-			}
+		var cycle bool
+		q := `with recursive sub(id) as (select id from cards where parent_card_id=$1 union select c.id from cards c join sub s on c.parent_card_id=s.id) select exists(select 1 from sub where id=$2)`
+		if err := a.store.db.QueryRowContext(r.Context(), q, id, *req.ParentID).Scan(&cycle); err != nil {
+			writeError(w, 500, "internal error")
+			return
 		}
-		// Prevent cycles: check if target parent is a descendant of current card
-		var isDesc bool
-		q := `with recursive sub(id) as (select id from cards where parent_card_id=$1 union all select c.id from cards c join sub s on c.parent_card_id=s.id) select exists(select 1 from sub where id=$2)`
-		if err := a.store.db.QueryRowContext(r.Context(), q, id, *req.ParentID).Scan(&isDesc); err == nil && isDesc {
+		if cycle {
 			writeError(w, 400, "cannot set parent to descendant")
 			return
 		}
-		// Align list with parent list if differs (move subtree)
-		if _, curList, e := a.store.BoardAndListByCard(r.Context(), id); e == nil && curList != parentList {
-			_ = a.store.MoveCard(r.Context(), id, parentList, 1<<30)
+		if s.listID != parentList {
+			if err := a.store.MoveCard(r.Context(), id, parentList, 1<<30); err != nil {
+				writeError(w, 500, "internal error")
+				return
+			}
 		}
 	}
 
@@ -180,12 +141,8 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *api) handleDeleteCard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleDeleteCard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	res, err := a.store.db.ExecContext(r.Context(), `delete from cards where id=$1`, id)
 	if err != nil {
 		a.log.Error("delete card", "err", err)
@@ -197,23 +154,22 @@ func (a *api) handleDeleteCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-	if bid, _, e := a.store.BoardAndListByCard(r.Context(), id); e == nil {
-		a.bus.Publish(Event{Type: "card.deleted", Entity: "card", BoardID: bid, Payload: map[string]any{"id": id}})
-	}
+	a.bus.Publish(Event{Type: "card.deleted", Entity: "card", BoardID: s.boardID, Payload: map[string]any{"id": id}})
 }
 
-func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var req struct {
 		TargetListID int64 `json:"target_list_id"`
 		NewIndex     int   `json:"new_index"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
 		writeError(w, 400, "invalid payload")
+		return
+	}
+	dst, err := a.store.BoardIDByList(r.Context(), req.TargetListID)
+	if err != nil || (dst != s.boardID && !a.hasBoardAccess(r, s.user.ID, dst)) {
+		writeError(w, 403, "forbidden")
 		return
 	}
 	if err := a.store.MoveCard(r.Context(), id, req.TargetListID, req.NewIndex); err != nil {
@@ -233,25 +189,8 @@ func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request) {
 
 // handleCreateOrGetShare creates or returns existing share token for a card the user can access.
 // Response: { token: string, url: string }
-func (a *api) handleCreateOrGetShare(w http.ResponseWriter, r *http.Request) {
-	cardID, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	u, errU := a.currentUser(r)
-	if errU != nil {
-		writeError(w, 401, "unauthorized")
-		return
-	}
-	ok, err := a.store.CanAccessCard(r.Context(), u.ID, cardID)
-	if err != nil {
-		a.log.Error("share access check", "err", err)
-	}
-	if !ok {
-		writeError(w, 403, "forbidden")
-		return
-	}
+func (a *api) handleCreateOrGetShare(w http.ResponseWriter, r *http.Request, s boardScope) {
+	cardID := s.id
 	token, err := a.store.GetOrCreateCardShare(r.Context(), cardID)
 	if err != nil {
 		a.log.Error("create share token", "err", err)

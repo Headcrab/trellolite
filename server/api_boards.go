@@ -56,25 +56,8 @@ func (a *api) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, b)
 }
 
-func (a *api) handleGetBoard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	u, errU := a.currentUser(r)
-	if errU != nil {
-		writeError(w, 401, "unauthorized")
-		return
-	}
-	ok, e := a.store.CanAccessBoard(r.Context(), u.ID, id)
-	if e != nil {
-		a.log.Error("access check", "err", e)
-	}
-	if !ok {
-		writeError(w, 403, "forbidden")
-		return
-	}
+func (a *api) handleGetBoard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	b, err := a.store.GetBoard(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -198,41 +181,13 @@ func (a *api) handleMoveBoard(w http.ResponseWriter, r *http.Request) {
 	a.bus.Publish(Event{Type: "board.moved", Entity: "board", BoardID: id, Payload: map[string]any{"id": id, "new_index": req.NewIndex}})
 }
 
-func (a *api) handleBoardEvents(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	if u, errU := a.currentUser(r); errU == nil {
-		ok, e := a.store.CanAccessBoard(r.Context(), u.ID, id)
-		if e != nil {
-			a.log.Error("access check", "err", e)
-		}
-		if !ok {
-			writeError(w, 403, "forbidden")
-			return
-		}
-	}
+func (a *api) handleBoardEvents(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	a.bus.ServeSSE(w, r, id)
 }
 
-func (a *api) handleGetBoardFull(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	if u, errU := a.currentUser(r); errU == nil {
-		ok, e := a.store.CanAccessBoard(r.Context(), u.ID, id)
-		if e != nil {
-			a.log.Error("access check", "err", e)
-		}
-		if !ok {
-			writeError(w, 403, "forbidden")
-			return
-		}
-	}
+func (a *api) handleGetBoardFull(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	board, err := a.store.GetBoard(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -264,34 +219,17 @@ func (a *api) handleGetBoardFull(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/boards/{id}/members
-func (a *api) handleBoardMembers(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	u, errU := a.currentUser(r)
-	if errU != nil {
-		writeError(w, 401, "unauthorized")
-		return
-	}
-	ok, e := a.store.CanAccessBoard(r.Context(), u.ID, id)
-	if e != nil {
-		a.log.Error("access check", "err", e)
-	}
-	if !ok {
-		writeError(w, 403, "forbidden")
-		return
-	}
+func (a *api) handleBoardMembers(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	users, e2 := a.store.BoardMembers(r.Context(), id)
 	if e2 != nil {
 		a.log.Error("board members", "err", e2)
 		writeError(w, 500, "internal error")
 		return
 	}
-	if len(users) == 0 && u != nil {
+	if len(users) == 0 {
 		// ensure at least board requester can assign to self
-		users = []User{*u}
+		users = []User{s.user}
 	}
 	writeJSON(w, 200, users)
 }

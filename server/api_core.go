@@ -5,9 +5,11 @@ import (
 	"io"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,12 +21,13 @@ type api struct {
 	log   *slog.Logger
 	bus   *EventBus
 	// rate limiting buckets per IP:key
-	rlMu sync.Mutex
-	rl   map[string]*rateBucket
-	// dev password reset tokens (in-memory)
+	rlMu      sync.Mutex
+	rl        map[string]*rateBucket
+	nextPrune time.Time
+	// password reset tokens (in-memory)
 	prMu  sync.Mutex
 	prTok map[string]resetReq
-	// dev email verification tokens (in-memory)
+	// email verification tokens (in-memory)
 	evMu  sync.Mutex
 	evTok map[string]verifyReq
 }
@@ -42,6 +45,14 @@ func (a *api) allow(ip, key string, max int, window time.Duration) bool {
 	now := time.Now()
 	rk := ip + ":" + key
 	a.rlMu.Lock()
+	if !now.Before(a.nextPrune) {
+		for k, b := range a.rl {
+			if !now.Before(b.resetAt) {
+				delete(a.rl, k)
+			}
+		}
+		a.nextPrune = now.Add(time.Minute)
+	}
 	b, ok := a.rl[rk]
 	if !ok || now.After(b.resetAt) {
 		b = &rateBucket{count: 0, resetAt: now.Add(window)}
@@ -58,7 +69,11 @@ func (a *api) allow(ip, key string, max int, window time.Duration) bool {
 
 func (a *api) withRateLimit(name string, max int, window time.Duration, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := r.RemoteAddr
+		// Strip the ephemeral source port. Do not trust client-supplied proxy headers.
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
 		if !a.allow(ip, name, max, window) {
 			writeError(w, 429, "too many requests")
 			return
@@ -75,7 +90,13 @@ type resetReq struct {
 func (a *api) putResetToken(email, token string, ttl time.Duration) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	a.prTok[token] = resetReq{Email: email, ExpiresAt: time.Now().Add(ttl)}
+	now := time.Now()
+	for key, item := range a.prTok {
+		if !now.Before(item.ExpiresAt) || strings.EqualFold(item.Email, email) {
+			delete(a.prTok, key)
+		}
+	}
+	a.prTok[token] = resetReq{Email: email, ExpiresAt: now.Add(ttl)}
 }
 
 func (a *api) takeResetToken(token string) (string, bool) {
@@ -93,7 +114,7 @@ func (a *api) takeResetToken(token string) (string, bool) {
 	return req.Email, true
 }
 
-// email verification token storage (dev)
+// email verification token storage
 type verifyReq struct {
 	Email     string
 	ExpiresAt time.Time
@@ -102,7 +123,13 @@ type verifyReq struct {
 func (a *api) putVerifyToken(email, token string, ttl time.Duration) {
 	a.evMu.Lock()
 	defer a.evMu.Unlock()
-	a.evTok[token] = verifyReq{Email: email, ExpiresAt: time.Now().Add(ttl)}
+	now := time.Now()
+	for key, item := range a.evTok {
+		if !now.Before(item.ExpiresAt) || strings.EqualFold(item.Email, email) {
+			delete(a.evTok, key)
+		}
+	}
+	a.evTok[token] = verifyReq{Email: email, ExpiresAt: now.Add(ttl)}
 }
 func (a *api) takeVerifyToken(token string) (string, bool) {
 	a.evMu.Lock()
@@ -119,6 +146,29 @@ func (a *api) takeVerifyToken(token string) (string, bool) {
 	return req.Email, true
 }
 
+// Build links only from operator configuration, never from the request Host.
+func accountOrigin() string {
+	raw := getenv("PUBLIC_BASE_URL", "")
+	if raw == "" {
+		if domain := getenv("RAILWAY_PUBLIC_DOMAIN", ""); domain != "" {
+			raw = "https://" + domain
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	local := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+	if u.Scheme != "https" && !(local && u.Scheme == "http") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func mailReady() bool {
+	return accountOrigin() != "" && getenv("SMTP_HOST", "") != "" && getenv("SMTP_PORT", "") != "" && getenv("SMTP_FROM", "") != ""
+}
+
 // sendEmail sends a plain-text email via SMTP if SMTP_* env vars are configured.
 // Required: SMTP_HOST, SMTP_PORT, SMTP_FROM. Optional: SMTP_USERNAME, SMTP_PASSWORD.
 func (a *api) sendEmail(to, subject, body string) error {
@@ -126,7 +176,7 @@ func (a *api) sendEmail(to, subject, body string) error {
 	port := getenv("SMTP_PORT", "")
 	from := getenv("SMTP_FROM", "")
 	if host == "" || port == "" || from == "" {
-		return nil // not configured; treat as no-op in dev
+		return http.ErrNotSupported
 	}
 	// normalize From: remove wrapping quotes if present in env
 	from = strings.Trim(from, "\"'")
@@ -168,10 +218,7 @@ func (a *api) sendEmail(to, subject, body string) error {
 		body + "\r\n"
 	err := smtp.SendMail(addr, auth, envelopeFrom, []string{to}, []byte(msg))
 	if err != nil {
-		a.log.Error("smtp send failed", "err", err)
-	}
-	if err == nil {
-		a.log.Info("smtp sent", "to", to, "subject", subject)
+		a.log.Error("smtp send failed")
 	}
 	return err
 }
@@ -209,7 +256,10 @@ func (a *api) sessionTTL() time.Duration {
 	}
 	return 14 * 24 * time.Hour
 }
-func (a *api) secureCookie() bool { return getenv("COOKIE_SECURE", "false") == "true" }
+func secureCookies() bool {
+	return getenv("RAILWAY_ENVIRONMENT_ID", "") != "" || getenv("RAILWAY_PUBLIC_DOMAIN", "") != "" ||
+		strings.EqualFold(getenv("COOKIE_SECURE", "false"), "true") || strings.HasPrefix(getenv("PUBLIC_BASE_URL", ""), "https://")
+}
 func (a *api) sameSite() http.SameSite {
 	switch strings.ToLower(getenv("COOKIE_SAMESITE", "lax")) {
 	case "strict":
@@ -227,7 +277,7 @@ func (a *api) setSessionCookie(w http.ResponseWriter, token string, expires time
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.secureCookie(),
+		Secure:   secureCookies(),
 		SameSite: a.sameSite(),
 		Expires:  expires,
 		MaxAge:   int(time.Until(expires).Seconds()),
@@ -239,7 +289,7 @@ func (a *api) clearSessionCookie(w http.ResponseWriter) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.secureCookie(),
+		Secure:   secureCookies(),
 		SameSite: a.sameSite(),
 		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
@@ -285,12 +335,28 @@ func (a *api) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Match the browser's origin checks without requiring a custom header on native clients.
+func withBrowserSecurity(next http.Handler) http.Handler {
+	protected := http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'")
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/share/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		protected.ServeHTTP(w, r)
+	})
+}
+
 func withLogging(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sw := &statusWriter{ResponseWriter: w, status: 200}
 		start := time.Now()
 		next.ServeHTTP(sw, r)
-		log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "dur_ms", time.Since(start).Milliseconds())
+		log.Info("http", "method", r.Method, "route", r.Pattern, "status", sw.status, "dur_ms", time.Since(start).Milliseconds())
 	})
 }
 

@@ -6,7 +6,7 @@
 
 <p>
    <a href="https://www.postgresql.org/" target="_blank"><img alt="Postgres" src="https://img.shields.io/badge/Postgres-16-4169E1?logo=postgresql&logoColor=white"></a>
-   <img alt="Go" src="https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white">
+   <img alt="Go" src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white">
    <img alt="License" src="https://img.shields.io/badge/License-MIT-green">
    <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
 </p>
@@ -46,7 +46,7 @@ Trellolite — учебный и референс‑проект, демонст
 
 ## Стек 🧰
 
-- Backend: Go 1.21+ (net/http, database/sql, pgx v5), логирование через slog
+- Backend: Go 1.25+ (net/http, database/sql, pgx v5), логирование через slog
 - DB: Postgres 16
 - Frontend: ванильные HTML/CSS/JS + EventSource (SSE), HTML5 Drag and Drop, i18n
 - Runtime: Docker Compose, multi‑stage сборка
@@ -136,13 +136,13 @@ Trellolite использует cookie‑сессии. Неавторизова�
 - GET /api/auth/oauth/github/callback — коллбэк OAuth
  - GET /api/auth/oauth/google/start — начало OAuth
  - GET /api/auth/oauth/google/callback — коллбэк OAuth
- - POST /api/auth/reset — запрос на сброс пароля (dev: magic‑link пишется в логи)
+ - POST /api/auth/reset — запрос на сброс пароля по почте
  - POST /api/auth/reset/confirm — подтверждение сброса по токену
 
 UI:
 - `/web/login.html` содержит форму email+пароль и кнопку «Войти через GitHub» (появляется, если настроен OAuth). Кнопки оформлены единообразно; «Регистрация» и «Забыли пароль?» выглядят как ссылки.
 - В основном интерфейсе слева — панель пользователя (имя/почта, инициалы) и «Выйти». Сайдбар можно свернуть; останется только кнопка‑гамбургер.
-- Ссылка «Забыли пароль?» создаёт dev‑magic‑link: токен выводится в лог сервера; вставьте `#reset=...` в URL страницы входа, чтобы открыть форму ввода нового пароля.
+- Ссылка «Забыли пароль?» отправляет одноразовую ссылку на подтверждённый адрес. После смены пароля старые сеансы завершаются.
 
 Фильтр видимости досок:
 - В шапке списка досок — две отжимаемые кнопки «Мои» и «Группы». Состояние запоминается в localStorage.
@@ -230,6 +230,7 @@ OAuth (GitHub):
 
 OAuth (Google):
 SMTP (для писем подтверждения/сброса):
+- PUBLIC_BASE_URL: HTTPS-адрес без пути, например `https://trellolite.example.org`. По умолчанию берётся `RAILWAY_PUBLIC_DOMAIN`. Для локального теста укажите `http://localhost:8080`.
 - SMTP_HOST / SMTP_PORT
 - SMTP_FROM
 - SMTP_USERNAME / SMTP_PASSWORD (опционально)
@@ -282,11 +283,11 @@ docker compose up -d --build
 
 Кнопка Google появится на странице входа, если провайдер сконфигурирован.
 
-### Rate limiting и dev‑сброс пароля
+### Ограничение запросов и восстановление пароля
 
 Для снижения brute‑force на `/api/auth/register|login|reset|reset/confirm` действует простая in‑memory квота на IP (на dev сервере). В проде замените на внешний middleware/прокси.
 
-Dev‑сброс пароля: POST `/api/auth/reset` логирует magic‑link (токен) в stdout; откройте `/web/login.html#reset={token}` и укажите новый пароль. Для приватности ответ всегда «ok», даже если email не существует.
+Для регистрации и восстановления настройте SMTP и `PUBLIC_BASE_URL`. Для локальной разработки используйте тестовый почтовый сервер. Ссылки действуют 30 минут для подтверждения и 15 минут для сброса, хранятся в памяти экземпляра и не записываются в журналы. На нескольких репликах нужен общий сервис одноразовых токенов.
 
 ## Тёмная/светлая тема 🌗
 

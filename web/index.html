@@ -6,21 +6,22 @@
   <meta name="google-site-verification" content="dlgd_dJjtuNNs_lShQtUtyxGA7JIhrE9iY9RXILDesU">
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
-  <link rel="stylesheet" href="/web/styles.css">
+  <link rel="stylesheet" href="/web/styles.css?v=2">
   <script src="/web/i18n/i18n.js" defer></script>
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
   <header class="topbar" role="banner">
     <div class="tb-left">
-  <button id="btnSidebarToggle" class="btn icon" title="" aria-label="">
+  <button id="btnSidebarToggle" class="btn icon" aria-controls="boardNav" aria-expanded="true" aria-label="Доски">
   <svg aria-hidden="true"><use href="#i-menu" xlink:href="#i-menu"></use></svg>
       </button>
-      <span class="brand">Trellolite</span>
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</span>
     </div>
     <div class="tb-center">
-      <form class="search" role="search" aria-label="" data-t-aria-label="app.search.boards_aria" onsubmit="return false">
-        <input id="q" type="search" placeholder="" data-t-placeholder="app.search.placeholder" autocomplete="off">
+      <form class="search" role="search" aria-label="" data-t-aria-label="app.search.boards_aria">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="q" type="search" aria-controls="boards" data-t-aria-label="app.search.boards_aria" placeholder="Поиск досок" data-t-placeholder="app.search.placeholder" autocomplete="off">
       </form>
     </div>
     <div class="tb-right">
@@ -48,7 +49,7 @@
     </div>
   </header>
   <div id="app">
-  <aside class="sidebar">
+  <aside id="boardNav" class="sidebar" data-t-aria-label="app.sidebar.boards">
       <!-- Блок userbar удален: теперь профиль в верхней шапке -->
       <div class="boards-header">
   <span data-t="app.sidebar.boards">Доски</span>
@@ -65,14 +66,15 @@
         <div class="spacer"></div>
   <button id="btnNewBoard" class="btn icon" title="" data-t-title="app.sidebar.new_board" aria-label="" data-t-aria-label="app.sidebar.new_board"><svg aria-hidden="true"><use href="#i-plus" xlink:href="#i-plus"></use></svg></button>
       </div>
-  <ul id="boards" class="boards"></ul>
+  <p id="boardNotice" class="muted" role="status" hidden></p>
+      <ul id="boards" class="boards"></ul>
       <div class="sidebar-footer">
   <button id="btnGroupsPanel" class="btn" title="" data-t-title="app.sidebar.groups_panel" data-t="app.sidebar.groups_panel">Группы…</button>
       </div>
     </aside>
     <main class="main">
       <div id="boardHeader" class="board-header">
-        <h2 id="boardTitle"></h2>
+        <h2 id="boardTitle" tabindex="-1" aria-live="polite"></h2>
         <div class="spacer"></div>
   <button id="btnBoardGroups" class="btn icon" title="" data-t-title="app.board.access" aria-label="" data-t-aria-label="app.board.access">
           <svg aria-hidden="true"><use href="#i-users" xlink:href="#i-users"></use></svg>
@@ -83,17 +85,22 @@
   <button id="btnDeleteBoard" class="btn icon" title="" data-t-title="app.board.delete" aria-label="" data-t-aria-label="app.board.delete">
           <svg aria-hidden="true"><use href="#i-trash" xlink:href="#i-trash"></use></svg>
         </button>
-  <button id="btnNewList" class="btn icon" title="" data-t-title="app.board.new_list" aria-label="" data-t-aria-label="app.board.new_list">
+  <button id="btnNewList" class="btn icon primary" title="" data-t-title="app.board.new_list" aria-label="" data-t-aria-label="app.board.new_list">
           <svg aria-hidden="true"><use href="#i-plus" xlink:href="#i-plus"></use></svg>
+          <span data-t="app.board.new_list">Новый список</span>
         </button>
+      </div>
+      <div id="emptyBoard" hidden>
+        <p data-t="app.sidebar.empty">Нет доступных досок</p>
+        <button class="btn primary" id="createFirstBoard" data-t="app.sidebar.new_board">Новая доска</button>
       </div>
       <div id="lists" class="lists"></div>
     </main>
   </div>
 
-  <dialog id="dlgBoard">
+  <dialog aria-labelledby="dlgBoardHeading" id="dlgBoard">
     <form id="formBoard" method="dialog">
-      <h3 data-t="app.dialogs.board_new.title">Новая доска</h3>
+      <h3 id="dlgBoardHeading" data-t="app.dialogs.board_new.title">Новая доска</h3>
       <label><span data-t="app.dialogs.board_new.name">Название</span>
         <input name="title" required maxlength="200">
       </label>
@@ -110,9 +117,9 @@
     </form>
   </dialog>
 
-  <dialog id="dlgList">
+  <dialog aria-labelledby="dlgListHeading" id="dlgList">
     <form id="formList" method="dialog">
-      <h3 data-t="app.dialogs.list.new">Новый список</h3>
+      <h3 id="dlgListHeading" data-t="app.dialogs.list.new">Новый список</h3>
       <label><span data-t="app.dialogs.list.title">Название</span>
         <input name="title" required maxlength="200">
       </label>
@@ -123,11 +130,11 @@
     </form>
   </dialog>
 
-  <dialog id="dlgCard" class="card-dialog">
+  <dialog aria-labelledby="dlgCardHeading" id="dlgCard" class="card-dialog">
     <div class="card-dialog-container">
       <div class="card-dialog-header">
-        <h2 data-t="app.dialogs.card.new">Новая карточка</h2>
-        <button type="button" class="close-btn" id="btnCloseCardDialog">×</button>
+        <h2 id="dlgCardHeading" data-t="app.dialogs.card.new">Новая карточка</h2>
+        <button type="button" class="close-btn" id="btnCloseCardDialog" data-t-aria-label="app.dialogs.close">×</button>
       </div>
       
       <form id="formCard" class="card-form">
@@ -163,9 +170,9 @@
     </div>
   </dialog>
 
-  <dialog id="dlgCardView">
+  <dialog aria-labelledby="dlgCardViewHeading" id="dlgCardView">
     <div class="dialog-body">
-      <h3 data-t="app.dialogs.card.new">Карточка</h3>
+      <h3 id="dlgCardViewHeading" data-t="app.dialogs.card.edit">Карточка</h3>
       <label><span data-t="app.dialogs.card.title">Заголовок</span>
             <input id="cvTitle" maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.title">
       </label>
@@ -183,7 +190,7 @@
         <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
         <ul id="cvComments"></ul>
         <div class="add-comment">
-          <input id="cvCommentText" placeholder="Написать комментарий..." maxlength="1000">
+          <input id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="1000">
           <button id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
         </div>
       </section>
@@ -194,9 +201,9 @@
     </div>
   </dialog>
 
-  <dialog id="dlgDateTime">
+  <dialog aria-labelledby="dlgDateTimeHeading" id="dlgDateTime">
     <div class="dialog-body">
-      <h3 data-t="app.dialogs.datetime.title">Дата и время</h3>
+      <h3 id="dlgDateTimeHeading" data-t="app.dialogs.datetime.title">Дата и время</h3>
       <div class="dt-header">
         <button class="btn icon" id="dtPrev" title="" data-t-title="app.dialogs.datetime.prev" aria-label="" data-t-aria-label="app.dialogs.datetime.prev">‹</button>
         <div class="dt-month" id="dtMonth"></div>
@@ -219,9 +226,9 @@
     </div>
   </dialog>
 
-  <dialog id="dlgConfirm">
+  <dialog aria-labelledby="dlgConfirmHeading" id="dlgConfirm" aria-describedby="confirmMessage">
     <form id="formConfirm" method="dialog">
-      <h3 data-t="app.dialogs.confirm">Подтверждение</h3>
+      <h3 id="dlgConfirmHeading" data-t="app.dialogs.confirm">Подтверждение</h3>
       <p id="confirmMessage" data-t="app.dialogs.are_you_sure">Вы уверены?</p>
       <menu>
         <button id="btnConfirmCancel" class="btn" value="cancel" data-t="app.dialogs.cancel">Отмена</button>
@@ -230,7 +237,7 @@
     </form>
   </dialog>
 
-  <dialog id="dlgInput">
+  <dialog aria-labelledby="inputTitle" id="dlgInput">
     <form id="formInput" method="dialog">
       <h3 id="inputTitle" data-t="app.dialogs.input.title">Ввод</h3>
       <label>
@@ -244,7 +251,7 @@
     </form>
   </dialog>
 
-  <dialog id="dlgSelect">
+  <dialog aria-labelledby="selectTitle" id="dlgSelect">
     <form id="formSelect" method="dialog">
   <h3 id="selectTitle" data-t="app.dialogs.select.title">Выбор</h3>
       <label>
@@ -258,9 +265,9 @@
     </form>
   </dialog>
 
-  <dialog id="dlgGroups">
+  <dialog aria-labelledby="dlgGroupsHeading" id="dlgGroups">
     <form id="formGroups" method="dialog">
-      <h3 data-t="app.dialogs.groups.title">Доступ доски для групп</h3>
+      <h3 id="dlgGroupsHeading" data-t="app.dialogs.groups.title">Доступ доски для групп</h3>
       <div id="groupsList" class="groups-list"></div>
       <menu>
         <button type="button" value="cancel" class="btn" data-t="app.dialogs.cancel">Отмена</button>
@@ -269,9 +276,9 @@
     </form>
   </dialog>
 
-  <dialog id="dlgMembers">
+  <dialog aria-labelledby="dlgMembersHeading" id="dlgMembers">
     <form id="formMembers" method="dialog">
-  <h3 data-t="app.dialogs.members.title">Участники группы</h3>
+  <h3 id="dlgMembersHeading" data-t="app.dialogs.members.title">Участники группы</h3>
   <div class="field"><input id="userSearch" placeholder="" data-t-placeholder="app.dialogs.members.search"></div>
   <div id="membersStatus"></div>
       <div id="membersList" class="groups-list"></div>
@@ -281,9 +288,9 @@
     </form>
   </dialog>
 
-  <dialog id="dlgGroupsPanel">
+  <dialog aria-labelledby="dlgGroupsPanelHeading" id="dlgGroupsPanel">
     <form id="formGroupsPanel" method="dialog">
-      <h3 data-t="app.sidebar.groups">Группы</h3>
+      <h3 id="dlgGroupsPanelHeading" data-t="app.sidebar.groups">Группы</h3>
       <div id="groupsPanelList" class="groups-list"></div>
       <menu>
         <button type="button" value="cancel" class="btn" data-t="app.dialogs.close">Закрыть</button>
@@ -291,9 +298,9 @@
     </form>
   </dialog>
 
-  <dialog id="dlgColor">
+  <dialog aria-labelledby="dlgColorHeading" id="dlgColor">
     <form id="formColor" method="dialog">
-      <h3 data-t="app.dialogs.color.title">Цвет</h3>
+      <h3 id="dlgColorHeading" data-t="app.dialogs.color.title">Цвет</h3>
       <div class="color-grid">
         <button type="button" class="swatch" data-color="" title="" data-t-title="app.dialogs.color.none"></button>
         <button type="button" class="swatch" data-color="#ef4444" style="--c:#ef4444" title="" data-t-title="app.dialogs.color.red"></button>
@@ -375,6 +382,6 @@
     </symbol>
   </svg>
 
-  <script src="/web/app.js" defer></script>
+  <script src="/web/app.js?v=2" defer></script>
 </body>
 </html>

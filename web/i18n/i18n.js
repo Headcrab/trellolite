@@ -66,6 +66,7 @@
     catch{
       if(L !== FALLBACK){ try{ dict = await fetchJSON(I18N_NS + FALLBACK + '.json'); } catch{} }
     }
+    document.documentElement.lang = L;
     store.lang = L; store.dict = dict || {}; store.ready = true;
     store.listeners.forEach(fn => { try{ fn(); }catch{} });
     return store.dict;

@@ -4,45 +4,97 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-t="home.title">Trellolite — лёгкая канбан-доска</title>
-  <link rel="stylesheet" href="/web/styles.css">
+  <link rel="stylesheet" href="/web/styles.css?v=2">
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/web/favicon.png">
   <style>
-    .hero{ max-width:960px; margin:0 auto; padding:48px 16px; text-align:center }
-    .hero h1{ font-size:32px; margin:0 0 10px 0 }
-    .hero p{ color: var(--muted); margin: 0 0 22px 0 }
-    .cta{ display:flex; gap:12px; justify-content:center; margin:18px 0 6px }
-    .features{ display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; max-width:960px; margin:24px auto; padding:0 16px }
-    .feat{ background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; text-align:left }
-    .feat h3{ margin:0 0 6px 0; font-size:16px }
-    .foot{ text-align:center; color:var(--muted); margin:18px 0 48px }
-    @media(max-width: 760px){ .features{ grid-template-columns:1fr } }
+    .landing{ max-width:1160px; padding:0 clamp(20px,5vw,64px); margin:auto; }
+    .masthead,.foot{ display:flex; align-items:center; justify-content:space-between; gap:16px; padding:24px 0; }
+    .landing .btn{ display:inline-flex; align-items:center; justify-content:center; gap:12px; min-height:42px; padding:9px 18px; font-weight:600; text-decoration:none; }
+    .hero{ display:grid; grid-template-columns: 1fr 1.28fr; align-items:center; gap:6%; padding:clamp(32px,7vw,98px) 0; }
+    .hero h1{ margin:0; font-size:clamp(36px,4vw,54px); letter-spacing:-.045em; line-height:1.07; text-wrap:balance; }
+    .hero p{ color:var(--muted); font-size:17px; margin:20px 0 28px; }
+    .hero .btn{ font-size:16px; min-height:48px; }
+    .preview{ padding:clamp(12px,1.6vw,22px); border-radius:20px; background:color-mix(in srgb,var(--accent) 9%,var(--bg)); box-shadow:0 16px 42px -20px #20407544; }
+    .preview strong{ font-size:18px; }
+    .lanes,.features{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+    .lanes{ margin-top:18px; }
+    .lanes b{ display:flex; align-items:center; gap:6px; font-size:13px; }
+    .lanes b::before{ content:""; width:8px; height:8px; border-radius:50%; background:var(--dot); flex:none; }
+    .ticket{ margin-top:10px; padding:12px; border-radius:10px; background:var(--card); font-weight:500; box-shadow:0 2px 4px #14243812; }
+    .ticket small{ display:grid; place-content:center; width:24px; height:24px; margin-top:12px; border-radius:50%; background:color-mix(in srgb,var(--dot) 20%,var(--card)); }
+    .features{ gap:clamp(20px,4vw,54px); padding:34px 0; border-block:1px solid var(--border); }
+    .features h2{ margin:0; font-size:17px; line-height:1.35; }
+    .features p{ color:var(--muted); margin:8px 0 0; }
+    .foot a{ font-size:13px; margin:0; }
+    @media(max-width:920px){
+      .hero{ grid-template-columns:1fr; gap:32px; }
+      .landing{ max-width:670px; }
+      .features{ grid-template-columns:1fr; }
+    }
+    @media(max-width:520px){
+      .lanes{ gap:6px; }
+      .ticket{ font-size:12px; line-height:1.4; padding:8px; overflow-wrap:anywhere; }
+      .lanes b{ font-size:11px; gap:4px; }
+      .lanes b::before{ width:6px; height:6px; }
+      .foot{ flex-wrap:wrap; }
+      .hero h1{ font-size:clamp(30px,8.4vw,36px); }
+      .hero p{ font-size:16px; }
+      .masthead{ padding:16px 0; }
+    }
   </style>
 </head>
-<body>
-  <main class="hero">
-    <h1 data-t="home.h1">Trellolite</h1>
-    <p data-t="home.subtitle">Простая, быстрая и приватная канбан‑доска для личных проектов и команд. Без лишнего шума — только задачи, списки и взаимодействие.</p>
-    <div class="cta">
-      <a class="btn primary" href="/web/register.html" data-t="home.register">Регистрация</a>
-      <a class="btn" href="/web/login.html" data-t="home.login">Войти</a>
+<body class="landing">
+  <header class="masthead">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</span>
+    <a class="btn" href="/web/login.html" data-t="home.login">Войти</a>
+  </header>
+  <main>
+    <div class="hero">
+      <div>
+        <h1 data-t="home.h1">Канбан для команды и личных проектов</h1>
+        <p data-t="home.subtitle">Разложите задачи по спискам, назначьте исполнителей и обсуждайте детали прямо в карточках.</p>
+        <a class="btn primary" href="/web/register.html" data-t="home.register">Создать аккаунт</a>
+      </div>
+      <div class="preview" aria-hidden="true">
+        <strong data-t="home.demo.title">Запуск сайта</strong>
+        <div class="lanes">
+          <div style="--dot:#5281f0">
+            <b data-t="home.demo.todo">План</b>
+            <div class="ticket"><span data-t="home.demo.task1">Тексты для блога</span><small>MK</small></div>
+            <div class="ticket" data-t="home.demo.task2">План работ</div>
+          </div>
+          <div style="--dot:#e39523">
+            <b data-t="home.demo.active">В работе</b>
+            <div class="ticket"><span data-t="home.demo.task3">Главная страница</span><small>AS</small></div>
+          </div>
+          <div style="--dot:#17a277">
+            <b data-t="home.demo.done">Готово</b>
+            <div class="ticket" data-t="home.demo.task4">Выбор шрифта</div>
+            <div class="ticket"><span data-t="home.demo.task5">Макет сайта</span><small>MK</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="features">
+      <section>
+        <h2 data-t="home.features.simplicity.title">Порядок на доске</h2>
+        <p data-t="home.features.simplicity.text">Перетаскивайте карточки между списками и объединяйте подзадачи.</p>
+      </section>
+      <section>
+        <h2 data-t="home.features.live.title">Обновления в реальном времени</h2>
+        <p data-t="home.features.live.text">Изменения видны участникам сразу, без перезагрузки страницы.</p>
+      </section>
+      <section>
+        <h2 data-t="home.features.access.title">Доступ по группам</h2>
+        <p data-t="home.features.access.text">Выбирайте, какие группы могут работать с каждой доской.</p>
+      </section>
     </div>
   </main>
-  <section class="features">
-    <div class="feat">
-      <h3 data-t="home.features.simplicity.title">Канбан без сложностей</h3>
-      <p data-t="home.features.simplicity.text">Доски, списки, карточки, комментарии. Всё, что нужно — ничего лишнего.</p>
-    </div>
-    <div class="feat">
-      <h3 data-t="home.features.live.title">Живые обновления</h3>
-      <p data-t="home.features.live.text">Обновления в реальном времени через SSE. Совместная работа без перезагрузок.</p>
-    </div>
-    <div class="feat">
-      <h3 data-t="home.features.access.title">Лёгкий доступ</h3>
-      <p data-t="home.features.access.text">OAuth, группы, разграничение прав. Работает на любом устройстве.</p>
-    </div>
-  </section>
-  <p class="foot"><a class="link-privacy" href="/privacy" data-t="home.privacy">Политика конфиденциальности</a> · <a class="link-privacy" href="/about" data-t="home.about">О проекте</a></p>
-
+  <footer class="foot">
+    <a class="link-privacy" href="/privacy" data-t="home.privacy">Политика конфиденциальности</a>
+    <a class="link-privacy" href="/about" data-t="home.about">О проекте</a>
+  </footer>
   <script src="/web/i18n/i18n.js" defer></script>
 </body>
 </html>

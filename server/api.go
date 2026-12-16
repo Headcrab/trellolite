@@ -11,7 +11,7 @@ import (
 
 func (a *api) routes(mux *http.ServeMux) {
 	// Auth endpoints
-	mux.HandleFunc("POST /api/auth/register", a.withRateLimit("auth", 20, time.Minute, a.handleRegister))
+	mux.HandleFunc("POST /api/auth/register", a.withRateLimit("register", 20, time.Minute, a.handleRegister))
 	mux.HandleFunc("POST /api/auth/login", a.withRateLimit("auth", 30, time.Minute, a.handleLogin))
 	mux.HandleFunc("POST /api/auth/logout", a.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", a.handleMe)
@@ -24,40 +24,39 @@ func (a *api) routes(mux *http.ServeMux) {
 	// Profile / self-update
 	mux.HandleFunc("PATCH /api/me", a.requireAuth(a.handleUpdateMe))
 
-	// Dev password reset (magic link in logs)
+	// Account email links
 	mux.HandleFunc("POST /api/auth/reset", a.withRateLimit("auth_reset", 10, time.Minute, a.handleResetRequest))
-	mux.HandleFunc("POST /api/auth/reset/confirm", a.withRateLimit("auth_reset", 20, time.Minute, a.handleResetConfirm))
+	mux.HandleFunc("POST /api/auth/reset/confirm", a.withRateLimit("auth_reset_confirm", 20, time.Minute, a.handleResetConfirm))
 	mux.HandleFunc("POST /api/auth/verify/confirm", a.withRateLimit("auth_verify", 20, time.Minute, a.handleVerifyConfirm))
 
 	mux.HandleFunc("GET /api/health", a.handleHealth)
 	mux.HandleFunc("GET /api/boards", a.handleListBoards)
 	mux.HandleFunc("POST /api/boards", a.requireAuth(a.handleCreateBoard))
-	mux.HandleFunc("GET /api/boards/{id}", a.requireAuth(a.handleGetBoard))
-	mux.HandleFunc("GET /api/boards/{id}/full", a.requireAuth(a.handleGetBoardFull))
-	mux.HandleFunc("GET /api/boards/{id}/events", a.requireAuth(a.handleBoardEvents))
-	mux.HandleFunc("GET /api/boards/{id}/members", a.requireAuth(a.handleBoardMembers))
+	mux.HandleFunc("GET /api/boards/{id}", a.withBoardAccess(boardResourceID, a.handleGetBoard))
+	mux.HandleFunc("GET /api/boards/{id}/full", a.withBoardAccess(boardResourceID, a.handleGetBoardFull))
+	mux.HandleFunc("GET /api/boards/{id}/events", a.withBoardAccess(boardResourceID, a.handleBoardEvents))
+	mux.HandleFunc("GET /api/boards/{id}/members", a.withBoardAccess(boardResourceID, a.handleBoardMembers))
 	mux.HandleFunc("PATCH /api/boards/{id}", a.requireAuth(a.handleUpdateBoard))
 	mux.HandleFunc("POST /api/boards/{id}/move", a.requireAuth(a.handleMoveBoard))
 	mux.HandleFunc("DELETE /api/boards/{id}", a.requireAuth(a.handleDeleteBoard))
 
-	mux.HandleFunc("GET /api/boards/{id}/lists", a.requireAuth(a.handleListsByBoard))
-	mux.HandleFunc("POST /api/boards/{id}/lists", a.requireAuth(a.handleCreateList))
-	mux.HandleFunc("PATCH /api/lists/{id}", a.requireAuth(a.handleUpdateList))
-	mux.HandleFunc("POST /api/lists/{id}/move", a.requireAuth(a.handleMoveList))
-	mux.HandleFunc("DELETE /api/lists/{id}", a.requireAuth(a.handleDeleteList))
+	mux.HandleFunc("GET /api/boards/{id}/lists", a.withBoardAccess(boardResourceID, a.handleListsByBoard))
+	mux.HandleFunc("POST /api/boards/{id}/lists", a.withBoardAccess(boardResourceID, a.handleCreateList))
+	mux.HandleFunc("PATCH /api/lists/{id}", a.withBoardAccess(listResourceID, a.handleUpdateList))
+	mux.HandleFunc("POST /api/lists/{id}/move", a.withBoardAccess(listResourceID, a.handleMoveList))
+	mux.HandleFunc("DELETE /api/lists/{id}", a.withBoardAccess(listResourceID, a.handleDeleteList))
 
-	mux.HandleFunc("GET /api/lists/{id}/cards", a.requireAuth(a.handleCardsByList))
-	mux.HandleFunc("POST /api/lists/{id}/cards", a.requireAuth(a.handleCreateCard))
-	mux.HandleFunc("PATCH /api/cards/{id}", a.requireAuth(a.handleUpdateCard))
-	mux.HandleFunc("DELETE /api/cards/{id}", a.requireAuth(a.handleDeleteCard))
-	mux.HandleFunc("POST /api/cards/{id}/move", a.requireAuth(a.handleMoveCard))
+	mux.HandleFunc("GET /api/lists/{id}/cards", a.withBoardAccess(listResourceID, a.handleCardsByList))
+	mux.HandleFunc("POST /api/lists/{id}/cards", a.withBoardAccess(listResourceID, a.handleCreateCard))
+	mux.HandleFunc("PATCH /api/cards/{id}", a.withBoardAccess(cardResourceID, a.handleUpdateCard))
+	mux.HandleFunc("DELETE /api/cards/{id}", a.withBoardAccess(cardResourceID, a.handleDeleteCard))
+	mux.HandleFunc("POST /api/cards/{id}/move", a.withBoardAccess(cardResourceID, a.handleMoveCard))
 
-	mux.HandleFunc("GET /api/cards/{id}/comments", a.requireAuth(a.handleCommentsByCard))
-	mux.HandleFunc("POST /api/cards/{id}/comments", a.requireAuth(a.handleAddComment))
+	mux.HandleFunc("GET /api/cards/{id}/comments", a.withBoardAccess(cardResourceID, a.handleCommentsByCard))
+	mux.HandleFunc("POST /api/cards/{id}/comments", a.withBoardAccess(cardResourceID, a.handleAddComment))
 
 	// Share links
-	mux.HandleFunc("POST /api/cards/{id}/share", a.requireAuth(a.handleCreateOrGetShare))
-	mux.HandleFunc("GET /api/cards/{id}/share", a.requireAuth(a.handleCreateOrGetShare))
+	mux.HandleFunc("POST /api/cards/{id}/share", a.withBoardAccess(cardResourceID, a.handleCreateOrGetShare))
 
 	// Public: view shared card by token
 	mux.HandleFunc("GET /share/{token}", a.handlePublicSharePage)

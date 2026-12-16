@@ -110,7 +110,7 @@
           try { const data = await res.json(); if (data && data.error) msg = data.error; } catch {}
           throw new Error(msg);
         }
-  showError(window.t ? t('auth.register.post_reg') : 'Почта указана. Проверьте логи сервера для dev‑ссылки подтверждения (или подождите письмо в прода). После подтверждения зайдите на страницу входа.');
+  showError(window.t ? t('auth.register.post_reg') : 'Проверьте почту и подтвердите адрес по ссылке из письма. Затем войдите в аккаунт.');
       } catch (err){
   showError(err.message || (window.t ? t('auth.login.network_error') : 'Ошибка сети'));
       } finally {

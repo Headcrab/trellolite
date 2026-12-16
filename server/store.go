@@ -363,13 +363,19 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 }
 
 func (s *Store) CreateCard(ctx context.Context, listID int64, title, description string, isMD bool) (Card, error) {
+	return s.createCard(ctx, listID, title, description, isMD, nil)
+}
+
+func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64) (Card, error) {
 	var next int64 = 1000
 	_ = s.db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from cards where list_id=$1`, listID).Scan(&next)
 	var c Card
 	err := s.db.QueryRowContext(ctx,
-		`insert into cards(list_id, title, description, pos, description_is_md) values($1,$2,$3,$4,$5)
+		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id)
+     select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0)
+     where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
 	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false)`,
-		listID, title, description, next, isMD).
+		listID, title, description, next, isMD, parentID).
 		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD)
 	return c, err
 }
@@ -721,7 +727,7 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	var u User
 	err := s.db.QueryRowContext(ctx, `select u.id, u.email, u.name, coalesce(u.avatar_url,''), u.is_active, u.is_admin, coalesce(u.email_verified,false), coalesce(u.lang,''), u.created_at
 		from sessions s join users u on u.id=s.user_id
-		where s.token=$1 and s.expires_at > now()`, token).
+		where s.token=$1 and s.expires_at > now() and u.is_active`, token).
 		Scan(&u.ID, &u.Email, &u.Name, &u.AvatarURL, &u.IsActive, &u.IsAdmin, &u.EmailVerified, &u.Lang, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -759,11 +765,11 @@ func (s *Store) UpdateUserPasswordByEmail(ctx context.Context, email, newPasswor
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `update users set password_hash=$1 where lower(email)=lower($2)`, string(hash), email)
-	if err != nil {
-		return err
-	}
-	return nil
+	// Revoke existing sessions atomically, using the exact address on file.
+	_, err = s.db.ExecContext(ctx, `with changed as (
+    update users set password_hash=$1 where email=$2 and email_verified and is_active returning id
+ ) delete from sessions where user_id in (select id from changed)`, string(hash), email)
+	return err
 }
 
 // AdminUpdateUser updates a user's basic fields by id. Fields left nil are not changed.
@@ -834,15 +840,15 @@ func (s *Store) MarkEmailVerified(ctx context.Context, email string) error {
 	if strings.TrimSpace(email) == "" {
 		return nil
 	}
-	_, err := s.db.ExecContext(ctx, `update users set email_verified=true where lower(email)=lower($1)`, email)
+	_, err := s.db.ExecContext(ctx, `update users set email_verified=true where email=$1`, email)
 	return err
 }
 
 // get user by email (without password hash)
 func (s *Store) userByEmail(ctx context.Context, email string) (User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `select id, email, name, coalesce(avatar_url,''), is_active, is_admin, created_at from users where lower(email)=lower($1)`, email).
-		Scan(&u.ID, &u.Email, &u.Name, &u.AvatarURL, &u.IsActive, &u.IsAdmin, &u.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `select id, email, name, coalesce(avatar_url,''), is_active, is_admin, created_at, email_verified from users where lower(email)=lower($1)`, email).
+		Scan(&u.ID, &u.Email, &u.Name, &u.AvatarURL, &u.IsActive, &u.IsAdmin, &u.CreatedAt, &u.EmailVerified)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -858,10 +864,16 @@ func (s *Store) EnsureOAuthUser(ctx context.Context, provider, providerUserID, e
 		where oa.provider=$1 and oa.provider_user_id=$2`, provider, providerUserID).
 		Scan(&u.ID, &u.Email, &u.Name, &u.AvatarURL, &u.IsActive, &u.IsAdmin, &u.CreatedAt)
 	switch {
+	case err == nil && !u.IsActive:
+		return User{}, ErrNotFound
 	case err == nil:
 		return u, nil
 	case !errors.Is(err, sql.ErrNoRows) && err != nil:
 		return User{}, err
+	}
+	// Never link a new identity using an unverified or synthetic address.
+	if email == "" {
+		return User{}, ErrNotFound
 	}
 	// 2) Try find user by email
 	haveUser, err := s.userByEmail(ctx, email)
@@ -883,6 +895,9 @@ func (s *Store) EnsureOAuthUser(ctx context.Context, provider, providerUserID, e
 			return User{}, err
 		}
 	} else {
+		if !haveUser.IsActive || !haveUser.EmailVerified {
+			return User{}, ErrNotFound
+		}
 		u = haveUser
 	}
 	// 3) Link oauth account (ignore duplicate unique constraint)
@@ -952,12 +967,12 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 		idx++
 	}
 	if assigneeUserID != nil {
-		set = append(set, fmt.Sprintf("assignee_user_id=$%d", idx))
+		set = append(set, fmt.Sprintf("assignee_user_id=nullif($%d::bigint,0)", idx))
 		args = append(args, *assigneeUserID)
 		idx++
 	}
 	if parentID != nil {
-		set = append(set, fmt.Sprintf("parent_card_id=$%d", idx))
+		set = append(set, fmt.Sprintf("parent_card_id=nullif($%d::bigint,0)", idx))
 		args = append(args, *parentID)
 		idx++
 	}
@@ -1045,11 +1060,12 @@ retry:
 		// Move the card and all its descendants to the target list to preserve hierarchy across lists
 		_, err = tx.ExecContext(ctx, `
 with recursive sub as (
-  select id from cards where id=$1
-  union all
-  select c.id from cards c join sub s on c.parent_card_id = s.id
+  select id from cards where id=$1 and list_id=$3
+  union
+  select c.id from cards c join sub s on c.parent_card_id = s.id where c.list_id=$3
 )
-update cards set list_id=$2 where id in (select id from sub)`, cardID, targetList)
+update cards set list_id=$2, parent_card_id=case when id=$1 then null else parent_card_id end
+ where id in (select id from sub)`, cardID, targetList, listID)
 		if err != nil {
 			_ = tx.Rollback()
 			return err

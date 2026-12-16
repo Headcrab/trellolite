@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -32,7 +33,7 @@ func (a *api) setStateCookie(w http.ResponseWriter, state string) {
 		Value:    state,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.secureCookie(),
+		Secure:   secureCookies(),
 		SameSite: a.sameSite(),
 		Expires:  time.Now().Add(5 * time.Minute),
 		MaxAge:   300,
@@ -58,6 +59,15 @@ func (a *api) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "password too short")
 		return
 	}
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	if addr, err := mail.ParseAddress(req.Email); err != nil || addr.Address != req.Email || len(req.Email) > 254 {
+		writeError(w, 400, "invalid email")
+		return
+	}
+	if !mailReady() {
+		writeError(w, 503, "Email registration unavailable: mail is not configured")
+		return
+	}
 	// hash
 	hashBytes, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -71,17 +81,17 @@ func (a *api) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "cannot create user")
 		return
 	}
-	// Email verification: generate token and log magic-link (dev)
+	// Never log the one-use email link.
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
 	tok := base64.RawURLEncoding.EncodeToString(b)
 	a.putVerifyToken(u.Email, tok, 30*time.Minute)
-	host := r.Host
-	// Provide link to login page which will handle #verify=...
-	link := "http://" + host + "/web/login.html#verify=" + tok
-	// Try to send email if SMTP configured
-	_ = a.sendEmail(u.Email, "Подтверждение почты — Trellolite", "Здравствуйте,\n\nПерейдите по ссылке, чтобы подтвердить почту:\n"+link+"\n\nЕсли вы не регистрировались, просто игнорируйте это письмо.")
-	a.log.Info("email verify link (dev)", "email", u.Email, "token", tok, "url", link)
+	link := accountOrigin() + "/web/login.html#verify=" + tok
+	if err := a.sendEmail(u.Email, "Подтверждение почты — Trellolite", "Здравствуйте,\n\nПерейдите по ссылке, чтобы подтвердить почту:\n"+link+"\n\nЕсли вы не регистрировались, просто игнорируйте это письмо."); err != nil {
+		a.takeVerifyToken(tok)
+		writeError(w, 503, "email delivery failed")
+		return
+	}
 	writeJSON(w, 202, map[string]any{"ok": true, "pending_verification": true})
 }
 
@@ -228,7 +238,7 @@ func (a *api) handleGithubCallback(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.secureCookie(),
+		Secure:   secureCookies(),
 		SameSite: a.sameSite(),
 		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
@@ -244,9 +254,6 @@ func (a *api) handleGithubCallback(w http.ResponseWriter, r *http.Request) {
 		a.log.Error("oauth user", "err", err)
 		writeError(w, 502, "oauth error")
 		return
-	}
-	if email == "" { // fallback to noreply if email hidden
-		email = "github-" + gh.ID + "@users.noreply.github.com"
 	}
 	name := strings.TrimSpace(gh.Name)
 	if name == "" {
@@ -337,7 +344,7 @@ func (a *api) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   a.secureCookie(),
+		Secure:   secureCookies(),
 		SameSite: a.sameSite(),
 		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
@@ -355,9 +362,8 @@ func (a *api) handleGoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := gu.Email
-	if email == "" {
-		// Fallback: synthetic email based on sub
-		email = "google-" + gu.Sub + "@users.noreply.google.com"
+	if !gu.EmailVerified {
+		email = ""
 	}
 	name := strings.TrimSpace(gu.Name)
 	if name == "" {
@@ -495,8 +501,8 @@ func (a *api) googleFetchUser(ctx context.Context, token string) (googleUser, er
 	}
 	defer resp.Body.Close()
 	var gu googleUser
-	if err := json.NewDecoder(resp.Body).Decode(&gu); err != nil {
-		return googleUser{}, err
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&gu) != nil || gu.Sub == "" {
+		return googleUser{}, errors.New("invalid google profile")
 	}
 	return gu, nil
 }
@@ -554,8 +560,8 @@ func (a *api) githubFetchUser(ctx context.Context, token string) (ghUser, string
 		Login string `json:"login"`
 		Name  string `json:"name"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&u); err != nil {
-		return ghUser{}, "", err
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&u) != nil || u.ID <= 0 {
+		return ghUser{}, "", errors.New("invalid github profile")
 	}
 	gh := ghUser{ID: strconv.FormatInt(u.ID, 10), Login: u.Login, Name: u.Name}
 	// /user/emails to get verified primary email
@@ -572,7 +578,7 @@ func (a *api) githubFetchUser(ctx context.Context, token string) (ghUser, string
 		Primary  bool   `json:"primary"`
 		Verified bool   `json:"verified"`
 	}
-	if err := json.NewDecoder(resp2.Body).Decode(&emails); err != nil {
+	if resp2.StatusCode != http.StatusOK || json.NewDecoder(resp2.Body).Decode(&emails) != nil {
 		return gh, "", nil
 	}
 	var chosen string
@@ -590,9 +596,6 @@ func (a *api) githubFetchUser(ctx context.Context, token string) (ghUser, string
 			}
 		}
 	}
-	if chosen == "" && len(emails) > 0 {
-		chosen = emails[0].Email
-	}
 	return gh, chosen, nil
 }
 
@@ -606,21 +609,31 @@ func (a *api) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.TrimSpace(req.Email)
-	// Generate token regardless of user existence (no enumeration)
-	b := make([]byte, 24)
-	_, _ = rand.Read(b)
-	tok := base64.RawURLEncoding.EncodeToString(b)
-	a.putResetToken(email, tok, 15*time.Minute)
-	// Log dev magic-link
-	host := r.Host
-	a.log.Info("password reset link (dev)", "email", email, "token", tok, "url", "http://"+host+"/web/login.html#reset="+tok)
+	if !mailReady() {
+		writeError(w, 503, "email recovery unavailable")
+		return
+	}
+	// Send only to the verified address on file. Keep the response generic.
+	if u, err := a.store.userByEmail(r.Context(), email); err == nil && u.IsActive && u.EmailVerified {
+		b := make([]byte, 24)
+		_, _ = rand.Read(b)
+		tok := base64.RawURLEncoding.EncodeToString(b)
+		a.putResetToken(u.Email, tok, 15*time.Minute)
+		link := accountOrigin() + "/web/login.html#reset=" + tok
+		if err := a.sendEmail(u.Email, "Смена пароля Trellolite", "Ссылка действительна 15 минут:\n"+link+"\n\nЕсли вы не запрашивали смену пароля, проигнорируйте это письмо."); err != nil {
+			a.takeResetToken(tok)
+		}
+	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 // POST /api/auth/reset/confirm {token, new_password}
 func (a *api) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Token, NewPassword string }
-	if err := readJSON(w, r, &req); err != nil || strings.TrimSpace(req.Token) == "" || len(req.NewPassword) < 6 {
+	var req struct {
+		Token       string `json:"token"`
+		NewPassword string `json:"new_password"`
+	}
+	if err := readJSON(w, r, &req); err != nil || strings.TrimSpace(req.Token) == "" || len(strings.TrimSpace(req.NewPassword)) < 6 || len(req.NewPassword) > 72 {
 		writeError(w, 400, "invalid payload")
 		return
 	}

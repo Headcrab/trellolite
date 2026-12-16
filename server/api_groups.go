@@ -252,6 +252,10 @@ func (a *api) handleBoardGroupAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "forbidden")
 		return
 	}
+	if member, err := a.store.IsUserInGroup(r.Context(), u.ID, req.GroupID); err != nil || !member {
+		writeError(w, 403, "forbidden")
+		return
+	}
 	if err := a.store.AddBoardToGroup(r.Context(), id, req.GroupID); err != nil {
 		a.log.Error("add board group", "err", err)
 		writeError(w, 500, "internal error")

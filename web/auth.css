@@ -1,17 +1,21 @@
 :root{ --auth-card-w: 380px }
-.auth-page{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px }
-.auth-card{ background: var(--panel); color: var(--ink); padding: 24px; border-radius: 14px; box-shadow: 0 8px 28px rgba(2,6,23,.16), 0 2px 8px rgba(2,6,23,.08); width: min(92vw, var(--auth-card-w)); border:1px solid var(--border) }
+.auth-page{ min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:14px }
+.auth-card{ background: var(--panel); color: var(--ink); padding: clamp(16px,6vw,26px); min-width:0; border-radius: 14px; box-shadow: 0 12px 36px rgba(2,6,23,.08); width: min(92vw, var(--auth-card-w)); border:1px solid var(--border) }
 .auth-card h1{ margin:0 0 6px; font-size: 20px }
 .auth-card p.sub{ margin:0 0 14px; color: var(--muted); font-size: 13px }
 .field{ margin: 12px 0 }
 .field label{ display:block; margin-bottom:6px; font-size: 12px; color: var(--muted) }
 .input-wrap{ position: relative }
-.input{ width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:inherit }
+.input{ width:100%; font:inherit; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--panel); color:inherit }
 .input:focus{ outline:none; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent) }
 .toggle-pass{ position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:var(--muted); cursor:pointer }
-.actions{ display:flex; gap:8px; margin-top:16px; align-items:center }
-.actions-primary .btn{ flex:1 }
-.actions-secondary{ justify-content:space-between; gap:12px }
+.input-wrap:has(.toggle-pass) .input{ padding-right:92px }
+.actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; align-items:center }
+.actions-primary .btn:not([hidden]){ flex:1 0 100%; display:flex; align-items:center; justify-content:center; min-height:44px; font:inherit; font-weight:600 }
+.actions-primary :is(#btnGithub,#btnGoogle){ color:var(--ink); background:var(--panel); border-color:var(--border) }
+.actions-primary :is(#btnGithub,#btnGoogle):hover{ background:var(--hover) }
+@media(max-width:600px){ .input{ font-size:16px } }
+.actions-secondary{ justify-content:space-between; gap:4px }
 .actions-secondary .btn{ flex:0 0 auto; background:transparent; border-color:transparent; color:var(--accent); padding-left:0; padding-right:0; text-align:left }
 .actions-secondary .btn:hover{ text-decoration:underline; background:transparent }
 .actions .btn svg{ flex:0 0 auto }

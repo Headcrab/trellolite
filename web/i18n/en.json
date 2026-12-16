@@ -2,7 +2,7 @@
   "app": {
     "brand": "Trellolite",
     "search": {
-      "placeholder": "Search",
+      "placeholder": "Search boards",
       "boards_aria": "Search boards"
     },
     "theme": {
@@ -16,6 +16,8 @@
       "user_aria": "User menu"
     },
     "sidebar": {
+      "empty": "No boards to display",
+      "no_match": "No matching boards",
       "boards": "Boards",
       "mine": "Mine",
       "groups": "Groups",
@@ -62,7 +64,7 @@
       "confirm": "Confirmation",
       "are_you_sure": "Are you sure?",
       "input": { "title": "Input", "label": "Value" },
-      "select": { "label": "Select" },
+      "select": { "title": "Selection", "label": "Select" },
       "color": {
         "title": "Color",
         "none": "No color",
@@ -110,6 +112,8 @@
         "close": "Close"
       },
       "card": {
+        "edit": "Card",
+        "comment": "Add a comment",
         "new": "New card",
         "title": "Title",
         "description": "Description",
@@ -165,6 +169,8 @@
       "toggle_children": "Toggle children visibility"
     },
     "share": {
+      "confirm": "Anyone with the link can read the card and its comments. Copy a public link?",
+      "clipboard": "Clipboard unavailable",
       "page_title": "Card — public share",
       "footer": "Public page. Data is available only via the link.",
       "not_found": "Link unavailable or removed.",
@@ -174,6 +180,8 @@
     }
   },
   "profile": {
+    "card_title_appearance": "Card title style",
+    "card_title_appearance_hint": "Size and font are saved in this browser.",
     "title": "Profile",
     "back": "Back to boards",
     "name": "Name",
@@ -230,8 +238,8 @@
       "again": "Again",
       "change": "Change password",
       "cancel": "Cancel",
-      "dev_hint": "You are using dev magic-link. Check URL (#reset=...).",
-      "reset_sent": "If such email exists, reset link is generated (see server logs in dev).",
+      "dev_hint": "The password reset link expires after 15 minutes.",
+      "reset_sent": "If the account exists and email delivery is configured, a password reset link will arrive at this address.",
       "token_missing": "Token not found in URL.",
       "passwords_mismatch": "Passwords don't match.",
       "saving": "Saving…",
@@ -250,7 +258,7 @@
       "email_placeholder": "you@example.com",
       "creating": "Creating…",
       "reg_error": "Registration error",
-      "post_reg": "Email provided. Check server logs for dev confirmation link (or wait for email in prod). After confirmation, go to login page.",
+      "post_reg": "Check your email and follow the verification link. Then log in.",
       "need_name": "Enter name.",
       "need_email": "Enter a valid email.",
       "short_pass": "Password must be at least 6 characters."
@@ -366,16 +374,36 @@
   ,
   "home": {
     "title": "Trellolite — a lightweight kanban board",
-    "h1": "Trellolite",
-    "subtitle": "Simple, fast, and private kanban board for personal projects and teams. No noise — just tasks, lists, and collaboration.",
-    "register": "Register",
+    "h1": "Kanban for teams and personal projects",
+    "subtitle": "Organize tasks into lists, assign teammates and discuss the details on each card.",
+    "register": "Create account",
     "login": "Log in",
     "privacy": "Privacy policy",
     "about": "About",
     "features": {
-      "simplicity": {"title": "Kanban without complexity", "text": "Boards, lists, cards, comments. Everything you need — nothing extra."},
-      "live": {"title": "Live updates", "text": "Real-time updates via SSE. Collaboration without reloads."},
-      "access": {"title": "Easy access", "text": "OAuth, groups, access control. Works on any device."}
+      "simplicity": {
+        "title": "Keep work in order",
+        "text": "Drag cards between lists and group related subtasks."
+      },
+      "live": {
+        "title": "Live updates",
+        "text": "See changes as your team makes them, without reloading the page."
+      },
+      "access": {
+        "title": "Group access",
+        "text": "Choose which groups can work on each board."
+      }
+    },
+    "demo": {
+      "title": "Site launch",
+      "todo": "To do",
+      "active": "In progress",
+      "done": "Done",
+      "task1": "Write page copy",
+      "task2": "Check links",
+      "task3": "Build home page",
+      "task4": "Choose a font",
+      "task5": "Approve layout"
     }
   }
 }

@@ -5,25 +5,8 @@ import (
 	"net/http"
 )
 
-func (a *api) handleListsByBoard(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
-	u, errU := a.currentUser(r)
-	if errU != nil {
-		writeError(w, 401, "unauthorized")
-		return
-	}
-	ok, e := a.store.CanAccessBoard(r.Context(), u.ID, id)
-	if e != nil {
-		a.log.Error("access check", "err", e)
-	}
-	if !ok {
-		writeError(w, 403, "forbidden")
-		return
-	}
+func (a *api) handleListsByBoard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	items, err := a.store.ListsByBoard(r.Context(), id)
 	if err != nil {
 		a.log.Error("lists by board", "err", err)
@@ -33,12 +16,8 @@ func (a *api) handleListsByBoard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, items)
 }
 
-func (a *api) handleCreateList(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleCreateList(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var req struct {
 		Title string `json:"title"`
 	}
@@ -59,12 +38,8 @@ func (a *api) handleCreateList(w http.ResponseWriter, r *http.Request) {
 	a.bus.Publish(Event{Type: "list.created", Entity: "list", BoardID: l.BoardID, ListID: &l.ID, Payload: l})
 }
 
-func (a *api) handleUpdateList(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleUpdateList(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var req struct {
 		Title *string `json:"title"`
 		Pos   *int64  `json:"pos"`
@@ -95,12 +70,8 @@ func (a *api) handleUpdateList(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *api) handleDeleteList(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleDeleteList(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	if err := a.store.DeleteList(r.Context(), id); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
@@ -111,18 +82,11 @@ func (a *api) handleDeleteList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-	if bid, e := a.store.BoardIDByList(r.Context(), id); e == nil {
-		aID := id
-		a.bus.Publish(Event{Type: "list.deleted", Entity: "list", BoardID: bid, ListID: &aID, Payload: map[string]any{"id": id}})
-	}
+	a.bus.Publish(Event{Type: "list.deleted", Entity: "list", BoardID: s.boardID, ListID: &id, Payload: map[string]any{"id": id}})
 }
 
-func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, 400, "bad id")
-		return
-	}
+func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request, s boardScope) {
+	id := s.id
 	var req struct {
 		NewIndex      int   `json:"new_index"`
 		TargetBoardID int64 `json:"target_board_id"`
@@ -131,9 +95,10 @@ func (a *api) handleMoveList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid payload")
 		return
 	}
-	var srcBid int64
-	if bid, e := a.store.BoardIDByList(r.Context(), id); e == nil {
-		srcBid = bid
+	srcBid := s.boardID
+	if req.TargetBoardID != 0 && req.TargetBoardID != srcBid && !a.hasBoardAccess(r, s.user.ID, req.TargetBoardID) {
+		writeError(w, 403, "forbidden")
+		return
 	}
 	if err := a.store.MoveList(r.Context(), id, req.TargetBoardID, req.NewIndex); err != nil {
 		if errors.Is(err, ErrNotFound) {

@@ -72,7 +72,7 @@
           <button class="btn primary" id="btnBackToLogin" type="button" data-t="auth.login.cancel">Отмена</button>
         </div>
         <div class="helper small">
-          <span data-t="auth.login.dev_hint">Вы используете dev magic‑link. Проверьте URL (#reset=...).</span>
+          <span data-t="auth.login.dev_hint">Ссылка для смены пароля действует 15 минут.</span>
         </div>
       </form>
     </section>
@@ -167,7 +167,7 @@
       try {
         const res = await fetch('/api/auth/reset', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email }) });
         if (!res.ok) throw new Error('Не удалось отправить ссылку');
-        showError('Если такой email существует, ссылка на сброс сгенерирована (dev: см. логи сервера).');
+        showError('Если адрес подтверждён, на него придёт ссылка для смены пароля.');
       } catch (e){ showError(e.message || 'Ошибка'); }
     }
 

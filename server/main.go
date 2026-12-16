@@ -90,7 +90,7 @@ func main() {
 				Value:    "",
 				Path:     "/",
 				HttpOnly: true,
-				Secure:   getenv("COOKIE_SECURE", "false") == "true",
+				Secure:   secureCookies(),
 				SameSite: http.SameSiteLaxMode,
 				Expires:  time.Unix(0, 0),
 				MaxAge:   -1,
@@ -117,7 +117,7 @@ func main() {
 	api := newAPI(store, log)
 	api.routes(mux)
 
-	srv := &http.Server{Addr: addr, Handler: withLogging(log, mux),
+	srv := &http.Server{Addr: addr, Handler: withLogging(log, withBrowserSecurity(mux)),
 		ReadTimeout: 15 * time.Second, ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
 
