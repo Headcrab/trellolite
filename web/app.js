@@ -276,7 +276,19 @@ async function init(){
   } catch {
     state.user = null; updateUserBar(); location.href = '/web/login.html'; return;
   }
-  await refreshBoards(); bindUI(); setupContextMenu();
+  // Links from analytics target only boards returned by the normal access check.
+  const params = new URLSearchParams(location.search);
+  const targetBoard = Number(params.get('board'));
+  if(targetBoard > 0){
+    scopeMineBtn.setAttribute('aria-pressed', 'true');
+    scopeGroupsBtn.setAttribute('aria-pressed', 'true');
+  }
+  await refreshBoards(targetBoard); bindUI(); setupContextMenu();
+  if(targetBoard > 0 && targetBoard === state.currentBoardId && params.has('card')){
+    const cardID = Number(params.get('card'));
+    const card = [...state.cards.values()].flat().find(c => c.id === cardID);
+    if(card) openCard(card);
+  }
   el('createFirstBoard').addEventListener('click', () => els.btnNewBoard.click());
 }
 
@@ -1073,6 +1085,8 @@ function updateBoardHeaderActions(){
   const enabled = !!state.currentBoardId;
   el('emptyBoard').hidden = enabled;
   el('boardHeader').hidden = !enabled;
+  if(enabled) el('btnAnalytics').href = '/web/analytics.html?board=' + state.currentBoardId;
+  else el('btnAnalytics').removeAttribute('href');
   const btns = [document.getElementById('btnBoardGroups'), els.btnRenameBoard, els.btnDeleteBoard, els.btnNewList];
   const board = state.boards.find(b => b.id === state.currentBoardId) || null;
   const isOwner = !!(state.user && board && board.created_by && state.user.id === board.created_by);
@@ -1122,7 +1136,7 @@ function renderBoardsList(){
   updateBoardHeaderActions();
 }
 
-async function refreshBoards(){
+async function refreshBoards(preferredBoard){
   // Определяем область на основе переключателей
   const mineOn = (document.getElementById('scopeMine')?.getAttribute('aria-pressed')==='true');
   const groupsOn = (document.getElementById('scopeGroups')?.getAttribute('aria-pressed')==='true');
@@ -1141,7 +1155,7 @@ async function refreshBoards(){
   // Ensure selection exists
   const ids = new Set((state.boards||[]).map(b=>b.id));
   if(!state.currentBoardId || !ids.has(state.currentBoardId)){
-    if(state.boards && state.boards.length){ await openBoard(state.boards[0].id); }
+    if(state.boards && state.boards.length){ await openBoard(ids.has(preferredBoard) ? preferredBoard : state.boards[0].id); }
     else {
       state.currentBoardId = null; els.boardTitle.title = els.boardTitle.textContent = ''; els.lists.innerHTML = '';
       if(sse){ sse.close(); sse = null; }

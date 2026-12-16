@@ -116,6 +116,12 @@ ul{list-style:none; padding:0; margin:0}
 #boards li.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .main{display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden}
 .board-header{display:flex; align-items:center; gap:6px; padding:14px 16px; border-bottom:1px solid var(--border); background:var(--panel)}
+#btnAnalytics{ text-decoration:none }
+#btnAnalytics span{ display:none }
+@media(min-width:961px){
+  #app #btnAnalytics{ width:auto; gap:6px; padding:0 10px; font-weight:600; font-size:13px; color:var(--accent) }
+  #btnAnalytics span{ display:inline }
+}
 .board-header .btn.icon{ width:32px; height:32px }
 .board-header .btn.icon svg{ width:18px; height:18px }
 .board-header h2{margin:0; font-size:19px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-.02em}

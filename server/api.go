@@ -35,6 +35,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/boards", a.handleListBoards)
 	mux.HandleFunc("POST /api/boards", a.requireAuth(a.handleCreateBoard))
 	mux.HandleFunc("GET /api/boards/{id}", a.withBoardAccess(boardResourceID, a.handleGetBoard))
+	mux.HandleFunc("GET /api/boards/{id}/analytics", a.withBoardAccess(boardResourceID, a.handleAnalytics))
 	mux.HandleFunc("GET /api/boards/{id}/full", a.withBoardAccess(boardResourceID, a.handleGetBoardFull))
 	mux.HandleFunc("GET /api/boards/{id}/events", a.withBoardAccess(boardResourceID, a.handleBoardEvents))
 	mux.HandleFunc("GET /api/boards/{id}/members", a.withBoardAccess(boardResourceID, a.handleBoardMembers))
@@ -50,6 +51,7 @@ func (a *api) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/lists/{id}/cards", a.withBoardAccess(listResourceID, a.handleCardsByList))
 	mux.HandleFunc("POST /api/lists/{id}/cards", a.withBoardAccess(listResourceID, a.handleCreateCard))
+	mux.HandleFunc("PUT /api/cards/{id}/schedule", a.withBoardAccess(cardResourceID, a.handleSchedule))
 	mux.HandleFunc("PATCH /api/cards/{id}", a.withBoardAccess(cardResourceID, a.handleUpdateCard))
 	mux.HandleFunc("DELETE /api/cards/{id}", a.withBoardAccess(cardResourceID, a.handleDeleteCard))
 	mux.HandleFunc("POST /api/cards/{id}/move", a.withBoardAccess(cardResourceID, a.handleMoveCard))

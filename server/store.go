@@ -29,7 +29,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+analyticsSchema)
 	return err
 }
 
@@ -983,7 +983,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *time.Time, descriptionIsMD *bool, assigneeUserID *int64, parentID *int64) error {
+func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, assigneeUserID *int64, parentID *int64) error {
 	q := "update cards set "
 	args := []any{}
 	idx := 1

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"time"
@@ -53,7 +54,7 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 
 func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardScope) {
 	id := s.id
-	var due *time.Time
+	var due *sql.NullTime
 	var req struct {
 		Title           *string `json:"title"`
 		Description     *string `json:"description"`
@@ -68,9 +69,16 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		writeError(w, 400, "invalid payload")
 		return
 	}
-	if req.DueAt != nil && *req.DueAt != "" {
-		if t, e := time.Parse(time.RFC3339, *req.DueAt); e == nil {
-			due = &t
+	// Omitted preserves the deadline, an explicitly empty input clears it.
+	if req.DueAt != nil {
+		due = &sql.NullTime{}
+		if *req.DueAt != "" {
+			stamp, err := time.Parse(time.RFC3339, *req.DueAt)
+			if err != nil || stamp.UTC().Year() < 1 || stamp.UTC().Year() > 9999 {
+				writeError(w, 400, "invalid due date")
+				return
+			}
+			due.Time, due.Valid = stamp, true
 		}
 	}
 	if req.AssigneeID != nil && *req.AssigneeID != 0 {

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title data-t="report.page">Аналитика | Trellolite</title>
+  <link rel="icon" type="image/png" href="/web/favicon.png">
+  <link rel="stylesheet" href="/web/styles.css?v=3">
+  <link rel="stylesheet" href="/web/analytics.css">
+  <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/analytics.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a id="back" href="/"><span aria-hidden="true">← </span><span data-t="report.back">К доске</span></a>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow" data-t="report.title">Аналитика</div>
+        <h1 id="boardTitle"></h1>
+      </div>
+      <div class="tools">
+        <button type="button" class="btn" id="refresh" data-t="report.refresh">Обновить</button>
+        <button type="button" class="btn" id="print" data-t="report.print" disabled>Печать</button>
+      </div>
+    </div>
+    <form id="range">
+      <div class="presets">
+        <button type="button" data-preset="week" data-t="report.week">7 дней</button>
+        <button type="button" data-preset="month" data-t="report.month">Месяц</button>
+        <button type="button" data-preset="last" data-t="report.last">Прошлый месяц</button>
+        <button type="button" data-preset="quarter" data-t="report.quarter">Квартал</button>
+      </div>
+      <div class="dates">
+        <input type="date" id="from" data-t-aria-label="report.from" required min="0001-01-01" max="9999-12-31">
+        <span aria-hidden="true">→</span>
+        <input type="date" id="to" data-t-aria-label="report.to" required min="0001-01-01" max="9999-12-31">
+        <button class="btn primary" id="applyRange" data-t="report.apply">Показать</button>
+      </div>
+    </form>
+    <p id="status" role="status" data-t="settings.loading">Загрузка…</p>
+    <div id="report" hidden>
+      <div class="definition">
+        <label><span data-t="report.doneList">Колонка завершения</span> <select id="doneList"></select></label>
+        <span id="snapshot"></span>
+      </div>
+      <section class="figures">
+        <div>
+          <h2 id="periodHeading"></h2>
+          <dl>
+            <div><dt data-t="report.created">Создано</dt><dd id="created"></dd></div>
+            <div><dt data-t="report.completed">Завершено</dt><dd id="completed"></dd></div>
+            <div><dt data-t="report.reopened">Возвращено</dt><dd id="reopened"></dd></div>
+            <div><dt data-t="report.moves">Переносов</dt><dd id="moves"></dd></div>
+          </dl>
+        </div>
+        <div>
+          <h2 data-t="report.now">Сейчас на доске</h2>
+          <dl>
+            <div><dt data-t="report.open">Открыто</dt><dd id="open"></dd></div>
+            <div><dt data-t="report.overdue">Просрочено</dt><dd id="overdue"></dd></div>
+            <div><dt data-t="report.unassigned">Без исполнителя</dt><dd id="unassigned"></dd></div>
+          </dl>
+        </div>
+      </section>
+      <p id="coverage" role="status"></p>
+      <section class="panel plan" aria-labelledby="planTitle">
+        <div class="section-heading">
+          <h2 id="planTitle" data-t="report.gantt">Диаграмма Ганта</h2>
+          <div class="filters">
+            <select id="owner" data-t-aria-label="report.owner"></select>
+            <select id="condition" data-t-aria-label="report.state">
+              <option value="all" data-t="report.all">Все задачи</option>
+              <option value="open" data-t="report.open">Открыто</option>
+              <option value="overdue" data-t="report.overdue">Просрочено</option>
+              <option value="done" data-t="report.completed">Завершено</option>
+              <option value="undated" data-t="report.undated">Без дат</option>
+            </select>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="sample"></i><span data-t="report.plan">План</span></span>
+          <span><i class="sample late"></i><span data-t="report.late">Просрочено</span></span>
+          <span><i class="sample finished"></i><span data-t="report.done">Готово</span></span>
+          <span><i class="sample diamond"></i><span data-t="report.deadline">Только срок</span></span>
+          <span><i class="sample square"></i><span data-t="report.onlyStart">Только старт</span></span>
+          <span><i class="today-sample"></i><span data-t="report.today">Сегодня</span></span>
+        </div>
+        <div id="gantt" tabindex="0" role="region" aria-labelledby="planTitle"></div>
+        <details id="undated"><summary></summary><div></div></details>
+        <details id="outside"><summary></summary><div></div></details>
+      </section>
+      <div class="bottom-grid">
+        <section class="panel">
+          <h2 data-t="report.workload">Нагрузка сейчас</h2>
+          <p class="note" data-t="report.workNote">Распределение задач по исполнителям на всей доске.</p>
+          <table id="workload">
+            <thead><tr><th data-t="report.owner">Исполнитель</th><th data-t="report.total">Всего</th><th data-t="report.open">Открыто</th><th data-t="report.late">Просрочено</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section class="panel">
+          <h2 data-t="report.flow">Движение за период</h2>
+          <div class="legend">
+            <span><i class="sample"></i><span data-t="report.created">Создано</span></span>
+            <span><i class="sample finished"></i><span data-t="report.completed">Завершено</span></span>
+          </div>
+          <div id="flow"></div>
+          <details id="dayTable">
+            <summary data-t="report.detail">Подробнее по дням</summary>
+            <div class="table-wrap" tabindex="0">
+              <table id="daily">
+                <thead><tr><th data-t="report.date">Дата</th><th data-t="report.created">Создано</th><th data-t="report.completed">Завершено</th><th data-t="report.reopened">Возвращено</th><th data-t="report.moves">Переносов</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      </div>
+      <p class="note" data-t="report.method"></p>
+    </div>
+  </main>
+  <dialog id="schedule" aria-labelledby="scheduleTitle">
+    <form id="scheduleForm">
+      <h3 id="scheduleTitle" data-t="report.edit">Плановые даты</h3>
+      <p id="taskName"></p>
+      <label><span data-t="report.start">Начало</span><input type="date" min="0001-01-01" max="9999-12-31" id="startDate"></label>
+      <label><span id="dueLabel"></span><input type="datetime-local" id="dueAt" min="0001-01-01T00:00" max="9999-12-31T23:59"></label>
+      <p class="note" data-t="report.clear"></p>
+      <p role="alert" id="scheduleError"></p>
+      <menu>
+        <button type="button" class="btn" id="cancelSchedule" data-t="app.dialogs.cancel">Отмена</button>
+        <button class="btn primary" id="saveSchedule" data-t="report.save">Сохранить</button>
+      </menu>
+    </form>
+  </dialog>
+</body>
+</html>
