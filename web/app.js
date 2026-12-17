@@ -156,7 +156,48 @@ function confirmDialog(message){
 
 const existingDescription = bindDescriptionEditor(els.cvDescription, 'cvMdToggle');
 const newDescription = bindDescriptionEditor(els.cardDescription, 'cardMdToggle');
+bindListScrollCues();
 init();
+
+
+function bindListScrollCues(){
+  const root = els.lists;
+  const left = el('listScrollLeft');
+  const right = el('listScrollRight');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const slack = 1; // scrollLeft can be fractional while scrollWidth is rounded.
+  let frame = 0;
+  function sync(){
+    frame = 0;
+    const position = root.scrollLeft;
+    const canScroll = root.clientWidth > 0 && root.scrollWidth - root.clientWidth > slack;
+    const showLeft = canScroll && position > slack;
+    const showRight = canScroll && root.scrollWidth - root.clientWidth - position > slack;
+    // Keep keyboard users on the board if their focused arrow reaches the edge.
+    if((!showLeft && document.activeElement === left) || (!showRight && document.activeElement === right)){
+      root.focus({preventScroll:true});
+    }
+    left.hidden = !showLeft;
+    right.hidden = !showRight;
+  }
+  function schedule(){ if(!frame) frame = requestAnimationFrame(sync); }
+  function step(direction){
+    const align = root.getBoundingClientRect().left + root.clientLeft + parseFloat(getComputedStyle(root).paddingLeft);
+    const columns = [...root.children];
+    if(direction < 0) columns.reverse();
+    // Advance one column, retaining context when several columns fit.
+    const column = columns.find(node => direction * (node.getBoundingClientRect().left - align) > slack);
+    const delta = column ? column.getBoundingClientRect().left - align : 0;
+    root.scrollBy({left: delta || direction * root.clientWidth, behavior: reducedMotion.matches ? 'instant' : 'smooth'});
+    schedule();
+  }
+  left.addEventListener('click', () => step(-1));
+  right.addEventListener('click', () => step(1));
+  root.addEventListener('scroll', schedule, {passive:true});
+  new ResizeObserver(schedule).observe(root);
+  new MutationObserver(schedule).observe(root, {childList:true});
+  schedule();
+}
 
 async function init(){
   function applyPreferences(){
