@@ -338,6 +338,7 @@ async function init(){
 }
 
 function bindUI(){
+  setupActionHints();
   const btnLogout = document.getElementById('btnLogout');
   if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ popupUI.error((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
   
@@ -838,8 +839,97 @@ function updateUserBar(){
   }
 }
 
+// One viewport-bound hint for both static toolbar and dynamically rendered actions.
+function setupActionHints(){
+  const selector = '#boardHeader .icon, .list > header .icon, button.color-trigger';
+  const hint = document.createElement('div');
+  hint.className = 'action-hint';
+  hint.setAttribute('role','tooltip');
+  hint.hidden = true;
+  document.body.appendChild(hint);
+  let timer;
+  function hide(){ clearTimeout(timer); hint.hidden = true; }
+  function show(button, source='mouse'){
+    hide();
+    hint.textContent = button.getAttribute('aria-label');
+    if(button.classList.contains('color-trigger') && source !== 'keyboard'){
+      hint.textContent += ' · ' + t(source === 'touch' ? 'app.ctx.double_tap' : 'app.ctx.double_click');
+    }
+    hint.hidden = false;
+    const rect = button.getBoundingClientRect();
+    const left = rect.left + (rect.width - hint.offsetWidth) / 2;
+    hint.style.left = Math.max(8, Math.min(left, innerWidth - hint.offsetWidth - 8)) + 'px';
+    hint.style.top = (rect.bottom + hint.offsetHeight + 12 < innerHeight ? rect.bottom + 6 : rect.top - hint.offsetHeight - 6) + 'px';
+    if(source === 'touch') timer = setTimeout(hide, 1800);
+  }
+  document.addEventListener('pointerover', e => {
+    const button = e.target.closest(selector);
+    if(button && e.pointerType !== 'touch' && !e.buttons && !button.contains(e.relatedTarget)) show(button);
+  });
+  document.addEventListener('pointerout', e => {
+    const button = e.target.closest(selector);
+    if(button && !button.contains(e.relatedTarget)) hide();
+  });
+  document.addEventListener('focusin', e => {
+    if(e.target.matches(selector) && e.target.matches(':focus-visible')) show(e.target,'keyboard');
+  });
+  document.addEventListener('click', e => {
+    const button = e.target.closest('button.color-trigger');
+    if(button && e.pointerType === 'touch' && !els.dlgColor.open) show(button,'touch');
+  });
+  document.addEventListener('focusout', hide);
+  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') hide(); });
+  window.addEventListener('resize', hide);
+  window.addEventListener('scroll', hide, true);
+}
+
+// Mouse uses platform double-click timing; touch taps don't always emit dblclick.
+// Keyboard and assistive activation generate click with detail 0.
+function bindColorTrigger(button, edit){
+  let lastTap = null;
+  button.addEventListener('click', e => {
+    if(e.detail === 0) edit();
+    else if(e.pointerType === 'touch'){
+      if(lastTap !== null && e.timeStamp - lastTap < 450){ lastTap = null; edit(); }
+      else lastTap = e.timeStamp;
+    }
+  });
+  button.addEventListener('dblclick', () => { if(!els.dlgColor.open) edit(); });
+}
+
+async function editListColor(l, col){
+  const color = await pickColor(l.color || '');
+  if(color === undefined) return;
+  try {
+    await api.updateList(l.id, {color});
+    l.color = color;
+    if(color) col.style.setProperty('--clr', color);
+    else col.style.removeProperty('--clr');
+  } catch(err){ popupUI.error(t('app.errors.cant_save',{msg:err.message})); }
+}
+
+async function editBoardColor(b, li){
+  if(!b?.created_by || b.created_by !== state.user?.id) return;
+  const color = await pickColor(b.color || '');
+  if(color === undefined) return;
+  try {
+    await api.setBoardColor(b.id, color);
+    b.color = color;
+    if(color) li.style.setProperty('--clr', color);
+    else li.style.removeProperty('--clr');
+  } catch(err){ popupUI.error(t('app.errors.cant_save',{msg:err.message})); }
+}
+
 // ---- Context menu ----
-let ctxMenuEl;
+let ctxMenuEl, menuTrigger;
+function closeContextMenu(restoreFocus=false){
+  ctxMenuEl.style.display = 'none';
+  ctxMenuEl.replaceChildren();
+  menuTrigger?.setAttribute('aria-expanded','false');
+  if(restoreFocus) menuTrigger?.focus({preventScroll:true});
+  menuTrigger = null;
+}
 function setupContextMenu(){
   // Create menu element once
   ctxMenuEl = document.createElement('div');
@@ -847,17 +937,27 @@ function setupContextMenu(){
   ctxMenuEl.style.display = 'none';
   document.body.appendChild(ctxMenuEl);
 
-  const hide = () => { ctxMenuEl.style.display = 'none'; ctxMenuEl.innerHTML = ''; };
-  document.addEventListener('click', hide);
-  window.addEventListener('resize', hide);
-  window.addEventListener('scroll', hide, true);
-  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') hide(); });
+  document.addEventListener('click', e => {
+    if(ctxMenuEl.contains(e.target)) return;
+    const button = e.target.closest('.btn-list-menu');
+    const wasOpen = button && button === menuTrigger;
+    closeContextMenu();
+    if(!button || wasOpen) return;
+    const rect = button.getBoundingClientRect();
+    renderContextMenu(buildContextMenuItems(e), rect.right, rect.bottom+4, button);
+  });
+  window.addEventListener('resize', () => closeContextMenu());
+  window.addEventListener('scroll', e => {
+    if(ctxMenuEl.firstChild && !(e.target instanceof Node && ctxMenuEl.contains(e.target))) closeContextMenu();
+  }, true);
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeContextMenu(true); });
   // Keyboard navigation inside menu
   ctxMenuEl.addEventListener('keydown', (e) => {
     const items = [...ctxMenuEl.querySelectorAll('li:not(.disabled):not(.sep)')];
     if(items.length === 0) return;
     const active = document.activeElement && document.activeElement.closest('.ctx-menu li');
     let idx = items.indexOf(active);
+    if(e.key === 'Tab'){ closeContextMenu(true); return; }
     if(e.key === 'ArrowDown'){
       e.preventDefault();
       idx = (idx + 1) % items.length; items[idx].focus();
@@ -873,17 +973,19 @@ function setupContextMenu(){
     }
   });
 
-  document.addEventListener('contextmenu', async (e) => {
+  document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     // Build items based on target
-    const items = await buildContextMenuItems(e);
-    if(!items || items.length === 0){ hide(); return; }
+    closeContextMenu();
+    const items = buildContextMenuItems(e);
+    if(!items || !items.length) return;
     renderContextMenu(items, e.clientX, e.clientY);
   });
 }
 
-function renderContextMenu(items, x, y){
-  ctxMenuEl.innerHTML = '';
+function renderContextMenu(items, x, y, trigger){
+  menuTrigger = trigger;
+  trigger?.setAttribute('aria-expanded','true');
   const ul = document.createElement('ul');
   ul.setAttribute('role', 'menu');
   for(const it of items){
@@ -896,7 +998,7 @@ function renderContextMenu(items, x, y){
     if(it.danger) li.classList.add('danger');
     if(it.disabled){ li.classList.add('disabled'); }
     else if(typeof it.action === 'function'){
-      li.addEventListener('click', () => { it.action(); ctxMenuEl.style.display='none'; });
+      li.addEventListener('click', () => { closeContextMenu(true); it.action(); });
     }
     if(!it.disabled){ li.tabIndex = 0; }
     ul.appendChild(li);
@@ -905,7 +1007,7 @@ function renderContextMenu(items, x, y){
   ctxMenuEl.style.display = 'block';
   // position with viewport bounds consideration
   const rect = ctxMenuEl.getBoundingClientRect();
-  let left = x, top = y;
+  let left = trigger ? Math.max(4, x - rect.width) : x, top = y;
   if(left + rect.width > window.innerWidth) left = Math.max(4, window.innerWidth - rect.width - 4);
   if(top + rect.height > window.innerHeight) top = Math.max(4, window.innerHeight - rect.height - 4);
   ctxMenuEl.style.left = left + 'px';
@@ -916,7 +1018,7 @@ function renderContextMenu(items, x, y){
   if(first) first.focus();
 }
 
-async function buildContextMenuItems(e){
+function buildContextMenuItems(e){
   const targetCard = e.target.closest('.card');
   if(targetCard){
     const id = parseInt(targetCard.dataset.id, 10);
@@ -955,14 +1057,10 @@ async function buildContextMenuItems(e){
         } },
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
-      { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: async () => {
-          const color = await pickColor(l?.color || ''); if(color === undefined) return;
-          try { await api.updateList(listId, { color: color || '' }); if(l){ l.color = color || ''; } if(color) targetList.style.setProperty('--clr', color); else targetList.style.removeProperty('--clr'); }
-          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет списка: ' + err.message)); }
-        } },
+      { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: () => editListColor(l, targetList) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список'), danger: true, action: async () => {
-          const ok = await confirmDialog('Удалить список и его карточки?'); if(!ok) return;
+          const ok = await confirmDialog(t('app.ctx.confirm_delete_list')); if(!ok) return;
           try { await api.deleteList(listId); state.lists = state.lists.filter(x => x.id !== listId); state.cards.delete(listId); targetList.remove(); }
           catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось удалить список: ' + err.message)); }
         } },
@@ -982,11 +1080,7 @@ async function buildContextMenuItems(e){
           try { await api.updateBoard(boardId, name.trim()); if(b){ b.title = name.trim(); } const t = targetBoardLi.querySelector('.t'); if(t) t.textContent = name.trim(); await refreshBoards(); }
           catch(err){ popupUI.error('Не удалось переименовать: ' + err.message); }
         } },
-      { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: async () => {
-          const color = await pickColor(b?.color || ''); if(color === undefined) return;
-          try { await api.setBoardColor(boardId, color || ''); if(b){ b.color = color || ''; } if(color) targetBoardLi.style.setProperty('--clr', color); else targetBoardLi.style.removeProperty('--clr'); }
-          catch(err){ popupUI.error('Не удалось сохранить цвет доски: ' + err.message); }
-        } },
+      { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: () => editBoardColor(b, targetBoardLi) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_board') : 'Удалить доску'), danger: true, disabled: !isOwner, action: async () => {
           const ok = await confirmDialog('Удалить доску безвозвратно?'); if(!ok) return;
@@ -1218,27 +1312,18 @@ function renderBoardsList(){
     li.dataset.id = b.id;
     const isOwner = !!(state.user && b.created_by && state.user.id === b.created_by);
     const iconId = (!isOwner && b.via_group) ? '#i-users' : '#i-board';
-  const dragTitle = (typeof t==='function'? t('app.sidebar.drag_board') : 'Перетащить доску');
-  const colorTitle = (typeof t==='function'? t('app.sidebar.color') : 'Цвет');
-  li.innerHTML = `<span class="drag-handle" title="${dragTitle}"><svg aria-hidden="true"><use href="#i-grip"></use></svg></span><span class="ico"><svg aria-hidden="true"><use href="${iconId}"></use></svg></span><button type="button" class="t" title="${escapeHTML(b.title)}">${escapeHTML(b.title)}</button><button class="btn icon btn-color" title="${colorTitle}" aria-label="${colorTitle}"><svg aria-hidden="true"><use href="#i-palette"></use></svg></button>`;
-    li.addEventListener('click', () => {
+    const icon = '<svg aria-hidden="true"><use href="' + iconId + '"></use></svg>';
+    li.innerHTML = ' <span class="drag-handle" data-t-title="app.sidebar.drag_board"><svg aria-hidden="true"><use href="#i-grip"></use></svg></span>' +
+      (isOwner ? '<button type="button" class="ico color-trigger" data-t-aria-label="app.ctx.board_color">' + icon + '</button>' : '<span class="ico">' + icon + '</span>') +
+      '<button type="button" class="t" title="' + escapeHTML(b.title) + '">' + escapeHTML(b.title) + '</button>';
+    i18n.apply(li);
+    li.addEventListener('click', e => {
+      if(e.target.closest('.color-trigger')) return;
       closeBoardPicker();
       openBoard(b.id);
     });
-    if(b.color){ li.style.setProperty('--clr', b.color); }
-    const colorBtn = li.querySelector('.btn-color');
-    if(colorBtn){
-      colorBtn.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        if(!(state.user && b.created_by && state.user.id === b.created_by)) return;
-        const color = await pickColor(b.color || ''); if(color === undefined) return;
-        try { await api.setBoardColor(b.id, color || ''); b.color = color || ''; if(b.color) li.style.setProperty('--clr', b.color); else li.style.removeProperty('--clr'); }
-        catch(err){ popupUI.error('Не удалось сохранить цвет: ' + err.message); }
-      });
-      if(!(state.user && b.created_by && state.user.id === b.created_by)){
-        colorBtn.disabled = true;
-      }
-    }
+    if(b.color) li.style.setProperty('--clr', b.color);
+    if(isOwner) bindColorTrigger(li.querySelector('.ico'), () => editBoardColor(b, li));
     if(b.id === state.currentBoardId){
       li.classList.add('active');
       li.querySelector('.t').setAttribute('aria-current', 'true');
@@ -1413,15 +1498,17 @@ function buildListColumn(l){
   <span class="drag-handle" title="${(typeof t==='function'? t('app.sidebar.drag_list') : 'Перетащить список')}" aria-label="${(typeof t==='function'? t('app.sidebar.drag_list') : 'Перетащить список')}">
         <svg aria-hidden="true"><use href="#i-grip"></use></svg>
       </span>
+      <button type="button" class="list-dot color-trigger" data-t-aria-label="app.ctx.list_color"></button>
       <h3 contenteditable="true" spellcheck="false">${escapeHTML(l.title)}</h3>
-      <div class="spacer"></div>
-  <button class="btn icon btn-color" title="${(typeof t==='function'? t('app.ctx.color') : 'Цвет…')}" aria-label="${(typeof t==='function'? t('app.ctx.color') : 'Цвет…')}"><svg aria-hidden="true"><use href="#i-palette"></use></svg></button>
-  <button class="btn icon btn-del-list" title="${(typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список')}" aria-label="${(typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список')}">
-        <svg aria-hidden="true"><use href="#i-trash" xlink:href="#i-trash"></use></svg>
+      <button type="button" class="btn icon btn-list-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.list_menu">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>
+      <button type="button" class="btn icon btn-add-card" data-t-aria-label="app.ctx.add_card">
+        <svg aria-hidden="true"><use href="#i-plus"></use></svg>
       </button>
     </header>
-  <div class="cards" data-list-id="${l.id}" data-parent-id="0"></div>
-    <div class="add-card"><button class="btn btn-add-card">${(typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку')}</button></div>`;
+    <div class="cards" data-list-id="${l.id}" data-parent-id="0"></div>`;
+  i18n.apply(col);
 
   const titleEl = col.querySelector('h3');
   titleEl.addEventListener('keydown', e => {
@@ -1437,31 +1524,9 @@ function buildListColumn(l){
     } else { titleEl.textContent = old; }
   });
 
-  col.querySelector('.btn-del-list').addEventListener('click', async () => {
-    const ok = await confirmDialog('Удалить список и его карточки?');
-    if(!ok) return;
-    try {
-      await api.deleteList(l.id);
-      state.lists = state.lists.filter(x => x.id !== l.id);
-      state.cards.delete(l.id);
-      col.remove();
-    } catch(err){ popupUI.error('Не удалось удалить список: ' + err.message); }
-  });
-
   col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
-
-  // Apply list color and color picker handler
-  if(l.color){ col.style.setProperty('--clr', l.color); }
-  const listColorBtn = col.querySelector('.btn-color');
-  if(listColorBtn){
-    listColorBtn.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      const color = await pickColor(l.color || '');
-      if(color === undefined) return;
-      try { await api.updateList(l.id, { color: color || '' }); l.color = color || ''; if(l.color) col.style.setProperty('--clr', l.color); else col.style.removeProperty('--clr'); }
-      catch(err){ popupUI.error('Не удалось сохранить цвет списка: ' + err.message); }
-    });
-  }
+  if(l.color) col.style.setProperty('--clr', l.color);
+  bindColorTrigger(col.querySelector('.list-dot'), () => editListColor(l, col));
 
   const cardsEl = col.querySelector('.cards');
   // Render nested cards tree for this list

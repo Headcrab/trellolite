@@ -31,11 +31,10 @@ body{margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,Ubuntu,Arial; background:
 .btn:disabled{ opacity:.45; cursor:default }
 :where(button, a, summary, input, select, textarea, [tabindex]):focus-visible{ outline:2px solid var(--accent); outline-offset:2px }
 #app .btn.icon:not(.primary), .topbar .btn.icon{ color:var(--muted); background:transparent; border-color:transparent }
-#app .btn.icon:not(.primary):hover:enabled, .topbar .btn.icon:hover{ color:var(--ink); background:var(--hover) }
-#app :is(#btnDeleteBoard,.btn-del-list):hover:enabled{ color:var(--danger); background:color-mix(in srgb, var(--danger) 9%, var(--panel)) }
+#app .btn.icon:not(.primary):hover:is(:enabled,:any-link), .topbar .btn.icon:hover{ color:var(--ink); background:var(--hover) }
+#app #btnDeleteBoard:hover:enabled{ color:var(--danger); background:color-mix(in srgb, var(--danger) 9%, var(--panel)) }
 #app .btn.icon, .topbar .btn.icon{ width:32px; height:32px; padding:0; flex:none; border-radius:8px }
 #app .btn.icon svg, .topbar .btn.icon svg{ flex:none }
-#app .btn.icon.primary{ width:auto; gap:6px; padding:0 12px; font-weight:600; font-size:13px }
 #emptyBoard{ margin:auto; padding:24px; text-align:center }
 #emptyBoard:not([hidden]) + #lists{ display:none }
 #emptyBoard p{ color:var(--muted); font-size:16px }
@@ -104,26 +103,24 @@ body{margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,Ubuntu,Arial; background:
 ul{list-style:none; padding:0; margin:0}
 #boards{flex:1 1 auto}
 #boards li{padding:6px; border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:8px}
-#boards li .btn-color{margin-left:auto; opacity:.75}
+#boards .ico{ width:28px; height:28px; justify-content:center; align-items:center }
 #boards .ico,#boards .drag-handle{ display:flex; flex:none; color:var(--muted) }
 #boards .t,.card .title{ font:inherit; text-align:left; background:transparent; border:none; color:inherit; padding:0; cursor:pointer; border-radius:3px }
 #boards .t{ flex:1; min-width:0; padding-block:3px; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; line-clamp:2; -webkit-line-clamp:2 }
 #boards li.active .t{ font-weight:600 }
 #boards li.active{ color:var(--accent) }
-#boards li .btn-color svg{width:14px; height:14px}
 #boards li .ico svg{width:16px; height:16px; color:var(--muted)}
 #boards li:hover{background:var(--hover)}
 #boards li.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .main{display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden}
 .board-header{display:flex; align-items:center; gap:6px; padding:14px 16px; border-bottom:1px solid var(--border); background:var(--panel)}
-:is(#btnAnalytics,#btnArchive){ text-decoration:none }
-:is(#btnAnalytics,#btnArchive) span{ display:none }
-@media(min-width:961px){
-  #app :is(#btnAnalytics,#btnArchive){ width:auto; gap:6px; padding:0 10px; font-weight:600; font-size:13px; color:var(--accent) }
-  :is(#btnAnalytics,#btnArchive) span{ display:inline }
+.board-header .btn.icon svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.action-hint{
+  position:fixed; z-index:10001; pointer-events:none; max-width:calc(100vw - 16px);
+  padding:6px 10px; border-radius:8px; background:var(--ink); color:var(--panel);
+  font-size:13px; line-height:1.4; font-weight:500; overflow-wrap:anywhere;
+  box-shadow:0 3px 12px #0002;
 }
-.board-header .btn.icon{ width:32px; height:32px }
-.board-header .btn.icon svg{ width:18px; height:18px }
 .board-header h2{margin:0; font-size:19px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-.02em}
 .link-privacy{ font-size:12px; color:var(--muted); text-decoration:underline; margin-right:4px }
 .link-privacy:hover{ color:var(--ink) }
@@ -150,9 +147,16 @@ ul{list-style:none; padding:0; margin:0}
 .list.dragging{opacity:.85}
 .lists .list{transition:transform .15s ease}
 .list header h3{ margin:0; font-size:14px; flex:1; min-width:0; overflow-wrap:anywhere; max-height:4.5em; overflow:auto }
-.list header .spacer{ display:none }
-.list header::before{ content:""; background:var(--clr,var(--muted)); width:9px; height:9px; border-radius:50%; order:-1; flex:none; margin:0 4px }
-.list header .drag-handle{ order:-2 }
+button.color-trigger{
+  display:inline-grid; place-items:center; flex:none; width:28px; height:32px;
+  padding:0; border:0; border-radius:8px; background:transparent;
+  cursor:pointer; touch-action:manipulation; user-select:none;
+}
+button.color-trigger:hover{ background:var(--hover) }
+.list-dot::before{
+  content:""; width:11px; height:11px; border-radius:50%;
+  background:var(--clr,var(--muted)); box-shadow:0 0 0 1px #0002;
+}
 .cards{padding:2px 8px 8px; min-height:24px; display:flex; flex-direction:column; gap:8px}
 
 /* Sidebar boards: handle-only dragging */
@@ -218,10 +222,6 @@ ul{list-style:none; padding:0; margin:0}
 .assignment-hint:empty { display:none }
 .card[style*="--clr:"]{ box-shadow:inset 3px 0 0 var(--clr) }
 #boards li[style*="--clr:"] .ico svg{ color:var(--clr) }
-.add-card{padding:0 8px 8px}
-.add-card button{ width:100%; text-align:left; background:transparent; border-color:transparent; color:var(--muted) }
-.add-card button::before{ content:"+"; margin-right:8px; font-size:16px }
-.add-card button:hover{ background:var(--panel); color:var(--accent) }
 .sidebar-footer .btn{ width:100% }
 @media(max-width:760px){
   #app{ grid-template-columns:minmax(0,1fr) }
@@ -235,8 +235,6 @@ ul{list-style:none; padding:0; margin:0}
   .board-header{ padding:10px 12px; gap:4px }
   .board-header h2{ font-size:16px }
   .board-header .spacer{ margin:0 }
-  #app .btn.icon.primary{ width:36px; padding:0 }
-  #btnNewList span{ display:none }
   .main .form .row{ flex-wrap:wrap }
   .main .form .row > *{ min-width:0; max-width:100% }
   .main .form{ overflow-wrap:anywhere }
@@ -250,12 +248,17 @@ ul{list-style:none; padding:0; margin:0}
   .board-header .spacer{ display:none }
   .board-header h2{ flex:1 }
 }
+@media(max-width:460px){
+  .board-header{ flex-wrap:wrap; justify-content:space-between }
+  .board-header h2{ flex-basis:100%; margin-bottom:4px }
+}
 @media(pointer:coarse){
   #app .btn.icon,.topbar .btn.icon{ width:40px; height:40px }
-  #app .board-header #btnNewList{ min-width:40px }
+  #boards .ico, .list .list-dot{ width:40px; height:40px }
+  .ctx-menu [role="menuitem"]{ min-height:42px }
   #app .card > .btn.icon{ width:36px; height:36px }
   #app .card .title{ min-height:36px }
-  #app .btn-add-card, #app .btn.toggle, #boards .t{ min-height:40px }
+  #app .btn.toggle, #boards .t{ min-height:40px }
   #app .card .btn-collapse{ font-size:18px }
   #app .card{ padding:8px }
 }
@@ -680,7 +683,6 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 #dlgGroupsPanel .group-row span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #dlgGroupsPanel .group-row .btn{ flex:0 0 auto; white-space:nowrap }
 
-/* Board/list/card icon buttons hints already come from title attr */
 
 /* Admin actions layout (both in main panel and dialogs) */
 .admin-actions{display:flex; align-items:center; gap:8px; margin:8px 0 12px}
