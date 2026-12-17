@@ -165,14 +165,31 @@ function bindListScrollCues(){
   const left = el('listScrollLeft');
   const right = el('listScrollRight');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const slack = 1; // scrollLeft can be fractional while scrollWidth is rounded.
+  const slack = 1; // Ignore subpixel clipping at fractional zoom levels.
   let frame = 0;
+  function viewport(){
+    const box = root.getBoundingClientRect();
+    if(!root.clientWidth || !root.offsetWidth) return null;
+    const scale = box.width / root.offsetWidth;
+    const start = box.left + root.clientLeft * scale;
+    return {start, end:start + root.clientWidth * scale, scale};
+  }
+  function visibleColumnRects(){
+    return [...root.querySelectorAll(':scope > section.list[data-id]')]
+      .map(column => column.getBoundingClientRect()).filter(rect => rect.width > 0);
+  }
   function sync(){
     frame = 0;
-    const position = root.scrollLeft;
-    const canScroll = root.clientWidth > 0 && root.scrollWidth - root.clientWidth > slack;
-    const showLeft = canScroll && position > slack;
-    const showRight = canScroll && root.scrollWidth - root.clientWidth - position > slack;
+    let showLeft = false, showRight = false;
+    const clip = viewport();
+    if(clip){
+      // Scrollable padding (or an overflowing child) is not another column.
+      for(const rect of visibleColumnRects()){
+        if(rect.left < clip.start - slack) showLeft = true;
+        if(rect.right > clip.end + slack) showRight = true;
+        if(showLeft && showRight) break;
+      }
+    }
     // Keep keyboard users on the board if their focused arrow reaches the edge.
     if((!showLeft && document.activeElement === left) || (!showRight && document.activeElement === right)){
       root.focus({preventScroll:true});
@@ -182,12 +199,14 @@ function bindListScrollCues(){
   }
   function schedule(){ if(!frame) frame = requestAnimationFrame(sync); }
   function step(direction){
-    const align = root.getBoundingClientRect().left + root.clientLeft + parseFloat(getComputedStyle(root).paddingLeft);
-    const columns = [...root.children];
+    const clip = viewport();
+    if(!clip) return;
+    const align = clip.start + parseFloat(getComputedStyle(root).paddingLeft) * clip.scale;
+    const columns = visibleColumnRects();
     if(direction < 0) columns.reverse();
     // Advance one column, retaining context when several columns fit.
-    const column = columns.find(node => direction * (node.getBoundingClientRect().left - align) > slack);
-    const delta = column ? column.getBoundingClientRect().left - align : 0;
+    const column = columns.find(rect => direction * (rect.left - align) > slack);
+    const delta = column ? (column.left - align) / clip.scale : 0;
     root.scrollBy({left: delta || direction * root.clientWidth, behavior: reducedMotion.matches ? 'instant' : 'smooth'});
     schedule();
   }

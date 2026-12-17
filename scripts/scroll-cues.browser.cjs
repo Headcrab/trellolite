@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 async function run(browser, mode){
   const {w,h,lang,touch,glass}=mode;
   const page=await browser.newPage({baseURL:'http://127.0.0.1:18327',
-    viewport:{width:w,height:h},locale:lang,hasTouch:touch,isMobile:touch,
+    viewport:{width:w,height:h},locale:lang,hasTouch:touch,isMobile:touch,deviceScaleFactor:touch?1:1.25,
     colorScheme:glass?'dark':'light',reducedMotion:'reduce'});
   page.setDefaultTimeout(6000);
   const $=s=>page.locator(s);
@@ -39,12 +39,40 @@ async function run(browser, mode){
     await $('.list').first().waitFor();
     await cues(false,false);
     // Trigger SSE, not a reload: the observer must see lists added while open.
-    for(const title of ['Two','Three','Four','Five','Six','Seven'])
+    for(const title of ['Two','Three','Four'])
+      ids.push((await post('boards/'+b.id+'/lists',{title})).id);
+    await page.waitForFunction(()=>document.querySelectorAll('#lists > .list').length===4);
+    if(!touch){
+      for(const zoom of [1,0.8,1.25]){
+        // Leave a few pixels beyond the last column, but not all 16px of padding.
+        await page.setViewportSize({width:Math.ceil(1148*zoom),height:h});
+        await $('.lists-shell').evaluate((node,value)=>node.style.zoom=value,zoom);
+        const layout=await $('#lists').evaluate(n=>{
+          const raw=n.getBoundingClientRect(), scale=raw.width/n.offsetWidth;
+          return {last:n.lastElementChild.getBoundingClientRect().right,
+            viewportEnd:raw.left+(n.clientLeft+n.clientWidth)*scale,
+            phantom:n.scrollWidth-n.clientWidth};
+        });
+        assert.ok(layout.phantom>1 && layout.last<=layout.viewportEnd+1,JSON.stringify(layout));
+        console.log('Fixture: zoom '+zoom+' has '+layout.phantom+'px of padding overflow, with all 4 columns in view');
+        await cues(false,false);
+        if(zoom===1) await snap('no-phantom-arrow');
+      }
+      await $('.lists-shell').evaluate(n=>n.style.removeProperty('zoom'));
+      await page.setViewportSize({width:w,height:h});
+    }
+    for(const title of ['Five','Six','Seven'])
       ids.push((await post('boards/'+b.id+'/lists',{title})).id);
     await page.waitForFunction(()=>document.querySelectorAll('#lists > .list').length===7);
     await cues(false,true);
     assert.equal(await $(R).getAttribute('title'),lang==='ru'?'Колонки справа':'Columns to the right');
     await snap('start');
+    if(!touch){
+      await $('#lists').evaluate(n=>n.scrollLeft=8);
+      assert.ok(await position()>1);
+      await cues(false,true); // Scrolled a few pixels of leading padding only.
+      await $('#lists').evaluate(n=>n.scrollLeft=0);
+    }
     const boardTitle=await $('.list > header').first().boundingBox(), arrow=await $(R).boundingBox();
     assert.ok(arrow.y>boardTitle.y+boardTitle.height && arrow.width>=32 && arrow.x+arrow.width<=w);
     if(touch) await click(R);
@@ -52,6 +80,14 @@ async function run(browser, mode){
     await cues(true,true);
     assert.ok(await position()>100);
     await snap('both');
+    if(!touch){
+      const paddingLeftToScroll=await $('#lists').evaluate(n=>{
+        n.scrollLeft=n.scrollWidth-n.clientWidth-8;
+        return n.scrollWidth-n.clientWidth-n.scrollLeft;
+      });
+      assert.ok(paddingLeftToScroll>1);
+      await cues(true,false); // The last column is already fully visible.
+    }
     await $('#lists').evaluate(n=>n.scrollLeft=n.scrollWidth);
     await cues(true,false);
     assert.equal(await $(R).isVisible(),false);
