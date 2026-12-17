@@ -153,7 +153,7 @@ button.color-trigger{
   cursor:pointer; touch-action:manipulation; user-select:none;
 }
 button.color-trigger:hover{ background:var(--hover) }
-.list-dot::before{
+.list-dot::before,.card-dot::before{
   content:""; width:11px; height:11px; border-radius:50%;
   background:var(--clr,var(--muted)); box-shadow:0 0 0 1px #0002;
 }
@@ -167,30 +167,39 @@ button.color-trigger:hover{ background:var(--hover) }
 .boards-header #btnGroupsPanel{ max-width:120px; overflow:hidden; text-overflow:ellipsis }
 .boards .board-item .drag-handle svg{ width:14px; height:14px; opacity:.8; }
 .boards .board-item.dragging{ opacity:.7; }
-.card{ background:var(--card); border:1px solid var(--border); border-radius:10px; padding:9px; cursor:grab; box-shadow:0 1px 2px #1024480a; display:flex; align-items:center; gap:4px; flex-wrap:wrap; width:100%; min-width:0 }
+.card{
+  /* An uncolored subtask must not inherit its list or parent color. */
+  --clr:var(--muted); --card-hit:28px; --card-gap:4px;
+  background:var(--card); border:1px solid var(--border); border-radius:10px; padding:9px; cursor:grab;
+  box-shadow:0 1px 2px #1024480a; display:flex; align-items:center; gap:var(--card-gap);
+  flex-wrap:wrap; width:100%; min-width:0
+}
+.card > .card-dot{ width:var(--card-hit); height:var(--card-hit); align-self:flex-start }
+.card > .btn-card-menu{ margin-left:auto }
 .card .title{
-  flex:1 0 min(100%,84px);
+  flex:1 0 calc(100% - var(--card-hit) - var(--card-gap));
   min-width:0;
-  padding:4px 2px;
+  min-height:var(--card-hit);
+  padding:max(0px, calc((var(--card-hit) - 1.5em) / 2)) 2px;
   font-family:var(--card-title-font,inherit);
   font-size:var(--card-title-size,12px);
   font-weight:600;
   line-height:1.5;
   overflow-wrap:anywhere;
+}
+.card .title > span{
   display:-webkit-box; -webkit-box-orient:vertical;
   line-clamp:3; -webkit-line-clamp:3;
   overflow:hidden;
 }
 .card .title:hover{ color:var(--accent) }
-#app .card > .btn.icon{ width:28px; height:28px }
+#app .card > .btn.icon{ width:var(--card-hit); height:var(--card-hit) }
 #app .card > .btn.icon svg{ width:16px; height:16px }
 .card .children{ display:flex; flex-direction:column; gap:6px; flex-basis:100%; min-width:0; margin-top:4px; padding-left:7px; border-left:2px solid var(--border) }
 .card .children:empty,#app .card:has(> .children:empty) > .btn-collapse{ display:none }
 .card .children .card{ padding:6px }
 .card .children .children{ padding-left:3px }
 .card.nest-target{ outline:2px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:2px }
-.card .btn-color{opacity:.75}
-.btn-color:hover{opacity:1}
 .lists.card-dragging{ scroll-snap-type:none; scroll-behavior:auto; overflow-x:hidden }
 .card-drop-shield{ position:fixed; z-index:10 }
 .card.dragging{ pointer-events:none }
@@ -256,8 +265,7 @@ button.color-trigger:hover{ background:var(--hover) }
   #app .btn.icon,.topbar .btn.icon{ width:40px; height:40px }
   #boards .ico, .list .list-dot{ width:40px; height:40px }
   .ctx-menu [role="menuitem"]{ min-height:42px }
-  #app .card > .btn.icon{ width:36px; height:36px }
-  #app .card .title{ min-height:36px }
+  .card{ --card-hit:36px }
   #app .btn.toggle, #boards .t{ min-height:40px }
   #app .card .btn-collapse{ font-size:18px }
   #app .card{ padding:8px }
@@ -692,8 +700,6 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
   border:none; padding:4px 7px; border-radius:6px; cursor:copy; overflow-wrap:anywhere; max-width:100%
 }
 .card-code:hover{ background:color-mix(in srgb,var(--accent) 15%,var(--card)) }
-.card:has(> .card-code) > .title{ order:-1; flex-basis:100% }
-.card > .card-code{ margin-right:auto }
 .ref-controls .card-code,.ref-controls .ref-link{ min-height:32px }
 .ref-controls .ref-link{ font-size:13px; white-space:normal }
 .ref-clipboard{ position:fixed; left:-9999px; top:0; opacity:0 }

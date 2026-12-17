@@ -843,7 +843,7 @@ function updateUserBar(){
 
 // One viewport-bound hint for both static toolbar and dynamically rendered actions.
 function setupActionHints(){
-  const selector = '#boardHeader .icon, .list > header .icon, button.color-trigger';
+  const selector = '#boardHeader .icon, .list > header .icon, .btn-card-menu, button.color-trigger';
   const hint = document.createElement('div');
   hint.className = 'action-hint';
   hint.setAttribute('role','tooltip');
@@ -900,6 +900,21 @@ function bindColorTrigger(button, edit){
   button.addEventListener('dblclick', () => { if(!els.dlgColor.open) edit(); });
 }
 
+async function editCardColor(card){
+  const color = await pickColor(card.color || '');
+  if(color === undefined) return;
+  try {
+    await api.updateCardFields(card.id, {color});
+    // An SSE refresh can replace both the original node and its card during a save.
+    const current = findCardInState(card.id)?.card;
+    if(!current) return;
+    current.color = color;
+    const node = els.lists.querySelector(`.card[data-id="${card.id}"]`);
+    if(color) node?.style.setProperty('--clr', color);
+    else node?.style.removeProperty('--clr');
+  } catch(err){ popupUI.error(t('app.errors.cant_save',{msg:err.message})); }
+}
+
 async function editListColor(l, col){
   const color = await pickColor(l.color || '');
   if(color === undefined) return;
@@ -941,12 +956,13 @@ function setupContextMenu(){
 
   document.addEventListener('click', e => {
     if(ctxMenuEl.contains(e.target)) return;
-    const button = e.target.closest('.btn-list-menu');
+    const button = e.target.closest('.btn-list-menu, .btn-card-menu');
     const wasOpen = button && button === menuTrigger;
     closeContextMenu();
     if(!button || wasOpen) return;
     const rect = button.getBoundingClientRect();
-    renderContextMenu(buildContextMenuItems(e), rect.right, rect.bottom+4, button);
+    const items = buildContextMenuItems(e);
+    if(items.length) renderContextMenu(items, rect.right, rect.bottom+4, button);
   });
   window.addEventListener('resize', () => closeContextMenu());
   window.addEventListener('scroll', e => {
@@ -1026,16 +1042,13 @@ function buildContextMenuItems(e){
     const id = parseInt(targetCard.dataset.id, 10);
     const listId = parseInt(targetCard.closest('.cards')?.dataset.listId || '0', 10);
     const c = (state.cards.get(listId) || []).find(x => x.id === id);
+    if(!c) return [];
     return [
       { label: (typeof t==='function'? t('app.ctx.open_edit') : 'Открыть/Редактировать'), action: () => openCard(c) },
       { label: (typeof t==='function'? t('app.ctx.duplicate_card') : 'Дубликат карточки'), action: async () => { await duplicateCard(id, listId); } },
       { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveCardPrompt(id, listId); } },
-      { label: (typeof t==='function'? t('app.ctx.share') : 'Поделиться'), action: async () => { await shareCard(c); } },
-      { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: async () => {
-          const color = await pickColor(c?.color || ''); if(color === undefined) return;
-          try { await api.updateCardFields(id, { color: color || '' }); if(c){ c.color = color || ''; const el = document.querySelector(`.card[data-id="${id}"]`); if(el){ if(c.color) el.style.setProperty('--clr', c.color); else el.style.removeProperty('--clr'); } } }
-          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось сохранить цвет карточки: ' + err.message)); }
-        } },
+      { label: t('app.ctx.share'), action: () => shareCard(c) },
+      { label: t('app.ctx.color'), action: () => editCardColor(c) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_card') : 'Удалить карточку'), danger: true, action: async () => {
           const ok = await confirmDialog('Удалить карточку безвозвратно?'); if(!ok) return;
@@ -1503,7 +1516,7 @@ function buildListColumn(l){
       <button type="button" class="list-dot color-trigger" data-t-aria-label="app.ctx.list_color"></button>
       <h3 contenteditable="true" spellcheck="false">${escapeHTML(l.title)}</h3>
       <button type="button" class="btn icon btn-list-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.list_menu">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        <svg aria-hidden="true"><use href="#i-more"></use></svg>
       </button>
       <button type="button" class="btn icon btn-add-card" data-t-aria-label="app.ctx.add_card">
         <svg aria-hidden="true"><use href="#i-plus"></use></svg>
@@ -1568,19 +1581,19 @@ function setCardCollapsed(id, val){
 function renderCard(c){
   const el = document.createElement('article');
   el.className = 'card'; el.draggable = true; el.dataset.id = c.id;
-  const cardColorLbl = (typeof t==='function'? t('app.ctx.color') : 'Цвет…');
-  const shareLbl = (typeof t==='function'? t('app.ctx.share') : 'Поделиться');
   const collapsed = isCardCollapsed(c.id);
-  const toggleTitle = (typeof t==='function'? t('app.card.toggle_children') : 'Скрыть/показать вложенные');
-  el.innerHTML = `<button class="btn icon btn-collapse" title="${toggleTitle}" aria-label="${toggleTitle}" aria-expanded="${collapsed?'false':'true'}">${collapsed?'▸':'▾'}</button><span class="card-drag-grip" aria-hidden="true"><svg><use href="#i-grip"></use></svg></span><button type="button" class="title" title="${escapeHTML(c.title)}">${escapeHTML(c.title)}</button>
-  <button class="btn icon btn-share" title="${shareLbl}" aria-label="${shareLbl}">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M10.59 13.41a1 1 0 0 0 1.41 1.41l4.95-4.95a3 3 0 1 0-4.24-4.24l-1.41 1.41a1 1 0 0 0 1.41 1.41l1.41-1.41a1 1 0 1 1 1.41 1.41l-4.95 4.95ZM13.41 10.59a1 1 0 0 0-1.41-1.41L7.05 14.13a3 3 0 1 0 4.24 4.24l1.41-1.41a1 1 0 0 0-1.41-1.41l-1.41 1.41a1 1 0 1 1-1.41-1.41l4.95-4.95Z"/>
-    </svg>
-  </button>
-  <button class="btn icon btn-color" title="${cardColorLbl}" aria-label="${cardColorLbl}"><svg aria-hidden="true"><use href="#i-palette" xlink:href="#i-palette"></use></svg></button><div class="children" data-parent-id="${c.id}"></div>`;
+  el.innerHTML = `
+    <button type="button" class="card-dot color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.card_color"></button>
+    <button type="button" class="title" title="${escapeHTML(c.title)}"><span>${escapeHTML(c.title)}</span></button>
+    <button type="button" class="btn icon btn-collapse" data-t-title="app.card.toggle_children" data-t-aria-label="app.card.toggle_children" aria-expanded="${!collapsed}">${collapsed?'▸':'▾'}</button>
+    <span class="card-drag-grip" aria-hidden="true"><svg><use href="#i-grip"></use></svg></span>
+    <button type="button" class="btn icon btn-card-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.card_menu">
+      <svg aria-hidden="true"><use href="#i-more"></use></svg>
+    </button>
+    <div class="children" data-parent-id="${c.id}"></div>`;
+  i18n.apply(el);
   const code = cardRefs.normalize(c.code);
-  if(code) el.querySelector('.title').after(cardRefs.button(code));
+  if(code) el.querySelector('.btn-card-menu').before(cardRefs.button(code));
   renderTaskMeta(el, c);
   el.querySelector('.title').addEventListener('click', () => openCard(c));
   // Preserve double-click on card whitespace without also opening parent cards.
@@ -1588,18 +1601,7 @@ function renderCard(c){
     if(e.target.closest('.card') === el && !e.target.closest('button')) openCard(c);
   });
   if(c.color){ el.style.setProperty('--clr', c.color); }
-  const colorBtn = el.querySelector('.btn-color');
-  if(colorBtn){
-    colorBtn.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      const color = await pickColor(c.color || '');
-      if(color === undefined) return;
-      try { await api.updateCardFields(c.id, { color: color || '' }); c.color = color || ''; if(c.color) el.style.setProperty('--clr', c.color); else el.style.removeProperty('--clr'); }
-      catch(err){ popupUI.error('Не удалось сохранить цвет карточки: ' + err.message); }
-    });
-  }
-  const shareBtn = el.querySelector('.btn-share');
-  if(shareBtn){ shareBtn.addEventListener('click', (ev) => { ev.stopPropagation(); shareCard(c); }); }
+  bindColorTrigger(el.querySelector('.card-dot'), () => editCardColor(c));
   // Collapse/expand children
   const childrenEl = el.querySelector('.children');
   const toggleBtn = el.querySelector('.btn-collapse');
