@@ -304,7 +304,7 @@
   },true);
   document.addEventListener('DOMContentLoaded', bind, {once:true});
 
-  window.popupUI = {notice, error: text => notice(text,{error:true}),
+  window.popupUI = {notice, mount, error: text => notice(text,{error:true}),
     message: (text, title) => singleMessage(text,title), copy: (title,value) => singleMessage('',title,value),
     focus: select => (models.get(select)?.trigger || select).focus(), sync: select => models.get(select)?.sync(),
     enter: (surface, x, y) => {
