@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=10">
+  <link rel="stylesheet" href="/web/styles.css?v=11">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
@@ -85,26 +85,23 @@
       <div id="boardHeader" class="board-header">
         <h2 id="boardTitle" tabindex="-1" aria-live="polite"></h2>
         <div class="spacer"></div>
-  <a id="btnAnalytics" class="btn icon" data-t-title="report.title" data-t-aria-label="report.title" aria-label="Аналитика">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
-          <span data-t="report.title">Аналитика</span>
+        <a id="btnAnalytics" class="btn icon" data-t-aria-label="report.title" aria-label="Аналитика">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
         </a>
-  <a id="btnArchive" class="btn icon" data-t-title="archive.title" data-t-aria-label="archive.title" aria-label="Архив">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/></svg>
-          <span data-t="archive.title">Архив</span>
+        <a id="btnArchive" class="btn icon" data-t-aria-label="archive.title" aria-label="Архив">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/></svg>
         </a>
-  <button id="btnBoardGroups" class="btn icon" title="" data-t-title="app.board.access" aria-label="" data-t-aria-label="app.board.access">
-          <svg aria-hidden="true"><use href="#i-users" xlink:href="#i-users"></use></svg>
+        <button id="btnBoardGroups" type="button" class="btn icon" data-t-aria-label="app.board.access" aria-label="Доступ к доске для групп">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m3 3a5 5 0 0 1 3 4v2"/></svg>
         </button>
-  <button id="btnRenameBoard" class="btn icon" title="" data-t-title="app.board.rename" aria-label="" data-t-aria-label="app.board.rename">
-          <svg aria-hidden="true"><use href="#i-edit" xlink:href="#i-edit"></use></svg>
+        <button id="btnRenameBoard" type="button" class="btn icon" data-t-aria-label="app.board.rename" aria-label="Переименовать доску">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>
         </button>
-  <button id="btnDeleteBoard" class="btn icon" title="" data-t-title="app.board.delete" aria-label="" data-t-aria-label="app.board.delete">
-          <svg aria-hidden="true"><use href="#i-trash" xlink:href="#i-trash"></use></svg>
+        <button id="btnDeleteBoard" type="button" class="btn icon" data-t-aria-label="app.board.delete" aria-label="Удалить доску">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/></svg>
         </button>
-  <button id="btnNewList" class="btn icon primary" title="" data-t-title="app.board.new_list" aria-label="" data-t-aria-label="app.board.new_list">
-          <svg aria-hidden="true"><use href="#i-plus" xlink:href="#i-plus"></use></svg>
-          <span data-t="app.board.new_list">Новый список</span>
+        <button id="btnNewList" type="button" class="btn icon primary" data-t-aria-label="app.board.new_list" aria-label="Новый список">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>
         </button>
       </div>
       <p id="cardRefError" role="status" hidden></p>
@@ -456,6 +453,6 @@
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
-  <script src="/web/app.js?v=15" defer></script>
+  <script src="/web/app.js?v=16" defer></script>
 </body>
 </html>
