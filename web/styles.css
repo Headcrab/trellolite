@@ -364,65 +364,7 @@ button.color-trigger:hover{ background:var(--hover) }
   min-height: 120px;
 }
 
-.card-dialog .checkbox-group {
-  margin-top: 12px;
-}
-
-.card-dialog .checkbox-label {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-  position: relative;
-  padding-left: 32px;
-}
-
-.card-dialog .checkbox-label input[type="checkbox"] {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.card-dialog .checkmark {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
-  background: var(--bg);
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
-  transition: all 0.2s ease;
-}
-
-.card-dialog .checkbox-label input:checked + .checkmark {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.card-dialog .checkbox-label input:checked + .checkmark:after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 2px;
-  width: 6px;
-  height: 10px;
-  border: solid white;
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-
 .card-dialog .form-status:empty{ display:none }
-.card-dialog .checkbox-label input:focus-visible + .checkmark{ outline:2px solid var(--accent); outline-offset:2px }
 .card-dialog .form-status {
   margin: 16px 0;
   padding: 12px;
@@ -566,23 +508,45 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   max-width:100%;
   overflow-wrap:anywhere;
 }
-/* Let description textareas resize horizontally too and drive dialog width */
-#cvDescription,
-#formCard textarea[name="description"]{
-  width:100%;
-  min-width:0;
-  max-width:100%;
-  resize:both;
-  max-height:max(140px, calc(100dvh - 260px));
-  overflow: auto;
+/* Keep the control in the same place in both modes. The header is
+   separate from the label so the info area never activates the input. */
+.md-field { min-width:0; margin-block:10px }
+.md-bar { position:relative; display:flex; align-items:center; gap:4px; margin-bottom:6px }
+dialog .md-field .md-bar label { flex:1; margin:0; font-size:14px; font-weight:500 }
+.md-bar .btn.md-toggle, .md-info {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:32px; height:32px; padding:0; min-width:0; flex:none; border-radius:8px;
 }
-/* Make preview behave like textarea in layout */
-.md-preview{
-  display:block;
-  width:100%;
-  max-height:max(140px, calc(100dvh - 260px));
-  overflow:auto;
+.md-bar .md-toggle { border:1px solid var(--border) }
+.md-bar .md-toggle svg { width:18px; height:18px }
+.md-guide { display:flex }
+.md-info { cursor:help; color:var(--muted); user-select:none; touch-action:manipulation }
+.md-info:is(:hover,:focus-visible) { color:var(--accent) }
+.md-tip {
+  position:absolute; right:0; top:100%; z-index:5; width:min(248px,100%);
+  overflow:auto; padding:12px 14px; border:1px solid var(--border); border-radius:12px;
+  background:var(--panel); color:var(--ink); box-shadow:0 8px 26px rgb(0 0 0 / 18%);
+  overflow-wrap:anywhere; font:13px/1.65 system-ui,sans-serif;
 }
+.md-tip.above { top:auto; bottom:100% }
+.md-tip strong { display:block; color:var(--accent); margin-bottom:4px }
+.md-tip code { font:inherit; font-family:ui-monospace,monospace; color:var(--accent) }
+.md-tip code span { color:var(--ink) }
+.md-tip [data-t$="mdBold"] { font-weight:700 }
+.md-tip [data-t$="mdItalic"] { font-style:italic }
+@media (pointer:coarse) {
+  .md-bar .btn.md-toggle, .md-info { width:40px; height:40px }
+}
+#formCard #cardDescription { font-family:ui-monospace,monospace }
+.md-field .md-preview, #cvDescription, #formCard #cardDescription {
+  display:block; width:100%; min-width:0; max-width:100%; min-height:112px;
+  height:clamp(112px, 17dvh, 144px); max-height:max(140px, calc(100dvh - 260px));
+  resize:vertical; overflow:auto; overflow-wrap:anywhere;
+}
+.md-field .md-preview[hidden], #cvDescription[hidden], #formCard #cardDescription[hidden] { display:none }
+.md-field .md-preview.is-empty { color:var(--muted) }
+.md-field .md-preview > :first-child { margin-top:0 }
+.md-field .md-preview > :last-child { margin-bottom:0 }
 /* Force consistent stacked labels in both dialogs */
 #dlgCard .dialog-body > label,
 #dlgCardView .dialog-body > label{display:flex; flex-direction:column}
@@ -594,7 +558,6 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   padding: 10px 12px;
   background: var(--card);
   color: var(--ink);
-  max-width: calc(100vw - 64px);
 }
 .md-preview p { margin: 0.5em 0; }
 .md-preview ul, .md-preview ol { margin: 0.45em 0 0.45em 1.25em; }

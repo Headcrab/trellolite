@@ -88,7 +88,6 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   btnNewBoard: el('btnNewBoard'), btnNewList: el('btnNewList'),
   btnRenameBoard: el('btnRenameBoard'), btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
-  dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
   cardAssignee: el('cardAssignee'), cardRequestedAt: el('cardRequestedAt'),
   cvAssignee: el('cvAssignee'), cvRequestedAt: el('cvRequestedAt'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
   btnAddComment: el('btnAddComment'), btnCloseCardView: el('btnCloseCardView'), btnSaveCardView: el('btnSaveCardView'),
@@ -169,6 +168,8 @@ function confirmDialog(message){
   });
 }
 
+const existingDescription = bindDescriptionEditor(els.cvDescription, 'cvMdToggle');
+const newDescription = bindDescriptionEditor(els.cardDescription, 'cardMdToggle');
 init();
 
 async function init(){
@@ -425,8 +426,7 @@ function bindUI(){
     e.preventDefault();
     const fd = new FormData(els.formCard);
     const title = fd.get('title').trim();
-    const description = (fd.get('description')||'').trim();
-    const description_is_md = !!els.formCard.querySelector('[name="description_is_md"]')?.checked;
+    const description = fd.get('description') || '';
     const listId = parseInt(els.formCard.dataset.listId, 10);
     const submit = els.formCard.querySelector('button[type="submit"]');
     if(!title || !listId || submit.disabled) return;
@@ -434,7 +434,7 @@ function bindUI(){
     const board = state.currentBoardId;
     submit.disabled = true;
     try {
-      await api.createCardAdvanced(listId, { title, description, description_is_md, ...fields });
+      await api.createCardAdvanced(listId, { title, description, description_is_md: true, ...fields });
       els.formCard.reset();
       delete els.formCard.dataset.listId;
       els.dlgCard.close();
@@ -560,9 +560,13 @@ function bindUI(){
     const c = state.currentCard; if(!c) return;
     const payload = {};
     const title = els.cvTitle.value.trim(); if(title && title !== c.title) payload.title = title;
-    const description = els.cvDescription.value.trim(); if(description !== c.description) payload.description = description;
-  const isMdToggle = document.getElementById('cvMdToggle');
-  if(isMdToggle){ const md = isMdToggle.getAttribute('aria-pressed') === 'true'; if(typeof c.description_is_md === 'boolean'){ if(md !== !!c.description_is_md) payload.description_is_md = md; } else { payload.description_is_md = md; } }
+    // Preview/edit is transient UI state. Do not rewrite legacy flags or
+    // whitespace when someone just opens the card or changes another field.
+    const description = els.cvDescription.value;
+    if(description !== (c.description || '').replace(/\r\n?/g, '\n')){
+      payload.description = description;
+      payload.description_is_md = true;
+    }
     if(els.btnSaveCardView.disabled) return;
     Object.assign(payload, assignmentChanges(els.cvAssignee), cardDateChanges(els.cvRequestedAt, els.cvDueAt));
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
@@ -574,8 +578,6 @@ function bindUI(){
     } catch(err){ popupUI.error(t('app.errors.cant_save',{msg: err.message})); }
     finally { els.btnSaveCardView.disabled = false; }
   });
-  // Live preview on typing
-  if(els.cvDescription){ els.cvDescription.addEventListener('input', () => { renderCvDescriptionPreview(state.currentCard||{}); }); }
   els.btnAddComment.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
     const body = els.cvCommentText.value.trim(); if(!body) return;
@@ -1625,19 +1627,12 @@ async function openCard(c){
   setCardDate(els.cvRequestedAt, c.requested_at, true);
   setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';
-  els.cvDescription.value = c.description || '';
-  applyMdToggle(c);
-  // Ensure UI reflects initial toggle state
-  const btn = document.getElementById('cvMdToggle');
-  if(btn){ btn.setAttribute('aria-pressed', String(!!c.description_is_md)); }
-  renderCvDescriptionPreview(c);
+  existingDescription(c.description || '', true);
   // Открываем диалог сразу, чтобы сбой загрузки комментариев не блокировал редактирование
   els.cvComments.innerHTML = '';
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
-  // The reused description can retain another card's scroll position while hidden.
-  els.cvDescription.scrollTop = 0;
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
     await loadComments(c.id);
@@ -1649,6 +1644,7 @@ async function openCard(c){
 
 function openNewCard(listId){
   els.formCard.reset();
+  newDescription('', false);
   setCardDate(els.cardRequestedAt, '', true);
   setCardDate(els.cardDueAt, '', true);
   populateAssigneeSelect(els.cardAssignee);
@@ -1896,147 +1892,86 @@ async function populateAssigneeSelect(select, c = {}){
   showHint();
 }
 
-function applyMdToggle(c){
-  // Create or update a toggle button next to description label
-  const wrap = els.cvDescription.closest('label'); if(!wrap) return;
-  let btn = document.getElementById('cvMdToggle');
-  if(!btn){
-    btn = document.createElement('button');
-  btn.id = 'cvMdToggle'; btn.type = 'button'; btn.className = 'btn icon';
-  const mdLbl = (typeof t==='function'? t('app.dialogs.card.markdown') : 'Markdown');
-  btn.title = mdLbl; btn.setAttribute('aria-label', mdLbl);
-    btn.innerHTML = '<svg aria-hidden="true"><use href="#i-markdown"></use></svg>';
-    wrap.appendChild(btn);
-    btn.addEventListener('click', () => {
-      const cur = btn.getAttribute('aria-pressed')==='true';
-      btn.setAttribute('aria-pressed', String(!cur));
-      renderCvDescriptionPreview(state.currentCard || c);
-    });
+// Both dialogs use one toolbar above the field. The textarea is always
+// the source of truth, even while hidden and when submitting a preview.
+function bindDescriptionEditor(input, toggleId){
+  const dialog = input.closest('dialog');
+  const field = input.closest('.md-field');
+  const bar = field.querySelector('.md-bar');
+  const preview = field.querySelector('.md-preview');
+  bar.append(el('mdTools').content.cloneNode(true));
+  const toggle = bar.querySelector('.md-toggle');
+  toggle.id = toggleId;
+  toggle.setAttribute('aria-controls', input.id + ' ' + preview.id);
+  setupMarkdownGuide(bar, dialog, input.id + 'Help');
+  i18n.apply(bar);
+
+  function setMode(viewing){
+    const key = 'app.dialogs.card.' + (viewing ? 'mdEdit' : 'mdPreview');
+    toggle.dataset.tTitle = toggle.dataset.tAriaLabel = key;
+    toggle.querySelector('use').setAttribute('href', viewing ? '#i-md-edit' : '#i-markdown');
+    i18n.apply(bar);
+    input.hidden = viewing;
+    preview.hidden = !viewing;
+    if(viewing){
+      if(input.value.trim()) preview.innerHTML = renderMarkdownSafe(input.value);
+      else preview.textContent = t('app.dialogs.card.mdEmpty');
+      preview.classList.toggle('is-empty', !input.value.trim());
+      preview.scrollTop = preview.scrollLeft = 0;
+    }
   }
-  btn.setAttribute('aria-pressed', String(!!c.description_is_md));
+  toggle.addEventListener('click', () => {
+    // Keep a user-resized field the same height on either side of the toggle.
+    const [current, next] = input.hidden ? [preview, input] : [input, preview];
+    next.style.height = current.style.height;
+    setMode(!input.hidden);
+    if(!input.hidden) input.focus({preventScroll: true});
+  });
+  return (text, viewing) => {
+    input.value = text;
+    input.style.height = preview.style.height = '';
+    input.setSelectionRange(0, 0);
+    input.scrollTop = input.scrollLeft = 0;
+    preview.replaceChildren();
+    setMode(viewing);
+  };
 }
 
-function renderCvDescriptionPreview(c){
-  // Render markdown preview if toggle is on
-  const btn = document.getElementById('cvMdToggle');
-  const on = btn && btn.getAttribute('aria-pressed')==='true';
-  // Ensure preview container exists
-  let prev = document.getElementById('cvDescriptionPreview');
-  if(!prev){ prev = document.createElement('div'); prev.id = 'cvDescriptionPreview'; prev.className='md-preview'; els.cvDescription.parentElement.appendChild(prev); }
-  prev.hidden = !on;
-  prev.style.display = on ? '' : 'none';
-  els.cvDescription.style.display = on ? 'none' : '';
-  if(on){ prev.innerHTML = renderMarkdownSafe(els.cvDescription.value || ''); }
-}
-
-function renderMarkdownSafe(src){
-  // Basic Markdown renderer: safe HTML escaping, supports headings, paragraphs, lists, blockquotes,
-  // inline code, bold/italic, links, and fenced code blocks. Not full CommonMark but practical.
-  const escape = (t) => (t||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-  const inline = (t) => {
-    const codeSlots = [];
-    let s = (t||'');
-    // Extract code spans to placeholders so we don't alter inside
-    s = s.replace(/`([^`]+)`/g, (m, g1) => {
-      const idx = codeSlots.push(escape(g1)) - 1;
-      return `\u0001CODE${idx}\u0002`;
-    });
-    // Escape the rest
-    s = escape(s);
-    // Links [text](http...)
-    s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (m, txt, url) => '<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+txt+'</a>');
-    // Bold (strong) then italic (em): only * delimiters (not _)
-    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/(^|[^*])\*([^*]+?)\*(?=[^*]|$)/g, '$1<em>$2</em>');
-    // Restore code spans
-    s = s.replace(/\u0001CODE(\d+)\u0002/g, (m, n) => `<code>${codeSlots[Number(n)]||''}</code>`);
-    return s;
+function setupMarkdownGuide(bar, dialog, id){
+  const guide = bar.querySelector('.md-guide');
+  const info = guide.querySelector('.md-info');
+  const tip = guide.querySelector('.md-tip');
+  tip.id = id;
+  info.setAttribute('aria-describedby', id);
+  const hide = () => { tip.hidden = true; };
+  const show = () => {
+    // The native dialog is a scrollport. Flip above the icon near its foot.
+    const bounds = dialog.getBoundingClientRect(), anchor = bar.getBoundingClientRect();
+    const above = anchor.top - bounds.top, below = bounds.bottom - anchor.bottom;
+    const flip = below < 240 && above > below;
+    tip.classList.toggle('above', flip);
+    tip.style.maxHeight = Math.max(48, (flip ? above : below) - 8) + 'px';
+    tip.hidden = false;
   };
-
-  const lines = (src||'').replace(/\r\n?/g,'\n').split('\n');
-  let out = [];
-  let i = 0, inCode = false, codeBuf = [], codeLang = '';
-  let listType = null, listBuf = [];
-  let bqBuf = [];
-
-  const flushList = () => {
-    if(!listType) return;
-    const tag = listType === 'ol' ? 'ol' : 'ul';
-    out.push('<'+tag+'>'+listBuf.join('')+'</'+tag+'>');
-    listType = null; listBuf = [];
-  };
-  const flushBlockquote = () => {
-    if(!bqBuf.length) return;
-    const html = bqBuf.map(p => '<p>'+inline(escape(p))+'</p>').join('');
-    out.push('<blockquote>'+html+'</blockquote>');
-    bqBuf = [];
-  };
-  const flushParagraph = (buf) => {
-    if(!buf.length) return;
-    out.push('<p>'+inline(escape(buf.join(' ')))+'</p>');
-  };
-
-  while(i < lines.length){
-    const line = lines[i];
-    // Fenced code blocks
-    const fence = line.match(/^\s*```\s*([\w-]*)\s*$/);
-    if(fence){
-      if(!inCode){ inCode = true; codeLang = fence[1]||''; codeBuf = []; i++; continue; }
-      // closing fence
-      out.push('<pre><code'+(codeLang?(' class="lang-'+codeLang+'"'):'')+'>'+escape(codeBuf.join('\n'))+'</code></pre>');
-      inCode = false; codeBuf = []; codeLang=''; i++; continue;
+  guide.addEventListener('pointerenter', e => { if(e.pointerType !== 'touch') show(); });
+  guide.addEventListener('pointerleave', e => { if(e.pointerType !== 'touch') hide(); });
+  info.addEventListener('focus', () => { if(info.matches(':focus-visible')) show(); });
+  info.addEventListener('blur', hide);
+  info.addEventListener('click', () => tip.hidden ? show() : hide());
+  info.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      tip.hidden ? show() : hide();
     }
-    if(inCode){ codeBuf.push(line); i++; continue; }
-
-    // Horizontal rule
-    if(/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)){ flushList(); flushBlockquote(); out.push('<hr>'); i++; continue; }
-
-    // Headings
-    const h = line.match(/^\s{0,3}(#{1,6})\s+(.+)$/);
-  if(h){ flushList(); flushBlockquote(); const lvl = h[1].length; out.push('<h'+lvl+'>'+inline(h[2].trim())+'</h'+lvl+'>'); i++; continue; }
-
-    // Blockquote
-    const bq = line.match(/^\s*>\s?(.*)$/);
-    if(bq){ flushList(); bqBuf.push(bq[1]); i++; // accumulate
-      // lookahead to collapse consecutive > lines
-      while(i<lines.length && /^\s*>\s?/.test(lines[i])){ bqBuf.push(lines[i].replace(/^\s*>\s?/,'')); i++; }
-      flushBlockquote();
-      continue;
+  });
+  dialog.addEventListener('keydown', e => {
+    if(!tip.hidden && e.key === 'Escape'){
+      e.preventDefault();
+      hide();
     }
-
-    // Lists
-    let m;
-    if((m = line.match(/^\s*[-*]\s+(.+)$/))){
-  if(listType !== 'ul'){ flushList(); listType = 'ul'; }
-  listBuf.push('<li>'+inline(m[1])+'</li>'); i++;
-      // absorb following list items of same kind
-      while(i<lines.length){
-        const m2 = lines[i].match(/^\s*[-*]\s+(.+)$/);
-        if(!m2) break; listBuf.push('<li>'+inline(escape(m2[1]))+'</li>'); i++;
-      }
-      continue;
-    }
-    if((m = line.match(/^\s*\d+[\.)]\s+(.+)$/))){
-  if(listType !== 'ol'){ flushList(); listType = 'ol'; }
-  listBuf.push('<li>'+inline(m[1])+'</li>'); i++;
-      while(i<lines.length){
-        const m2 = lines[i].match(/^\s*\d+[\.)]\s+(.+)$/);
-        if(!m2) break; listBuf.push('<li>'+inline(escape(m2[1]))+'</li>'); i++;
-      }
-      continue;
-    }
-
-    // Blank line separates paragraphs
-    if(/^\s*$/.test(line)){ flushList(); flushBlockquote(); i++; continue; }
-
-    // Paragraph (collect until blank line)
-    const pbuf = [line.trim()]; i++;
-    while(i<lines.length && !/^\s*$/.test(lines[i])){ pbuf.push(lines[i].trim()); i++; }
-  flushList(); flushBlockquote(); flushParagraph(pbuf);
-  }
-  // flush leftovers
-  flushList(); flushBlockquote();
-  return out.join('\n');
+  });
+  dialog.addEventListener('pointerdown', e => { if(!guide.contains(e.target)) hide(); });
+  dialog.addEventListener('close', hide);
 }
 
 async function loadComments(cardId){

@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/i18n/i18n.js" defer></script>
   <script src="/web/comment-author.js?v=1"></script>
+  <script src="/web/markdown.js?v=1"></script>
   <style>
     :root{ --bg: #0b0c0f; --fg: #e5e7eb; --muted:#9aa0a6; --card:#111827; --accent:#3b82f6; }
     html[data-theme="light"] { --bg: #f6f7fb; --fg:#111827; --muted:#6b7280; --card:#ffffff; --accent:#2563eb; }
@@ -75,39 +76,6 @@
   (function(){ const btn=document.getElementById('btnTheme'); if(btn){ btn.addEventListener('click', ()=>{ const cur=getPreferredTheme(); const next = cur==='auto'?'light':cur==='light'?'dark':'auto'; localStorage.setItem('theme', next); setTheme(next); }); setTheme(getPreferredTheme()); btn.title = tt('app.theme.toggle','Тема'); btn.setAttribute('aria-label', btn.title); } })();
   async function fetchJSON(url){ const res = await fetch(url); if(!res.ok){ throw new Error(await res.text()||res.statusText); } try{ return await res.json(); }catch{ return null; } }
   function escapeHTML(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
-  function renderMd(s){
-    // simple but nicer Markdown: headings, lists, links, code, paragraphs
-    const esc = (t)=> (t||'').replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-    const inline = (t)=>{
-      let x = t||'';
-      const slots=[]; // code spans
-      x = x.replace(/`([^`]+)`/g,(m,g)=>{ slots.push(esc(g)); return `\u0001C${slots.length-1}\u0002`; });
-      x = esc(x);
-      x = x.replace(/\*\*([^*]+)\*\*/g,'<strong>$1<\/strong>');
-      x = x.replace(/(^|[^*])\*([^*]+)\*(?=[^*]|$)/g,'$1<em>$2<\/em>');
-      x = x.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1<\/a>');
-      x = x.replace(/\u0001C(\d+)\u0002/g,(m,n)=>`<code>${slots[+n]||''}<\/code>`);
-      return x;
-    };
-    const lines = (s||'').replace(/\r\n?/g,'\n').split('\n');
-    const out=[]; let i=0, inCode=false, code=[]; let list=null, buf=[];
-    const flushP=()=>{ if(buf.length){ out.push('<p>'+inline(buf.join(' '))+'<\/p>'); buf=[]; } };
-    const flushList=()=>{ if(list){ out.push('<'+list.tag+'>'+list.items.join('')+'<\/'+list.tag+'>'); list=null; } };
-    while(i<lines.length){
-      const ln=lines[i];
-      const fence=/^\s*```\s*([\w-]*)\s*$/.exec(ln);
-      if(fence){ if(!inCode){ inCode=true; code=[]; i++; continue; } out.push('<pre><code>'+esc(code.join('\n'))+'<\/code><\/pre>'); inCode=false; i++; continue; }
-      if(inCode){ code.push(ln); i++; continue; }
-      if(/^\s*$/.test(ln)){ flushP(); flushList(); i++; continue; }
-      const h=/^\s{0,3}(#{1,6})\s+(.+)$/.exec(ln); if(h){ flushP(); flushList(); const lvl=h[1].length; out.push('<h'+lvl+'>'+inline(h[2])+'<\/h'+lvl+'>'); i++; continue; }
-      let m;
-      if((m=/^\s*[-*]\s+(.+)$/.exec(ln))){ if(!list||list.tag!=='ul'){ flushP(); flushList(); list={tag:'ul',items:[]}; } list.items.push('<li>'+inline(m[1])+'<\/li>'); i++; continue; }
-      if((m=/^\s*\d+[.)]\s+(.+)$/.exec(ln))){ if(!list||list.tag!=='ol'){ flushP(); flushList(); list={tag:'ol',items:[]}; } list.items.push('<li>'+inline(m[1])+'<\/li>'); i++; continue; }
-      buf.push(ln.trim()); i++;
-    }
-    flushP(); flushList();
-    return out.join('\n');
-  }
   async function main(){
     const token = location.pathname.split('/').pop();
     const view = document.getElementById('view');
@@ -121,7 +89,7 @@
       const color = (c && c.color) ? c.color : '';
   const due = c && c.due_at ? new Date(c.due_at).toLocaleString() : '';
   const assignee = c && c.assignee ? String(c.assignee) : '';
-      const descHtml = (c.description_is_md ? renderMd(c.description||'') : ('<p>'+escapeHTML(c.description||'').replace(/\n/g,'<br>')+'</p>'));
+      const descHtml = (c.description_is_md ? renderMarkdownSafe(c.description||'') : ('<p>'+escapeHTML(c.description||'').replace(/\n/g,'<br>')+'</p>'));
       let html = '<article class="card"'+(color?(' style="--clr:'+color+'; border-left:6px solid '+color+'"'):'')+'>'+
         '<h2 class="title">'+escapeHTML(c.title||'')+'</h2>'+
         (c.description?('<div class="desc">'+descHtml+'</div>'):'')+
@@ -139,7 +107,7 @@
           const ts = cm.created_at ? new Date(cm.created_at).toLocaleString() : '';
           const author = commentAuthorLabel(cm);
           // support simple md in comments too
-          const body = renderMd(cm.body||'');
+          const body = renderMarkdownSafe(cm.body||'');
           return '<div class="comment">'+
                    ((ts||author)?('<div class="meta muted">'+escapeHTML([ts, author].filter(Boolean).join(' · '))+'</div>'):'')+
                    '<div class="body">'+body+'</div>'+
