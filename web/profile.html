@@ -16,13 +16,11 @@
 <body>
   <header class="topbar" role="banner">
     <div class="tb-left">
-  <a href="/web/index.html" class="btn icon" title="" data-t-title="profile.back" aria-label="" data-t-aria-label="profile.back"><svg aria-hidden="true"><use href="#i-chevr-left"></use></svg></a>
-  <span class="brand" data-t="profile.title">Профиль</span>
+      <a href="/web/settings.html" class="btn"><span aria-hidden="true">← </span><span data-t="settings.title">Настройки</span></a>
     </div>
     <div class="tb-center"></div>
     <div class="tb-right">
-  <button id="btnTheme" class="btn icon" title="" data-t-title="app.theme.toggle" aria-label="" data-t-aria-label="app.theme.toggle"><svg aria-hidden="true"><use href="#i-auto"></use></svg></button>
-  <a href="/web/index.html" class="btn" data-t="profile.back">К доскам</a>
+      <a href="/web/index.html" class="btn" data-t="profile.back">К доскам</a>
     </div>
   </header>
   <main class="main" style="padding:16px;">
@@ -56,13 +54,13 @@
             <option value="15px">15 px</option>
           </select>
           <select id="pfCardTitleFont" style="max-width:260px">
-            <option value="inherit">Системный</option>
-            <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter/Системный</option>
+            <option value="inherit" data-t-option="settings.language.auto">Системный</option>
+            <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter</option>
             <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
             <option value="Roboto, Arial, sans-serif">Roboto</option>
             <option value="Arial, sans-serif">Arial</option>
           </select>
-          <button id="pfApplyTitleStyle" type="button" class="btn">Применить</button>
+          <button id="pfApplyTitleStyle" type="button" data-t="app.dialogs.apply" class="btn">Применить</button>
         </div>
         <div class="muted" data-t="profile.card_title_appearance_hint">Размер и шрифт отображаются только у вас (локальная настройка).</div>
       </div>
@@ -70,10 +68,6 @@
     </form>
   </main>
 
-  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
-    <symbol id="i-auto" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 8.66 5l-2.31.77A7.5 7.5 0 1 1 6.23 6.23L7 3.92A10 10 0 0 0 12 2Z"/></symbol>
-    <symbol id="i-chevr-left" viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z"/></symbol>
-  </svg>
   <script>
     async function fetchJSON(url, opts={}){
       const init = {headers:{'Content-Type':'application/json'}};
@@ -86,15 +80,10 @@
       }
       return res.status===204 ? null : res.json();
     }
-    function applyThemeIcon(mode){
-      const btn = document.getElementById('btnTheme'); if(!btn) return;
-      const useEl = btn.querySelector('use');
-      const icon = mode === 'dark' ? '#i-moon' : mode === 'light' ? '#i-sun' : '#i-auto';
-      if(useEl) useEl.setAttribute('href', icon);
-    }
-    function getPreferredTheme(){ const saved = localStorage.getItem('theme'); return (saved==='light'||saved==='dark'||saved==='auto')?saved:'auto'; }
-    function setTheme(mode){ const html=document.documentElement; if(mode==='auto') html.removeAttribute('data-theme'); else html.setAttribute('data-theme',mode); applyThemeIcon(mode); }
-    (function init(){ const mode=getPreferredTheme(); setTheme(mode); const b=document.getElementById('btnTheme'); if(b){ b.addEventListener('click',()=>{ const cur=getPreferredTheme(); const next=cur==='auto'?'light':cur==='light'?'dark':'auto'; localStorage.setItem('theme',next); setTheme(next); }); } })();
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
     function applyCardTitlePrefs(){
       try{
         const size = localStorage.getItem('pref_card_title_size');
@@ -104,10 +93,11 @@
         if(font) root.style.setProperty('--card-title-font', font);
       }catch{}
     }
-    (async function(){
+    document.addEventListener('DOMContentLoaded', async () => {
       try{
         const me = await fetchJSON('/api/auth/me');
         const u = me && me.user; if(!u){ location.href='/web/login.html'; return; }
+        await new Promise(resolve => i18n.onReady(resolve));
         document.getElementById('profileStatus').style.display='none';
         document.getElementById('profileForm').style.display='block';
         const inpName = document.getElementById('inpName');
@@ -147,7 +137,7 @@
           finally{ setBusy(false); }
         });
       }catch(err){ document.getElementById('profileStatus').textContent = (typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + (err.message||''); }
-    })();
+    });
   </script>
 </body>
 </html>
