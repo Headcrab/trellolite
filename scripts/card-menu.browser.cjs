@@ -156,6 +156,8 @@ async function run(browser, width, height, lang, glass, touch){
     await $(share).waitFor();
     await page.keyboard.press('Escape');
     await activate(parent+' > .title');
+    assert.equal(await $('#dlgCardView').isVisible(),false);
+    if(touch) await activate(parent+' > .title'); else await $(parent+' > .title').dblclick();
     await $('#dlgCardView[open]').waitFor();
     assert.equal(await $('#cvTitle').inputValue(),cards[0].title);
     await page.keyboard.press('Escape');
@@ -164,7 +166,7 @@ async function run(browser, width, height, lang, glass, touch){
     if(!touch){
       await $(last+' > .title').dragTo($(next));
     }else{
-      const grip=$(last+' > .card-drag-grip');
+      const grip=$(last+dot);
       await grip.scrollIntoViewIfNeeded();
       const box=await grip.boundingBox();
       const client=await page.context().newCDPSession(page);

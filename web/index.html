@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=13">
+  <link rel="stylesheet" href="/web/styles.css?v=14">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
@@ -33,9 +33,6 @@
       </form>
     </div>
     <div class="tb-right">
-  <button id="btnTheme" class="btn icon" title="" data-t-title="app.theme.toggle" aria-label="" data-t-aria-label="app.theme.toggle">
-  <svg aria-hidden="true"><use href="#i-auto" xlink:href="#i-auto"></use></svg>
-      </button>
       <!-- Меню пользователя: details обеспечивает доступность и автозакрытие -->
       <details class="usermenu" id="userMenu">
         <summary class="avatarbtn" aria-label="" data-t-aria-label="app.menu.user_aria">
@@ -43,12 +40,7 @@
         </summary>
         <div class="menu-panel" role="menu" aria-label="" data-t-aria-label="app.menu.user_aria">
           <div class="group">
-            <a class="item" role="menuitem" id="miProfile" href="/web/profile.html" data-t="app.menu.profile">Профиль</a>
-            <a class="item" role="menuitem" id="miAgents" href="/web/agents.html" data-t="agents.title">Доступ для агентов</a>
             <a class="item" role="menuitem" id="miSettings" href="/web/settings.html" data-t="app.menu.settings">Настройки</a>
-          </div>
-          <div class="group">
-            <a class="item" role="menuitem" id="btnAdmin" href="/web/admin.html" style="display:none" data-t="app.menu.admin">Администрирование</a>
           </div>
           <div class="group">
             <button type="button" class="item danger" role="menuitem" id="btnLogout" data-t="app.menu.logout">Выйти</button>
@@ -61,7 +53,7 @@
   <aside id="boardNav" class="sidebar" data-t-aria-label="app.sidebar.boards">
       <!-- Блок userbar удален: теперь профиль в верхней шапке -->
       <div class="boards-header">
-  <span data-t="app.sidebar.boards">Доски</span>
+        <span data-t="app.sidebar.boards">Доски</span>
         <div class="scope-toggle" role="group" aria-label="" data-t-aria-label="app.sidebar.scope_aria">
           <button id="scopeMine" class="btn toggle" aria-pressed="true" title="" data-t-title="app.sidebar.mine_hint" aria-label="" data-t-aria-label="app.sidebar.mine">
             <svg aria-hidden="true"><use href="#i-user" xlink:href="#i-user"></use></svg>
@@ -71,15 +63,20 @@
             <svg aria-hidden="true"><use href="#i-users" xlink:href="#i-users"></use></svg>
             <span class="lbl" data-t="app.sidebar.groups">Группы</span>
           </button>
+          <button id="btnGroupsPanel" type="button" class="btn icon" aria-haspopup="dialog" data-t-aria-label="app.sidebar.manage_groups" aria-label="Управление группами">
+            <svg aria-hidden="true"><use href="#i-more"></use></svg>
+          </button>
         </div>
         <div class="spacer"></div>
-  <button id="btnNewBoard" class="btn icon" title="" data-t-title="app.sidebar.new_board" aria-label="" data-t-aria-label="app.sidebar.new_board"><svg aria-hidden="true"><use href="#i-plus" xlink:href="#i-plus"></use></svg></button>
+        <a id="btnAllAnalytics" class="btn icon" href="/web/analytics.html?board=all" data-t-aria-label="report.allLink" aria-label="Аналитика по всем доскам">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
+        </a>
+        <button id="btnNewBoard" type="button" class="btn icon add-action" data-t-aria-label="app.sidebar.new_board" aria-label="Новая доска">
+          <svg aria-hidden="true"><use href="#i-plus"></use></svg>
+        </button>
       </div>
   <p id="boardNotice" class="muted" role="status" hidden></p>
       <ul id="boards" class="boards"></ul>
-      <div class="sidebar-footer">
-  <button id="btnGroupsPanel" class="btn" title="" data-t-title="app.sidebar.groups_panel" data-t="app.sidebar.groups_panel">Группы…</button>
-      </div>
     </aside>
     <main class="main">
       <div id="boardHeader" class="board-header">
@@ -94,14 +91,11 @@
         <button id="btnBoardGroups" type="button" class="btn icon" data-t-aria-label="app.board.access" aria-label="Доступ к доске для групп">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m3 3a5 5 0 0 1 3 4v2"/></svg>
         </button>
-        <button id="btnRenameBoard" type="button" class="btn icon" data-t-aria-label="app.board.rename" aria-label="Переименовать доску">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>
-        </button>
         <button id="btnDeleteBoard" type="button" class="btn icon" data-t-aria-label="app.board.delete" aria-label="Удалить доску">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7"/></svg>
         </button>
-        <button id="btnNewList" type="button" class="btn icon primary" data-t-aria-label="app.board.new_list" aria-label="Новый список">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>
+        <button id="btnNewList" type="button" class="btn icon add-action" data-t-aria-label="app.board.new_list" aria-label="Новый список">
+          <svg aria-hidden="true"><use href="#i-plus"></use></svg>
         </button>
       </div>
       <p id="cardRefError" role="status" hidden></p>
@@ -403,9 +397,6 @@
     <symbol id="i-auto" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2a10 10 0 1 0 8.66 5l-2.31.77A7.5 7.5 0 1 1 6.23 6.23L7 3.92A10 10 0 0 0 12 2Z"/>
     </symbol>
-    <symbol id="i-grip" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M7 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm0 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm0 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm10-12a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm0 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/>
-    </symbol>
     <symbol id="i-board" viewBox="0 0 24 24" fill="currentColor">
       <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h5V6H4Zm7 0v12h9V6h-9Z"/>
     </symbol>
@@ -481,6 +472,6 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=18" defer></script>
+  <script src="/web/app.js?v=19" defer></script>
 </body>
 </html>

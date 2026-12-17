@@ -10,6 +10,9 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 - Organize boards by project and grant groups access. Use **Mine** and **Groups** to filter boards.
 - Add lists, nested cards, assignees, deadlines, colors, and comments. Drag cards between columns, lists between boards, and boards within the sidebar. Changes reach other open clients through Server-Sent Events (SSE).
+- Drag a board or column by its colored dot or heading. In a scrollable sidebar, hold the title briefly before dragging, or use the dot immediately. Double-click or double-tap the dot for color, or the title to rename. Keyboard: focus a title and press **F2** to rename, **Alt + ↑/↓** to move a board or **Alt + ←/→** to move a column. Only board owners can rename, recolor or reorder their own boards.
+- Double-click or double-tap a card to open it and edit its title. **Enter** on its focused title works too. On touch screens, drag a card by the dot. Double-tap the dot to change its color.
+- The ellipsis next to **Groups** opens group management. Profile, agent access, appearance and language are under **Settings**.
 - **Card codes** like `TL-98` combine a short project prefix (board when there’s no project) with the global numeric card ID. The server assigns codes to existing and new cards, including subtasks. Moving, renaming, archiving or restoring a card keeps its code. A copy has a new code.
 - Click the code to copy it. To open a card across boards, enter the code in the top search box and press **Enter**. **Copy private link** inside the card copies `/?card=TL-98`. It opens the current board or archive after sign-in, subject to access. It never enables public sharing.
 - Use the responsive interface on phone or desktop. The browser UI supports English and Russian, light/dark/system themes, and keyboard navigation. This README is also available in Chinese.
@@ -17,7 +20,7 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 ## Connect an agent
 
-1. Sign in to a verified account and open **Agent access** from the profile menu. Create a separate, expiring key for each agent. Select its boards. Access is read-only unless you explicitly allow changes. **Create boards** is a separate opt-in; boards created by the agent are added to that key’s scope.
+1. Sign in to a verified account and open **Settings → Agent access** from the profile menu. Create a separate, expiring key for each agent. Select its boards. Access is read-only unless you explicitly allow changes. **Create boards** is a separate opt-in; boards created by the agent are added to that key’s scope.
 2. Copy the key once into your client’s secret store. Set `TRELLOLITE_URL` to the trusted HTTPS origin without a path and `TRELLOLITE_TOKEN` to the key. Never put a key in a prompt, URL, command argument, or repository. The issuer can revoke a key and see recent actions.
 3. Use **stdio MCP or CLI** with Node.js 22+ and [the standalone adapter](integrations/agent/trellolite.mjs), or use **REST `/api/v1`** with bearer authentication. The app URL is not a remote MCP endpoint; cloud clients that support HTTP tools can use REST directly.
 
@@ -47,6 +50,8 @@ Group managers can add or remove agent profiles under **Groups → Agents**. Onl
 - **Import past assignments** lets a board owner fill missing assignments and request dates silently, up to 100 cards per batch. Each row needs `code` and exactly one of `assignee_id` (person) or `assignee_agent_id` (profile), with optional `requested_at` in RFC 3339. Existing conflicting values reject the batch. The normal API uses `list_members` and `list_agents` to discover IDs.
 
 ## Plan and report
+
+For a combined report, use the analytics icon beside **Boards** in the sidebar. It includes all boards available to the signed-in user, even when sidebar filters hide them. Select a completion column for each board in the breakdown, or open a board's individual report.
 
 Open **Analytics** on a board. The Gantt chart distinguishes planned start-to-deadline bars, deadline-only or start-only markers, and tasks without dates. Set dates from the chart, filter by assignee or status, and open a card from its title.
 

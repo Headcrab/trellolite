@@ -288,6 +288,10 @@
       "user_aria": "User menu"
     },
     "sidebar": {
+      "manage_groups": "Manage groups",
+      "board_shortcuts": "Double-click or F2 to rename. Alt + ↑/↓ to move.",
+      "column_shortcuts": "Double-click or F2 to rename. Alt + ←/→ to move.",
+      "card_open": "Double-click or press Enter to open the card.",
       "empty": "No boards to display",
       "no_match": "No matching boards",
       "boards": "Boards",

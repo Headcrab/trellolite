@@ -25,7 +25,7 @@ const api = {
   async addComment(cardId, body){ return fetchJSON(`/api/cards/${cardId}/comments`, {method:'POST', body:{body}}) },
   async updateCardFields(id, payload){ return fetchJSON(`/api/cards/${id}`, {method:'PATCH', body:payload}) },
   async deleteCard(id){ return fetchJSON(`/api/cards/${id}`, {method:'DELETE'}) },
-  async moveBoard(id, newIndex){ return fetchJSON(`/api/boards/${id}/move`, {method:'POST', body:{new_index: newIndex}}) },
+  async moveBoard(id, anchorId, after){ return fetchJSON('/api/boards/'+id+'/move', {method:'POST', body:{anchor_id:anchorId, after}}) },
   async myGroups(){ return fetchJSON('/api/my/groups'); },
   async createMyGroup(name){ return fetchJSON('/api/groups', {method:'POST', body:{name}}); },
   async myGroupUsers(id){ return fetchJSON(`/api/groups/${id}/users`); },
@@ -78,7 +78,7 @@ async function fetchJSON(url, opts={}){
   try { return JSON.parse(text); } catch { return null; }
 }
 
-const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, dragListCrossDrop: false, user: null, searchQuery: '', boardHoverTimer: null, boardHoverTargetId: 0, duplicationInProgress: false };
+const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, user: null, searchQuery: '', boardHoverTimer: null, boardHoverTargetId: 0, duplicationInProgress: false };
 const DND_MIME = 'application/x-trellolite';
 const el = (id) => document.getElementById(id);
 const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lists'),
@@ -86,7 +86,7 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   formList: el('formList'), dlgCard: el('dlgCard'), formCard: el('formCard'),
   cardTitle: el('cardTitle'), cardDescription: el('cardDescription'), cardDueAt: el('cardDueAt'),
   btnNewBoard: el('btnNewBoard'), btnNewList: el('btnNewList'),
-  btnRenameBoard: el('btnRenameBoard'), btnDeleteBoard: el('btnDeleteBoard'),
+  btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
   cardAssignee: el('cardAssignee'), cardRequestedAt: el('cardRequestedAt'),
   cvAssignee: el('cvAssignee'), cvRequestedAt: el('cvRequestedAt'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
@@ -96,20 +96,6 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   dlgInput: el('dlgInput'), formInput: el('formInput'), inputTitle: el('inputTitle'), inputLabel: el('inputLabel'), inputValue: el('inputValue'),
   dlgSelect: el('dlgSelect'), formSelect: el('formSelect'), selectTitle: el('selectTitle'), selectLabel: el('selectLabel'), selectControl: el('selectControl'),
   dlgDateTime: el('dlgDateTime'), dtMonth: el('dtMonth'), dtGrid: el('dtGrid'), dtPrev: el('dtPrev'), dtNext: el('dtNext'), dtHour: el('dtHour'), dtMinute: el('dtMinute'), btnDtOk: el('btnDtOk'), btnDtCancel: el('btnDtCancel'), btnDtClear: el('btnDtClear'), cardDueAt: el('cardDueAt') };
-
-function applyThemeIcon(mode){
-  const btn = document.getElementById('btnTheme'); if(!btn) return;
-  const use = btn.querySelector('svg use');
-  if(!use){
-    btn.innerHTML = '<svg><use href="#i-auto"></use></svg>';
-  }
-  const icon = mode === 'dark' ? '#i-moon' : mode === 'light' ? '#i-sun' : '#i-auto';
-  const useEl = btn.querySelector('use');
-  if(useEl){
-    useEl.setAttribute('href', icon);
-    try{ useEl.setAttributeNS('http://www.w3.org/1999/xlink','href', icon); }catch{}
-  }
-}
 
 // On narrow screens the board picker replaces the canvas. Keep its state
 // independent from the user's desktop preference, including on rotation.
@@ -137,7 +123,8 @@ function closeBoardPicker(){
 }
 
 function getPreferredTheme(){
-  const saved = localStorage.getItem('theme');
+  let saved;
+  try{ saved = localStorage.getItem('theme'); }catch{}
   if(saved === 'light' || saved === 'dark' || saved === 'auto') return saved;
   return 'auto';
 }
@@ -149,7 +136,6 @@ function setTheme(mode){
   } else {
     html.setAttribute('data-theme', mode);
   }
-  applyThemeIcon(mode);
 }
 
 function confirmDialog(message){
@@ -173,16 +159,17 @@ const newDescription = bindDescriptionEditor(els.cardDescription, 'cardMdToggle'
 init();
 
 async function init(){
-  // Theme init
-  const mode = getPreferredTheme(); setTheme(mode); applyThemeIcon(mode);
-    // Apply local UI prefs (card title font/size)
+  function applyPreferences(){
+    setTheme(getPreferredTheme());
     try{
-      const root = document.documentElement;
-      const s = localStorage.getItem('pref_card_title_size');
-      const f = localStorage.getItem('pref_card_title_font');
-      if(s) root.style.setProperty('--card-title-size', s);
-      if(f) root.style.setProperty('--card-title-font', f);
+      for(const pref of ['size','font']){
+        document.documentElement.style.setProperty('--card-title-' + pref, localStorage.getItem('pref_card_title_' + pref) || '');
+      }
     }catch{}
+  }
+  applyPreferences();
+  window.addEventListener('pageshow', e => { if(e.persisted) applyPreferences(); });
+  window.addEventListener('storage', applyPreferences);
   restoreSidebar();
   narrow.addEventListener('change', restoreSidebar);
   const btnSidebar = el('btnSidebarToggle');
@@ -196,15 +183,6 @@ async function init(){
   el('boardNav').addEventListener('keydown', e => {
     if(e.key === 'Escape') closeBoardPicker();
   });
-  const btnTheme = document.getElementById('btnTheme');
-  if(btnTheme){
-    btnTheme.innerHTML = '<svg><use href="#i-auto"></use></svg>';
-    btnTheme.addEventListener('click', () => {
-      const current = getPreferredTheme();
-      const next = current === 'auto' ? 'light' : current === 'light' ? 'dark' : 'auto';
-      localStorage.setItem('theme', next); setTheme(next);
-    });
-  }
   const scopeSel = document.getElementById('boardsScope');
   // Новые переключатели фильтра: Мои/Группы
   const scopeMineBtn = document.getElementById('scopeMine');
@@ -343,8 +321,6 @@ function bindUI(){
   const btnLogout = document.getElementById('btnLogout');
   if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ popupUI.error((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
   
-  const btnAdmin = document.getElementById('btnAdmin');
-  if(btnAdmin){ btnAdmin.addEventListener('click', () => { location.href = '/web/admin.html'; }); }
   // User menu close behaviors (click outside, on item, Esc)
   const userMenu = document.getElementById('userMenu');
   if(userMenu){
@@ -446,14 +422,9 @@ function bindUI(){
     }
   });
 
-  // Board rename/delete
-  els.btnRenameBoard.addEventListener('click', async () => {
-    if(!state.currentBoardId) return;
-    const current = els.boardTitle.textContent.trim();
-  const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current });
-    if(!name || name.trim() === current) return;
-    try { await api.updateBoard(state.currentBoardId, name.trim()); els.boardTitle.title = els.boardTitle.textContent = name.trim(); await refreshBoards(); }
-  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
+  bindTitle(els.boardTitle, () => {
+    const board = state.boards.find(b => b.id === state.currentBoardId);
+    renameBoard(board, els.boardTitle);
   });
   els.btnDeleteBoard.addEventListener('click', async () => {
     if(!state.currentBoardId) return;
@@ -829,9 +800,6 @@ function openMembersDialog(groupId){
 }
 
 function updateUserBar(){
-  // Toggle admin visibility in the new user menu
-  const btnAdmin = document.getElementById('btnAdmin');
-  if(btnAdmin) { btnAdmin.style.display = (state.user && state.user.is_admin) ? 'block' : 'none'; }
   // Update avatar letter in topbar
   const avEl = document.querySelector('.topbar .avatar');
   if(avEl){
@@ -843,7 +811,7 @@ function updateUserBar(){
 
 // One viewport-bound hint for both static toolbar and dynamically rendered actions.
 function setupActionHints(){
-  const selector = '#boardHeader .icon, .list > header .icon, .btn-card-menu, button.color-trigger';
+  const selector = '.boards-header .icon, #boardHeader .icon, .list > header .icon, .btn-card-menu, button.color-trigger';
   const hint = document.createElement('div');
   hint.className = 'action-hint';
   hint.setAttribute('role','tooltip');
@@ -886,18 +854,114 @@ function setupActionHints(){
   window.addEventListener('scroll', hide, true);
 }
 
-// Mouse uses platform double-click timing; touch taps don't always emit dblclick.
-// Keyboard and assistive activation generate click with detail 0.
+// A drag must not count as a tap (including the first of two taps). Some
+// mobile browsers dispatch click rather than dblclick even on a quick pair.
+let pendingBoardClick, lastTap, blockedPointer = false;
+function cancelActivation(){
+  clearTimeout(pendingBoardClick);
+  lastTap = null;
+}
+function blockDragClick(){
+  cancelActivation();
+  blockedPointer = true;
+}
+document.addEventListener('pointerdown', e => {
+  blockedPointer = false;
+  clearTimeout(pendingBoardClick);
+  if(!lastTap?.node.contains(e.target)) lastTap = null;
+}, true);
+document.addEventListener('dragstart', blockDragClick, true);
+document.addEventListener('pointercancel', cancelActivation, true);
+document.addEventListener('keydown', cancelActivation, true);
+for(const name of ['click','dblclick']){
+  document.addEventListener(name, e => {
+    if(blockedPointer && e.detail && e.target.closest('#app')){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+}
+
+function bindActivation(node, double, single, accepts = () => true){
+  let tappedAt = -Infinity;
+  node.addEventListener('click', e => {
+    if(!accepts(e)) return;
+    if(!e.detail){ (single || double)(); return; } // keyboard / accessibility
+    const touch = e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents;
+    if(touch && lastTap?.node === node && e.timeStamp - lastTap.time < 420){
+      cancelActivation();
+      tappedAt = e.timeStamp;
+      double();
+      return;
+    }
+    if(touch) lastTap = {node, time:e.timeStamp};
+    if(single) pendingBoardClick = setTimeout(() => {
+      if(node.isConnected) single();
+    }, touch ? 425 : 340);
+  });
+  node.addEventListener('dblclick', e => {
+    if(!accepts(e)) return;
+    cancelActivation();
+    // Chromium can synthesize a dblclick just after the second touch click.
+    if(e.timeStamp - tappedAt > 100) double();
+  });
+}
+
 function bindColorTrigger(button, edit){
-  let lastTap = null;
-  button.addEventListener('click', e => {
-    if(e.detail === 0) edit();
-    else if(e.pointerType === 'touch'){
-      if(lastTap !== null && e.timeStamp - lastTap < 450){ lastTap = null; edit(); }
-      else lastTap = e.timeStamp;
+  bindActivation(button, () => { if(!els.dlgColor.open) edit(); });
+}
+function bindTitle(node, edit, select){
+  bindActivation(node, edit, select);
+  node.addEventListener('keydown', e => {
+    if(e.key === 'F2' || (!select && ['Enter', ' '].includes(e.key))){
+      e.preventDefault();
+      edit();
     }
   });
-  button.addEventListener('dblclick', () => { if(!els.dlgColor.open) edit(); });
+}
+
+// Use plain text throughout. A transient sibling input preserves the clickable
+// control's semantics and the original title when the edit is cancelled.
+function editTitle(node, label, value, save){
+  if(!node.isConnected || node.hidden) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'title-editor';
+  input.setAttribute('aria-label', label);
+  input.value = value;
+  node.hidden = true;
+  node.after(input);
+  let cancel = false;
+  input.addEventListener('keydown', e => {
+    if(e.isComposing || !['Enter', 'Escape'].includes(e.key)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    cancel = e.key === 'Escape';
+    input.blur();
+    node.focus({preventScroll:true});
+  });
+  input.addEventListener('blur', async () => {
+    const name = input.value.trim();
+    input.remove();
+    node.hidden = false;
+    if(cancel || !name || name === value) return;
+    try { await save(name); }
+    catch(err){ popupUI.error(t('app.errors.cant_save', {msg:err.message})); }
+  }, {once:true});
+  input.focus();
+  input.select();
+}
+function renameBoard(board, node){
+  if(!board?.created_by || board.created_by !== state.user?.id) return;
+  editTitle(node, t('app.ctx.rename_board'), board.title, async name => {
+    await api.updateBoard(board.id, name);
+    const current = state.boards.find(b => b.id === board.id);
+    if(current) current.title = name;
+    const row = els.boards.querySelector('[data-id="' + board.id + '"] .t');
+    if(row) row.title = row.textContent = name;
+    if(board.id === state.currentBoardId) els.boardTitle.title = els.boardTitle.textContent = name;
+    if(state.searchQuery) renderBoardsList();
+  });
 }
 
 async function editCardColor(card){
@@ -1089,12 +1153,6 @@ function buildContextMenuItems(e){
     const isOwner = !!(state.user && b && b.created_by && state.user.id === b.created_by);
     return [
       { label: (typeof t==='function'? t('app.ctx.open_board') : 'Открыть доску'), action: () => openBoard(boardId) },
-    { label: (typeof t==='function'? t('app.ctx.rename_board') : 'Переименовать доску'), disabled: !isOwner, action: async () => {
-      const current = b?.title || targetBoardLi.querySelector('.t')?.textContent?.trim() || '';
-      const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
-          try { await api.updateBoard(boardId, name.trim()); if(b){ b.title = name.trim(); } const t = targetBoardLi.querySelector('.t'); if(t) t.textContent = name.trim(); await refreshBoards(); }
-          catch(err){ popupUI.error('Не удалось переименовать: ' + err.message); }
-        } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: () => editBoardColor(b, targetBoardLi) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_board') : 'Удалить доску'), danger: true, disabled: !isOwner, action: async () => {
@@ -1119,12 +1177,6 @@ function buildContextMenuItems(e){
       const isOwner = !!(state.user && b && b.created_by && state.user.id === b.created_by);
       base.push(
         { label: (typeof t==='function'? t('app.ctx.new_list') : 'Новый список'), action: () => { if(!state.currentBoardId) return; els.formList.reset(); els.dlgList.returnValue=''; els.dlgList.showModal(); } },
-    { label: (typeof t==='function'? t('app.ctx.rename_board') : 'Переименовать доску'), disabled: !isOwner, action: async () => {
-      const current = els.boardTitle.textContent.trim();
-      const name = await inputDialog({ title:'Переименование доски', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
-            try { await api.updateBoard(boardId, name.trim()); els.boardTitle.title = els.boardTitle.textContent = name.trim(); await refreshBoards(); }
-            catch(err){ popupUI.error('Не удалось переименовать: ' + err.message); }
-          } },
         { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: async () => {
             const color = await pickColor(b?.color || ''); if(color === undefined) return;
             try { await api.setBoardColor(boardId, color || ''); if(b){ b.color = color || ''; } await refreshBoards(); }
@@ -1309,13 +1361,17 @@ function updateBoardHeaderActions(){
     if(enabled) el(id).href = '/web/' + route + '.html?board=' + state.currentBoardId;
     else el(id).removeAttribute('href');
   }
-  const btns = [document.getElementById('btnBoardGroups'), els.btnRenameBoard, els.btnDeleteBoard, els.btnNewList];
+  const btns = [document.getElementById('btnBoardGroups'), els.btnDeleteBoard, els.btnNewList];
   const board = state.boards.find(b => b.id === state.currentBoardId) || null;
   const isOwner = !!(state.user && board && board.created_by && state.user.id === board.created_by);
-  for(const b of btns){ if(!b) continue; b.disabled = !enabled || (!isOwner && (b.id==='btnBoardGroups' || b===els.btnRenameBoard || b===els.btnDeleteBoard)); }
+  els.boardTitle.tabIndex = isOwner ? 0 : -1;
+  if(isOwner) els.boardTitle.setAttribute('aria-keyshortcuts', 'F2 Enter');
+  else els.boardTitle.removeAttribute('aria-keyshortcuts');
+  for(const b of btns){ if(!b) continue; b.disabled = !enabled || (!isOwner && (b.id==='btnBoardGroups' || b===els.btnDeleteBoard)); }
 }
 
 function renderBoardsList(){
+  const focused = document.activeElement.closest('#boards .t')?.parentElement.dataset.id;
   els.boards.innerHTML = '';
   const q = (state.searchQuery||'').toLowerCase();
   const list = (state.boards||[]).filter(b => !q || (b.title||'').toLowerCase().includes(q));
@@ -1326,16 +1382,23 @@ function renderBoardsList(){
     const li = document.createElement('li');
     li.dataset.id = b.id;
     const isOwner = !!(state.user && b.created_by && state.user.id === b.created_by);
-    const iconId = (!isOwner && b.via_group) ? '#i-users' : '#i-board';
-    const icon = '<svg aria-hidden="true"><use href="' + iconId + '"></use></svg>';
-    li.innerHTML = ' <span class="drag-handle" data-t-title="app.sidebar.drag_board"><svg aria-hidden="true"><use href="#i-grip"></use></svg></span>' +
-      (isOwner ? '<button type="button" class="ico color-trigger" data-t-aria-label="app.ctx.board_color">' + icon + '</button>' : '<span class="ico">' + icon + '</span>') +
-      '<button type="button" class="t" title="' + escapeHTML(b.title) + '">' + escapeHTML(b.title) + '</button>';
+    li.classList.toggle('can-reorder', isOwner);
+    li.innerHTML = (isOwner
+      ? '<button type="button" class="ico color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.board_color"></button>'
+      : '<span class="ico" aria-hidden="true"></span>') +
+      '<button type="button" class="t"></button>';
     i18n.apply(li);
+    const title = li.querySelector('.t');
+    title.title = title.textContent = b.title;
+    const select = () => { closeBoardPicker(); openBoard(b.id); };
+    if(isOwner){
+      title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
+      title.setAttribute('aria-keyshortcuts', 'F2 Alt+ArrowUp Alt+ArrowDown');
+      bindTitle(title, () => renameBoard(b, title), select);
+      bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
+    } else title.addEventListener('click', select);
     li.addEventListener('click', e => {
-      if(e.target.closest('.color-trigger')) return;
-      closeBoardPicker();
-      openBoard(b.id);
+      if(e.target === li || e.target.matches('span.ico')) select();
     });
     if(b.color) li.style.setProperty('--clr', b.color);
     if(isOwner) bindColorTrigger(li.querySelector('.ico'), () => editBoardColor(b, li));
@@ -1344,6 +1407,7 @@ function renderBoardsList(){
       li.querySelector('.t').setAttribute('aria-current', 'true');
     }
     els.boards.appendChild(li);
+    if(li.dataset.id === focused) title.focus({preventScroll:true});
   }
   enableBoardsDnD();
   updateBoardHeaderActions();
@@ -1456,18 +1520,10 @@ function onEvent(ev){
       }
       break;
     }
-    case 'board.moved': {
-      // Обновить порядок в сайдбаре без полной перезагрузки
-      const id = ev.payload?.id; if(!id) return;
-      const li = [...els.boards.children].find(x => +x.dataset.id === id); if(!li) return;
-      const idx = ev.payload?.new_index;
-      if(typeof idx === 'number'){
-        const siblings = [...els.boards.children].filter(x => x !== li);
-        const beforeEl = idx >= siblings.length ? null : siblings[idx];
-        if(beforeEl){ els.boards.insertBefore(li, beforeEl); } else { els.boards.appendChild(li); }
-      }
+    case 'board.moved':
+      // The sender and recipient can have different access or sidebar filters.
+      refreshBoards();
       break;
-    }
     case 'list.deleted': {
       const id = ev.payload?.id; if(!id) return;
       state.lists = state.lists.filter(x => x.id !== id); state.cards.delete(id);
@@ -1510,15 +1566,12 @@ function buildListColumn(l){
   const col = document.createElement('section'); col.className='list'; col.dataset.id = l.id;
   col.innerHTML = `
     <header>
-  <span class="drag-handle" title="${(typeof t==='function'? t('app.sidebar.drag_list') : 'Перетащить список')}" aria-label="${(typeof t==='function'? t('app.sidebar.drag_list') : 'Перетащить список')}">
-        <svg aria-hidden="true"><use href="#i-grip"></use></svg>
-      </span>
       <button type="button" class="list-dot color-trigger" data-t-aria-label="app.ctx.list_color"></button>
-      <h3 contenteditable="true" spellcheck="false">${escapeHTML(l.title)}</h3>
+      <h3 tabindex="0" aria-keyshortcuts="F2 Enter Alt+ArrowLeft Alt+ArrowRight">${escapeHTML(l.title)}</h3>
       <button type="button" class="btn icon btn-list-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.list_menu">
         <svg aria-hidden="true"><use href="#i-more"></use></svg>
       </button>
-      <button type="button" class="btn icon btn-add-card" data-t-aria-label="app.ctx.add_card">
+      <button type="button" class="btn icon add-action btn-add-card" data-t-aria-label="app.ctx.add_card">
         <svg aria-hidden="true"><use href="#i-plus"></use></svg>
       </button>
     </header>
@@ -1526,18 +1579,12 @@ function buildListColumn(l){
   i18n.apply(col);
 
   const titleEl = col.querySelector('h3');
-  titleEl.addEventListener('keydown', e => {
-    if(e.isComposing) return;
-    if(e.key === 'Escape') titleEl.textContent = l.title;
-    if(e.key === 'Enter' || e.key === 'Escape'){ e.preventDefault(); titleEl.blur(); }
-  });
-  titleEl.addEventListener('blur', async () => {
-    const title = titleEl.textContent.trim(); const old = l.title;
-    if(title && title !== old){
-      try { await api.updateList(l.id, {title}); l.title = title; }
-      catch(err){ popupUI.error('Не удалось сохранить заголовок: ' + err.message); titleEl.textContent = old; }
-    } else { titleEl.textContent = old; }
-  });
+  titleEl.setAttribute('aria-description', t('app.sidebar.column_shortcuts'));
+  bindTitle(titleEl, () => editTitle(titleEl, t('app.ctx.rename_list'), l.title, async name => {
+    await api.updateList(l.id, {title:name});
+    l.title = titleEl.textContent = name;
+  }));
+  bindReorderKeys(col, titleEl, 'ArrowLeft', 'ArrowRight', saveColumnOrder);
 
   col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
   if(l.color) col.style.setProperty('--clr', l.color);
@@ -1586,7 +1633,6 @@ function renderCard(c){
     <button type="button" class="card-dot color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.card_color"></button>
     <button type="button" class="title" title="${escapeHTML(c.title)}"><span>${escapeHTML(c.title)}</span></button>
     <button type="button" class="btn icon btn-collapse" data-t-title="app.card.toggle_children" data-t-aria-label="app.card.toggle_children" aria-expanded="${!collapsed}">${collapsed?'▸':'▾'}</button>
-    <span class="card-drag-grip" aria-hidden="true"><svg><use href="#i-grip"></use></svg></span>
     <button type="button" class="btn icon btn-card-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.card_menu">
       <svg aria-hidden="true"><use href="#i-more"></use></svg>
     </button>
@@ -1595,11 +1641,11 @@ function renderCard(c){
   const code = cardRefs.normalize(c.code);
   if(code) el.querySelector('.btn-card-menu').before(cardRefs.button(code));
   renderTaskMeta(el, c);
-  el.querySelector('.title').addEventListener('click', () => openCard(c));
-  // Preserve double-click on card whitespace without also opening parent cards.
-  el.addEventListener('dblclick', e => {
-    if(e.target.closest('.card') === el && !e.target.closest('button')) openCard(c);
-  });
+  el.querySelector('.title').setAttribute('aria-description',t('app.sidebar.card_open'));
+  // Only the nearest card owns this gesture. Dot, menu, code and subtask
+  // controls keep their own actions; Enter / Space opens the focused title.
+  bindActivation(el, () => { if(!els.dlgCardView.open) openCard(c); }, null, e =>
+    e.target.closest('.card') === el && !e.target.closest('button:not(.title), a, input'));
   if(c.color){ el.style.setProperty('--clr', c.color); }
   bindColorTrigger(el.querySelector('.card-dot'), () => editCardColor(c));
   // Collapse/expand children
@@ -1977,7 +2023,8 @@ function setupMarkdownGuide(bar, dialog, id){
 }
 
 async function loadComments(cardId){
-  const comments = await api.getComments(cardId);
+  const comments = (await api.getComments(cardId)) ?? [];
+  if(state.currentCard?.id !== cardId) return;
   els.cvComments.innerHTML = '';
   for(const cm of comments){
     const li = document.createElement('li');
@@ -2008,25 +2055,63 @@ function getDragAfterElement(container, y){
   return closest.el;
 }
 
-function enableListsDnD(listColumn){
-  // Разрешаем перетаскивание только за заголовок или хэндл
-  const header = listColumn.querySelector('header');
-  const handle = listColumn.querySelector('.drag-handle');
-  listColumn.draggable = false;
-  if(handle) handle.style.cursor = 'grab';
-  // Старт перетаскивания только от иконки-хэндла
-  if(handle){
-    handle.addEventListener('click', e => e.stopPropagation());
-    handle.addEventListener('mousedown', () => { listColumn.draggable = true; listColumn.dataset.dragAllowed = '1'; });
+// Use the same drop operation for a keyboard move and both pointer paths.
+function bindReorderKeys(row, title, previous, next, save){
+  title.addEventListener('keydown', e => {
+    if(!e.altKey || ![previous,next].includes(e.key) || e.isComposing) return;
+    e.preventDefault();
+    if(e.repeat) return;
+    const sibling = e.key === previous ? row.previousElementSibling : row.nextElementSibling;
+    if(!sibling || !sibling.matches('.board-item, .list')) return;
+    const original = row.nextElementSibling;
+    row.parentNode.insertBefore(row, e.key === previous ? sibling : sibling.nextSibling);
+    title.focus();
+    title.scrollIntoView({block:'nearest',inline:'nearest'});
+    save(row, original);
+  });
+}
+
+async function saveBoardOrder(row, original){
+  if(row.nextElementSibling === original || row.parentNode !== els.boards) return;
+  const anchor = row.nextElementSibling || row.previousElementSibling;
+  if(!anchor) return;
+  try{
+    await api.moveBoard(Number(row.dataset.id), Number(anchor.dataset.id), !row.nextElementSibling);
+    await refreshBoards();
+  }catch(err){
+    if(row.parentNode === els.boards) els.boards.insertBefore(row, original?.parentNode === els.boards ? original : null);
+    popupUI.error(t('app.errors.cant_move', {msg:err.message}));
   }
-  // Разрешаем dragstart только если инициирован с хэндла (и не карточка)
+}
+
+async function saveColumnOrder(row, original){
+  if(row.parentNode !== els.lists || row.nextElementSibling === original) return;
+  const columns = [...els.lists.querySelectorAll(':scope > .list')];
+  try{ await api.moveList(Number(row.dataset.id), columns.indexOf(row)); }
+  catch(err){
+    if(row.parentNode === els.lists) els.lists.insertBefore(row, original?.parentNode === els.lists ? original : null);
+    popupUI.error(t('app.errors.cant_move',{msg:err.message}));
+  }
+}
+
+function columnHeader(target){
+  if(target.closest('input, button:not(.list-dot)')) return null;
+  return target.closest('.list > header')?.parentElement;
+}
+
+function enableListsDnD(listColumn){
+  let original;
+  listColumn.addEventListener('mousedown', e => {
+    listColumn.draggable = e.button === 0 && columnHeader(e.target) === listColumn;
+  });
+  listColumn.addEventListener('mouseup', () => { listColumn.draggable = false; });
   listColumn.addEventListener('dragstart', e => {
     if(e.target && e.target.closest && e.target.closest('.card')){
       // это перетаскивание карточки — не трогаем
       return;
     }
-    if(listColumn.dataset.dragAllowed !== '1'){ e.preventDefault(); listColumn.draggable = false; return; }
-    delete listColumn.dataset.dragAllowed;
+    if(e.target !== listColumn || !listColumn.draggable){ e.preventDefault(); return; }
+    original = listColumn.nextElementSibling;
     listColumn.classList.add('dragging');
     if(e.dataTransfer){
   // Явный префикс для fallback
@@ -2035,19 +2120,17 @@ function enableListsDnD(listColumn){
       e.dataTransfer.effectAllowed = 'move';
     }
   });
-  listColumn.addEventListener('dragend', async e => {
+  listColumn.addEventListener('dragend', e => {
     if(e.target !== listColumn) return;
-    if(state.dragListCrossDrop){
-      // already handled by sidebar drop; reset and skip in-board move
-      state.dragListCrossDrop = false; listColumn.classList.remove('dragging'); listColumn.draggable = false; return;
-    }
     listColumn.classList.remove('dragging');
-    // compute new index
-    const siblings = [...document.querySelectorAll('.lists .list')];
-    const newIndex = siblings.findIndex(x => x.dataset.id == listColumn.dataset.id);
-    const id = parseInt(listColumn.dataset.id, 10);
-    try { await api.moveList(id, newIndex); } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
     listColumn.draggable = false;
+    // Escape and drops outside the board roll back the visual preview.
+    if(!listColumn.dataset.dropped && listColumn.parentElement === els.lists){
+      els.lists.insertBefore(listColumn, original?.parentNode === els.lists ? original : null);
+    }else if(listColumn.dataset.dropped === 'local'){
+      saveColumnOrder(listColumn, original);
+    }
+    delete listColumn.dataset.dropped;
   });
   const container = document.querySelector('.lists');
   if(!container.dataset.dndListsAttached){
@@ -2065,7 +2148,8 @@ function enableListsDnD(listColumn){
     });
     container.addEventListener('drop', async e => {
       // Обработка внешнего dnd списка в текущую доску
-  const dragging = document.querySelector('.list.dragging'); if(dragging) return; // внутренний обрабатывается на dragend
+      const dragging = container.querySelector('.list.dragging');
+      if(dragging){ e.preventDefault(); dragging.dataset.dropped = 'local'; return; }
   // Если тянем карточку — игнорируем drop на область колонок
   if(document.querySelector('.card.dragging')) return;
       let payload = null; try{
@@ -2088,8 +2172,7 @@ function enableListsDnD(listColumn){
   }
 }
 
-// HTML drag events only handle desktop columns. The touch grip captures
-// one finger on the board, leaving swipes outside the grip to native scrolling.
+// Only capture an active horizontal drag; taps still target the dot and title.
 function ensureTouchColumnDnD(){
   const root = els.lists;
   if(root.dataset.dndTouchColumns) return;
@@ -2157,11 +2240,9 @@ function ensureTouchColumnDnD(){
   root.addEventListener('pointerdown', e => {
     if(saving || drag || !state.currentBoardId || e.pointerType === 'mouse' || !e.isPrimary || e.button !== 0) return;
     if(root.classList.contains('card-dragging') || root.querySelector('.list.dragging')) return;
-    const column = e.target.closest('.list > header > .drag-handle')?.closest('.list');
+    const column = columnHeader(e.target);
     if(!column || column.parentElement !== root || columns().length < 2) return;
-    root.setPointerCapture(e.pointerId);
     drag = {id: e.pointerId, board: state.currentBoardId, column, x: e.clientX, y: e.clientY, active: false};
-    e.preventDefault(); // Do not also arm mouse HTML DnD after a touch press.
   });
   root.addEventListener('pointermove', e => {
     if(drag?.id !== e.pointerId) return;
@@ -2170,6 +2251,8 @@ function ensureTouchColumnDnD(){
       const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
       if(dy >= 9 && dy > dx){ finish(); return; }
       if(dx < 8) return;
+      root.setPointerCapture(e.pointerId);
+      blockDragClick();
       drag.active = true;
       root.classList.add('touch-column-dragging');
       drag.column.classList.add('touch-column-held');
@@ -2210,9 +2293,9 @@ function ensureTouchColumnDnD(){
     } finally { saving = false; }
   });
   for(const name of ['pointercancel', 'lostpointercapture']){
-    root.addEventListener(name, e => { if(drag?.id === e.pointerId) finish(); });
+    root.addEventListener(name, e => { if(drag?.id === e.pointerId && (name === 'pointercancel' || e.target === root)) finish(); });
   }
-  root.addEventListener('contextmenu', e => { if(drag && e.target.closest('.drag-handle')) e.preventDefault(); });
+  root.addEventListener('contextmenu', e => { if(drag && columnHeader(e.target)) e.preventDefault(); });
   document.addEventListener('keydown', e => {
     if(e.key === 'Escape' && drag){ e.preventDefault(); finish(); }
   });
@@ -2231,35 +2314,90 @@ function getDragAfterList(container, x){
   return closest.el;
 }
 
+// Board titles allow an immediate drag. In a scrollable sidebar a quick
+// swipe scrolls instead; hold briefly or use the dot for an immediate move.
+function boardTouchReorder(container){
+  let drag;
+  const pane = el('boardNav');
+  const direct = () => drag && (drag.active || drag.dot || pane.scrollHeight <= pane.clientHeight ||
+    performance.now() - drag.at >= 210);
+  container.addEventListener('touchmove', e => {
+    if(direct() && e.cancelable) e.preventDefault();
+  }, {passive:false});
+  function finish(commit = false){
+    if(!drag) return;
+    const {row, original, active, id} = drag;
+    drag = null;
+    if(container.hasPointerCapture(id)) container.releasePointerCapture(id);
+    if(!active) return;
+    row.classList.remove('dragging');
+    if(commit) saveBoardOrder(row, original);
+    else if(row.parentNode === container) container.insertBefore(row, original?.parentNode === container ? original : null);
+  }
+  container.addEventListener('pointerdown', e => {
+    const row = e.target.closest('.board-item.can-reorder');
+    if(!row || e.pointerType === 'mouse' || e.button !== 0 || !e.isPrimary || e.target.closest('input')) return;
+    drag = {row, id:e.pointerId, dot:!!e.target.closest('.ico'), at:performance.now(),
+      y:e.clientY, original:row.nextElementSibling};
+  });
+  container.addEventListener('pointermove', e => {
+    if(!drag || e.pointerId !== drag.id) return;
+    if(!drag.row.isConnected) return finish();
+    if(!drag.active){
+      if(Math.abs(e.clientY - drag.y) < 8) return;
+      if(!direct()) return finish();
+      blockDragClick();
+      container.setPointerCapture(e.pointerId);
+      drag.active = true;
+      drag.row.classList.add('dragging');
+    }
+    const rect = pane.getBoundingClientRect();
+    if(e.clientY < rect.top + 44) pane.scrollTop -= 16;
+    if(e.clientY > rect.bottom - 44) pane.scrollTop += 16;
+    const after = getDragAfterBoard(container, e.clientY);
+    if(drag.row.nextElementSibling !== after) container.insertBefore(drag.row, after);
+  });
+  container.addEventListener('pointerup', e => {
+    if(e.pointerId !== drag?.id) return;
+    const r = pane.getBoundingClientRect();
+    finish(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+  });
+  container.addEventListener('lostpointercapture', e => { if(e.target === container && e.pointerId === drag?.id) finish(); });
+  container.addEventListener('pointercancel', () => finish());
+  container.addEventListener('contextmenu', e => { if(drag?.active) e.preventDefault(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') finish(); });
+  window.addEventListener('blur', () => finish());
+}
+
 function enableBoardsDnD(){
   const container = els.boards;
-  [...container.children].forEach(li => {
-    li.draggable = false; li.classList.add('board-item');
-    const handle = li.querySelector('.drag-handle');
-    if(handle){
-      handle.style.cursor = 'grab';
-      handle.addEventListener('click', e => e.stopPropagation());
-      handle.addEventListener('mousedown', () => { li.draggable = true; li.dataset.dragAllowed = '1'; });
-    }
+  for(const li of container.children){
+    li.classList.add('board-item');
+    if(!li.classList.contains('can-reorder')) continue;
+    let original;
+    li.addEventListener('mousedown', e => {
+      li.draggable = e.button === 0 && !e.target.closest('input');
+    });
+    li.addEventListener('mouseup', () => { li.draggable = false; });
     li.addEventListener('dragstart', e => {
-      if(li.dataset.dragAllowed !== '1'){ e.preventDefault(); li.draggable = false; return; }
-      delete li.dataset.dragAllowed;
+      if(e.target !== li || !li.draggable){ e.preventDefault(); return; }
+      original = li.nextElementSibling;
       li.classList.add('dragging');
       e.dataTransfer.setData('text/plain', li.dataset.id);
-  if(e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.effectAllowed = 'move';
     });
-    li.addEventListener('dragend', async () => {
+    li.addEventListener('dragend', () => {
       li.classList.remove('dragging');
-      const siblings = [...container.querySelectorAll('li')];
-      const newIndex = siblings.findIndex(x => x.dataset.id == li.dataset.id);
-      const id = parseInt(li.dataset.id, 10);
-      try { await api.moveBoard(id, newIndex); } catch(err){ console.warn('Не удалось переместить доску:', err.message); }
       li.draggable = false;
+      if(li.dataset.dropped) saveBoardOrder(li, original);
+      else if(li.parentNode === container) container.insertBefore(li, original?.parentNode === container ? original : null);
+      delete li.dataset.dropped;
     });
-  });
+  }
   // The board rows are new after search, their shared parent is not.
   if(container.dataset.dndBoardsAttached) return;
   container.dataset.dndBoardsAttached = '1';
+  boardTouchReorder(container);
   container.addEventListener('dragover', e => {
     e.preventDefault();
   if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
@@ -2293,6 +2431,8 @@ function enableBoardsDnD(){
   container.addEventListener('dragover', e => { maybeScheduleOpenOnHover(e); const draggingList = document.querySelector('.lists .list.dragging'); const types=(e.dataTransfer&&e.dataTransfer.types)||[]; if(draggingList){ e.preventDefault(); return; } if(types.includes(DND_MIME) || types.includes('text/plain')){ e.preventDefault(); if(e.dataTransfer) e.dataTransfer.dropEffect='move'; } });
   container.addEventListener('drop', async e => {
     e.preventDefault(); e.stopPropagation();
+    const board = container.querySelector('.board-item.dragging');
+    if(board){ board.dataset.dropped = 'yes'; return; }
     if(state.boardHoverTimer){ clearTimeout(state.boardHoverTimer); state.boardHoverTimer=null; state.boardHoverTargetId=0; }
     const li = e.target.closest('li'); if(!li) return;
     const targetBoardId = parseInt(li.dataset.id, 10);
@@ -2302,7 +2442,8 @@ function enableBoardsDnD(){
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){
       const listId = parseInt(draggingList.dataset.id, 10);
-      try { await api.moveList(listId, 1<<30, targetBoardId); state.dragListCrossDrop = true; } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
+      draggingList.dataset.dropped = 'cross';
+      try { await api.moveList(listId, 1<<30, targetBoardId); await renderBoard(state.currentBoardId); } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); renderBoard(state.currentBoardId); }
       return;
     }
     // Внешний dnd списка: принимаем только наш кастомный MIME или префиксованный fallback
@@ -2333,7 +2474,7 @@ function getDragAfterBoard(container, y){
 }
 function escapeHTML(s){ return s.replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 
-// Single drag session for mouse (native DnD) and the touch grip. Coordinates
+// Single drag session for mouse (native DnD) and the card dot. Coordinates
 // remain live while the board underneath them scrolls.
 function ensureCardDnDInitialized(){
   const root = els.lists;
@@ -2521,17 +2662,17 @@ function ensureCardDnDInitialized(){
   }, true);
 
   root.addEventListener('pointerdown', e => {
-    const card = e.target.closest('.card-drag-grip')?.closest('.card');
+    const card = e.target.closest('.card > .card-dot')?.closest('.card');
     if(e.pointerType === 'mouse' || !e.isPrimary || !card || active || gesture) return;
     if(pendingCardMoves.has(Number(card.dataset.id))) return;
     gesture = {id:e.pointerId, x:e.clientX, y:e.clientY, card};
-    root.setPointerCapture(e.pointerId);
-    e.preventDefault();
   });
   root.addEventListener('pointermove', e => {
     if(gesture?.id !== e.pointerId) return;
     if(!active){
       if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y) < 7) return;
+      root.setPointerCapture(e.pointerId);
+      blockDragClick();
       if(!start(gesture.card)){ finish(); return; }
     }
     move(e.clientX,e.clientY);
@@ -2542,10 +2683,10 @@ function ensureCardDnDInitialized(){
     drop(active.id,targetAt(e.clientX,e.clientY));
   });
   for(const type of ['pointercancel','lostpointercapture']){
-    root.addEventListener(type,e => { if(gesture?.id === e.pointerId) finish(); });
+    root.addEventListener(type,e => { if(gesture?.id === e.pointerId && (type === 'pointercancel' || e.target === root)) finish(); });
   }
   root.addEventListener('contextmenu', e => {
-    if(gesture || e.target.closest('.card-drag-grip')){ e.preventDefault(); e.stopPropagation(); }
+    if(gesture){ e.preventDefault(); e.stopPropagation(); }
   }, true);
   window.addEventListener('blur', () => { if(active || gesture || nestTarget) finish(); });
   document.addEventListener('visibilitychange', () => {

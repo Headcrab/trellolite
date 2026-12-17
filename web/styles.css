@@ -104,12 +104,11 @@ ul{list-style:none; padding:0; margin:0}
 #boards{flex:1 1 auto}
 #boards li{padding:6px; border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:8px}
 #boards .ico{ width:28px; height:28px; justify-content:center; align-items:center }
-#boards .ico,#boards .drag-handle{ display:flex; flex:none; color:var(--muted) }
+#boards .ico{ display:flex; flex:none; color:var(--muted) }
 #boards .t,.card .title{ font:inherit; text-align:left; background:transparent; border:none; color:inherit; padding:0; cursor:pointer; border-radius:3px }
 #boards .t{ flex:1; min-width:0; padding-block:3px; overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; line-clamp:2; -webkit-line-clamp:2 }
 #boards li.active .t{ font-weight:600 }
 #boards li.active{ color:var(--accent) }
-#boards li .ico svg{width:16px; height:16px; color:var(--muted)}
 #boards li:hover{background:var(--hover)}
 #boards li.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .main{display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden}
@@ -127,12 +126,26 @@ ul{list-style:none; padding:0; margin:0}
 .lists{ display:flex; gap:14px; flex:1; padding:16px; min-height:0; overflow:auto; align-items:flex-start }
 .list{ flex:1 0 272px; max-width:344px; min-width:0; background:color-mix(in srgb,var(--panel) 92%,var(--muted)); border:1px solid var(--border); border-radius:14px; display:flex; flex-direction:column }
 .list header{ display:flex; align-items:center; gap:4px; padding:8px }
-.list .drag-handle{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; color:var(--muted); cursor:grab}
-.list .drag-handle svg{width:16px; height:16px}
-.list > header > .drag-handle{ touch-action:none; user-select:none; -webkit-user-select:none }
+/* Reserve the title area for movement, not the entire list or card. */
+.list > header, #boards li.can-reorder, .card > .title, #boardTitle {
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+}
+.list > header, .list > header :is(.list-dot,h3) { touch-action:pan-y; cursor:grab }
+.list > header h3{ min-height:32px; padding-block:5px; }
+#boards li.can-reorder :is(.t,.ico){ cursor:grab }
+#boards li.can-reorder .ico, .card > .card-dot { touch-action:none }
+#boards li.can-reorder, #boards .t, .card, #boardTitle { touch-action:manipulation }
+#boardTitle[tabindex="0"]{ cursor:pointer }
+#boards .t[hidden], #boardTitle[hidden], .list > header h3[hidden] { display:none }
+#app .title-editor {
+  box-sizing:border-box; flex:1; min-width:0; width:100%; padding:4px 6px;
+  font:inherit; font-size:16px; line-height:1.35; color:var(--ink); background:var(--panel);
+  border:1px solid var(--accent); border-radius:7px; cursor:text; user-select:text; -webkit-user-select:text;
+}
+@media(max-width:460px){ #boardHeader .title-editor{ flex-basis:100% } }
 .lists.touch-column-dragging{ scroll-snap-type:none; scroll-behavior:auto }
 .list.touch-column-held{ opacity:.72; outline:2px solid var(--accent); outline-offset:-2px }
-.list.touch-column-held > header > .drag-handle{ cursor:grabbing; color:var(--accent); background:var(--hover); border-radius:10px }
+.list.touch-column-held > header{ cursor:grabbing }
 .list.column-drop-before,.list.column-drop-after{ position:relative }
 .list.column-drop-before::after,.list.column-drop-after::after{
   position:absolute; content:""; inset-block:4px; width:4px; border-radius:999px;
@@ -141,9 +154,6 @@ ul{list-style:none; padding:0; margin:0}
 }
 .list.column-drop-before::after{ left:-8px }
 .list.column-drop-after::after{ right:-8px }
-@media(any-pointer:coarse){
-  .list > header > .drag-handle{ width:44px; height:44px }
-}
 .list.dragging{opacity:.85}
 .lists .list{transition:transform .15s ease}
 .list header h3{ margin:0; font-size:14px; flex:1; min-width:0; overflow-wrap:anywhere; max-height:4.5em; overflow:auto }
@@ -153,19 +163,29 @@ button.color-trigger{
   cursor:pointer; touch-action:manipulation; user-select:none;
 }
 button.color-trigger:hover{ background:var(--hover) }
-.list-dot::before,.card-dot::before{
+#boards .ico::before,.list-dot::before,.card-dot::before{
   content:""; width:11px; height:11px; border-radius:50%;
   background:var(--clr,var(--muted)); box-shadow:0 0 0 1px #0002;
 }
 .cards{padding:2px 8px 8px; min-height:24px; display:flex; flex-direction:column; gap:8px}
 
-/* Sidebar boards: handle-only dragging */
-.boards .board-item{ display:flex; align-items:center; gap:.35rem; }
-/* Header controls sizing to prevent overflow */
-.boards-header .btn{ white-space:nowrap; }
-#app .boards-header #btnNewBoard{ color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--panel)) }
-.boards-header #btnGroupsPanel{ max-width:120px; overflow:hidden; text-overflow:ellipsis }
-.boards .board-item .drag-handle svg{ width:14px; height:14px; opacity:.8; }
+/* All three creation actions use the same glyph, shape and interaction states. */
+.boards-header .btn{ white-space:nowrap }
+.boards-header .scope-toggle{ align-items:center }
+/* Keep the square management action out of the rounded Glass switch. */
+html[data-material="glass"] #boardNav .scope-toggle{
+  padding:0; gap:5px; background:transparent; box-shadow:none; border-radius:0;
+}
+#app #btnGroupsPanel{ border:1px solid var(--border); border-radius:8px }
+#app .btn.icon.add-action{
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);
+}
+#app .btn.icon.add-action:hover:enabled{
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 18%,var(--panel));
+}
+#app .btn.icon.add-action svg{ width:18px; height:18px; fill:currentColor; stroke:none }
+#boards .board-item.dragging{ outline:2px solid var(--accent); outline-offset:-2px }
 .boards .board-item.dragging{ opacity:.7; }
 .card{
   /* An uncolored subtask must not inherit its list or parent color. */
@@ -203,15 +223,6 @@ button.color-trigger:hover{ background:var(--hover) }
 .lists.card-dragging{ scroll-snap-type:none; scroll-behavior:auto; overflow-x:hidden }
 .card-drop-shield{ position:fixed; z-index:10 }
 .card.dragging{ pointer-events:none }
-.card-drag-grip{ display:none }
-@media(any-pointer:coarse){
-  .card-drag-grip{
-    display:inline-flex; align-items:center; justify-content:center; flex:none;
-    width:36px; height:36px; color:var(--muted); cursor:grab;
-    touch-action:none; user-select:none; -webkit-user-select:none;
-  }
-  .card-drag-grip svg{ width:16px; height:16px; pointer-events:none }
-}
 .card:hover{border-color:color-mix(in srgb, var(--accent) 38%, var(--border))}
 .card .task-meta {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px;
@@ -230,8 +241,6 @@ button.color-trigger:hover{ background:var(--hover) }
 .assignment-hint { display:block; color:var(--muted); margin-top:5px; line-height:1.45; font-size:13px }
 .assignment-hint:empty { display:none }
 .card[style*="--clr:"]{ box-shadow:inset 3px 0 0 var(--clr) }
-#boards li[style*="--clr:"] .ico svg{ color:var(--clr) }
-.sidebar-footer .btn{ width:100% }
 @media(max-width:760px){
   #app{ grid-template-columns:minmax(0,1fr) }
   #app:not(.sidebar-collapsed) .main{ display:none }
@@ -502,7 +511,6 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 .spacer{flex:1}
 
 /* Sidebar footer */
-.sidebar-footer{ padding-top:10px; border-top:1px solid var(--border); margin-top:10px }
 
 /* confirm dialog specific (inherits dialog base styles) */
 #dlgConfirm p{margin:8px 0 0 0}
