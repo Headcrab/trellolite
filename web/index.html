@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=11">
+  <link rel="stylesheet" href="/web/styles.css?v=12">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
@@ -158,18 +158,14 @@
           <input type="text" id="cardTitle" name="title" required maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.placeholder_title">
         </div>
         
-        <div class="form-group">
-          <label for="cardDescription" data-t="app.dialogs.card.description">Описание</label>
-          <textarea id="cardDescription" name="description" rows="6" placeholder="" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
-          <div class="checkbox-group">
-            <label class="checkbox-label">
-              <input type="checkbox" name="description_is_md">
-              <span class="checkmark"></span>
-              Markdown
-            </label>
+        <div class="form-group md-field">
+          <div class="md-bar">
+            <label for="cardDescription" data-t="app.dialogs.card.description">Описание</label>
           </div>
+          <textarea id="cardDescription" name="description" rows="6" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
+          <div class="md-preview" id="cardDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
         </div>
-        
+
         <div class="task-dates">
           <div class="form-group">
             <label for="cardRequestedAt" data-t="app.dialogs.card.requested">Поставлена</label>
@@ -208,10 +204,13 @@
       <label><span data-t="app.dialogs.card.title">Заголовок</span>
             <input id="cvTitle" maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.title">
       </label>
-      <label><span data-t="app.dialogs.card.description">Описание</span>
-  <textarea id="cvDescription" rows="6" placeholder="" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
-  <!-- Markdown toggle button injected by JS; preview container follows -->
-      </label>
+      <div class="md-field">
+        <div class="md-bar">
+          <label for="cvDescription" data-t="app.dialogs.card.description">Описание</label>
+        </div>
+        <textarea id="cvDescription" rows="6" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
+        <div class="md-preview" id="cvDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
+      </div>
       <div class="task-dates">
         <label><span data-t="app.dialogs.card.requested">Поставлена</span>
           <input id="cvRequestedAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
@@ -443,16 +442,45 @@
       <path d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12l-4.58 4.59Z"/>
     </symbol>
   </svg>
+  <template id="mdTools">
+    <button type="button" class="btn icon md-toggle">
+      <svg aria-hidden="true"><use href="#i-markdown"></use></svg>
+    </button>
+    <div class="md-guide">
+      <span class="md-info" tabindex="0" role="img" data-t-aria-label="app.dialogs.card.mdGuide">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>
+        </svg>
+      </span>
+      <div class="md-tip" role="tooltip" hidden>
+        <strong data-t="app.dialogs.card.mdGuide"></strong>
+        <div><code>**<span data-t="app.dialogs.card.mdBold"></span>**</code></div>
+        <div><code>*<span data-t="app.dialogs.card.mdItalic"></span>*</code></div>
+        <div><code># <span data-t="app.dialogs.card.mdHeading"></span></code></div>
+        <div><code>- <span data-t="app.dialogs.card.mdList"></span></code></div>
+        <div><code>1. <span data-t="app.dialogs.card.mdOrdered"></span></code></div>
+        <div><code>&gt; <span data-t="app.dialogs.card.mdQuote"></span></code></div>
+        <div><code>&#96;<span data-t="app.dialogs.card.mdCode"></span>&#96;</code></div>
+        <div><code>[<span data-t="app.dialogs.card.mdLink"></span>](https://…)</code></div>
+      </div>
+    </div>
+  </template>
+
   <!-- Markdown icon -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
-    <symbol id="i-markdown" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h14V7H5Zm2 8V9h2l2 3 2-3h2v6h-2v-3l-2 3-2-3v3H7Z"/>
+    <symbol id="i-md-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4"/>
+    </symbol>
+    <symbol id="i-markdown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="1.5" y="4.5" width="21" height="15" rx="2"/>
+      <path d="M5 15V9l3.5 4L12 9v6m5-6v6m-2-2 2 2 2-2"/>
     </symbol>
   </svg>
 
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
-  <script src="/web/app.js?v=16" defer></script>
+  <script src="/web/markdown.js?v=1" defer></script>
+  <script src="/web/app.js?v=17" defer></script>
 </body>
 </html>
