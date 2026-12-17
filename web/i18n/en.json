@@ -455,6 +455,8 @@
   "share": "Share",
       "color": "Color…",
       "delete_card": "Delete card",
+      "card_menu": "Card menu",
+      "card_color": "Card color",
       "list_menu": "List menu",
       "list_color": "List color",
       "board_color": "Board color",
