@@ -36,7 +36,7 @@ body{margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,Ubuntu,Arial; background:
 #app .btn.icon, .topbar .btn.icon{ width:32px; height:32px; padding:0; flex:none; border-radius:8px }
 #app .btn.icon svg, .topbar .btn.icon svg{ flex:none }
 #emptyBoard{ margin:auto; padding:24px; text-align:center }
-#emptyBoard:not([hidden]) + #lists{ display:none }
+#emptyBoard:not([hidden]) + .lists-shell{ display:none }
 #emptyBoard p{ color:var(--muted); font-size:16px }
 .topbar{
   position:sticky; top:0; z-index:1000;
@@ -123,6 +123,23 @@ ul{list-style:none; padding:0; margin:0}
 .board-header h2{margin:0; font-size:19px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-.02em}
 .link-privacy{ font-size:12px; color:var(--muted); text-decoration:underline; margin-right:4px }
 .link-privacy:hover{ color:var(--ink) }
+.lists-shell{ position:relative; flex:1; min-height:0; display:flex }
+.list-scroll-cue{
+  position:absolute; z-index:3; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:34px; height:48px; padding:0;
+  border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border)); border-radius:12px;
+  color:var(--accent); background:var(--panel); box-shadow:0 3px 14px #0003;
+  cursor:pointer; touch-action:manipulation;
+}
+.list-scroll-cue.is-left{ left:4px }
+.list-scroll-cue.is-right{ right:4px }
+.list-scroll-cue:hover,.list-scroll-cue:focus-visible{
+  background:color-mix(in srgb,var(--accent) 12%,var(--panel));
+  border-color:var(--accent)
+}
+.list-scroll-cue svg{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
+.list-scroll-cue[hidden],.lists-shell:has(.card-dragging,.touch-column-dragging,.list.dragging) > .list-scroll-cue{ display:none }
+@media(pointer:coarse){ .list-scroll-cue{ width:42px; height:52px } }
 .lists{ display:flex; gap:14px; flex:1; padding:16px; min-height:0; overflow:auto; align-items:flex-start }
 .list{ flex:1 0 272px; max-width:344px; min-width:0; background:color-mix(in srgb,var(--panel) 92%,var(--muted)); border:1px solid var(--border); border-radius:14px; display:flex; flex-direction:column }
 .list header{ display:flex; align-items:center; gap:4px; padding:8px }

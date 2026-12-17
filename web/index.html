@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=14">
+  <link rel="stylesheet" href="/web/styles.css?v=15">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
@@ -103,7 +103,15 @@
         <p data-t="app.sidebar.empty">Нет доступных досок</p>
         <button class="btn primary" id="createFirstBoard" data-t="app.sidebar.new_board">Новая доска</button>
       </div>
-      <div id="lists" class="lists"></div>
+      <div class="lists-shell">
+        <button type="button" class="list-scroll-cue is-left" id="listScrollLeft" aria-controls="lists" aria-label="Колонки слева" data-t-aria-label="app.board.columns_left" data-t-title="app.board.columns_left" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="list-scroll-cue is-right" id="listScrollRight" aria-controls="lists" aria-label="Колонки справа" data-t-aria-label="app.board.columns_right" data-t-title="app.board.columns_right" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+        </button>
+        <div id="lists" class="lists" tabindex="-1" role="region" aria-label="Колонки доски" data-t-aria-label="app.board.columns"></div>
+      </div>
     </main>
   </div>
 
@@ -472,6 +480,6 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=19" defer></script>
+  <script src="/web/app.js?v=20" defer></script>
 </body>
 </html>

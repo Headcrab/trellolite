@@ -309,6 +309,9 @@
       "color": "Color"
     },
     "board": {
+      "columns": "Board columns",
+      "columns_left": "Columns to the left",
+      "columns_right": "Columns to the right",
       "access": "Board access for groups",
       "rename": "Rename board",
       "delete": "Delete board",
