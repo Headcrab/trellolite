@@ -226,4 +226,109 @@ func TestManagerReports(t *testing.T) {
 	if n != 0 {
 		t.Fatal("deleted card retained")
 	}
+
+	// A report must include ownership, group and project membership exactly
+	// once even when grants overlap; include archive history, not its tasks.
+	viewer, session := newUser("viewer")
+	path := "analytics?from=2025-02-01&to=2025-02-02&tz=Asia%2FAlmaty&auto_done=1"
+	call("", "GET", path, "", 401, nil)
+	call(grant.Token, "GET", path, "", 401, nil)
+	call(session, "GET", path+"&done_for=bad", "", 400, nil)
+	read := func(q string) boardReport {
+		t.Helper()
+		var r boardReport
+		call(session, "GET", q, "", 200, &r)
+		return r
+	}
+	if r := read(path); len(r.Boards)+len(r.Lists)+len(r.Cards)+r.ArchivedCount != 0 || r.Summary.Created != 0 || r.Summary.Completed != nil {
+		t.Fatalf("empty scope leaked: %+v", r)
+	}
+	sample := func(user User, title, column string) (Board, List, Card) {
+		t.Helper()
+		b, e := s.CreateBoard(ctx, user.ID, title)
+		check(e)
+		l, e := s.CreateList(ctx, b.ID, column)
+		check(e)
+		c, e := s.CreateCard(ctx, l.ID, title+" task", "", false)
+		check(e)
+		runSQL("update cards set created_at='2025-02-01T19:00:00Z' where id=$1", c.ID)
+		runSQL("update card_list_events set occurred_at='2025-02-01T19:02:00Z' where card_id=$1", c.ID)
+		return b, l, c
+	}
+	mine, ownDone, active := sample(viewer, "Personal", "Готово")
+	groupBoard, groupList, grouped := sample(owner, "Shared", "Queue")
+	projectBoard, projectList, archived := sample(owner, "Project member", "Done")
+	secret, hiddenList, hidden := sample(owner, "Private", "Secret done")
+	privateBoard, _, privateArchive := sample(owner, "Private archive", "Done")
+	for id, boardID := range map[int64]int64{archived.ID: projectBoard.ID, privateArchive.ID: privateBoard.ID} {
+		call(key, "POST", fmt.Sprintf("cards/%d/archive", id), fmt.Sprintf(`{"board_id":%d}`, boardID), 200, nil)
+	}
+	group, e := s.CreateGroup(ctx, "Visible")
+	check(e)
+	check(s.AddUserToGroup(ctx, group.ID, viewer.ID))
+	for _, bid := range []int64{mine.ID, groupBoard.ID} {
+		check(s.AddBoardToGroup(ctx, bid, group.ID))
+	}
+	project, e := s.CreateProject(ctx, owner.ID, "Membership")
+	check(e)
+	check(s.AddProjectMember(ctx, project.ID, viewer.ID, 2))
+	check(s.SetBoardProject(ctx, projectBoard.ID, project.ID))
+	reopened, e := s.CreateList(ctx, mine.ID, "Again")
+	check(e)
+	for _, id := range []int64{reopened.ID, ownDone.ID} {
+		call(session, "POST", fmt.Sprintf("cards/%d/move", active.ID), target(id), 200, nil)
+	}
+	runSQL("update card_list_events set occurred_at='2025-02-01T19:03:00Z' where card_id=$1 and kind='move'", active.ID)
+	path += fmt.Sprintf("&board_id=%d&done_list_id=%d&done_for=%d:%d", secret.ID, hiddenList.ID, groupBoard.ID, hiddenList.ID)
+	r := read(path)
+	if len(r.Boards) != 3 || len(r.Cards) != 2 || len(r.Lists) != 4 || len(r.DoneIDs) != 2 || !slices.Contains(r.DoneIDs, ownDone.ID) || !slices.Contains(r.DoneIDs, projectList.ID) ||
+		r.ArchivedCount != 1 || r.Summary.Created != 3 || *r.Summary.Completed != 2 || *r.Summary.Moves != 2 || *r.Summary.Reopened != 1 || *r.Daily[1].Reopened != 1 || r.Daily[0].Created != 0 || *r.Daily[1].Completed != 2 ||
+		slices.Contains(r.CreatedIDs, hidden.ID) || !slices.Contains(r.CreatedIDs, grouped.ID) || !slices.Contains(r.CompletedIDs, archived.ID) || !slices.Contains(r.CompletedIDs, active.ID) {
+		t.Fatalf("invalid ACL, coverage or totals: %+v", r)
+	}
+	for _, b := range r.Boards {
+		if b.ID == mine.ID && (*b.Summary.Reopened != 1 || *b.Summary.Moves != 2) {
+			t.Fatal("board movement counts lost")
+		}
+		if b.Summary.Created != 1 || (b.ID == groupBoard.ID) != (b.Summary.Completed == nil) || (b.ID == projectBoard.ID) != (b.ArchivedCount == 1) {
+			t.Fatalf("invalid board subtotal: %+v", b)
+		}
+	}
+	override := fmt.Sprintf("&done_for=%d:%d&done_for=%d:0", groupBoard.ID, groupList.ID, mine.ID)
+	if r = read(path + override); *r.Summary.Completed != 2 || slices.Contains(r.CompletedIDs, active.ID) || !slices.Contains(r.CompletedIDs, grouped.ID) {
+		t.Fatalf("per-board selections not applied: %+v", r)
+	}
+	check(s.RemoveUserFromGroup(ctx, group.ID, viewer.ID))
+	check(s.RemoveProjectMember(ctx, project.ID, viewer.ID))
+	if r = read(path + override); len(r.Boards) != 1 || r.Boards[0].ID != mine.ID || len(r.Cards) != 1 || r.Cards[0].ID != active.ID || r.ArchivedCount != 0 || r.Summary.Created != 1 || r.Summary.Completed != nil {
+		t.Fatalf("revocation leaked data: %+v", r)
+	}
+
+}
+
+// Completion matching is opt-in. Ambiguous names, explicit "none" and
+// stale preferences for a moved column must not create phantom counts.
+func TestWorkspaceCompletionColumns(t *testing.T) {
+	lists := []List{
+		{ID: 10, BoardID: 1, Title: "Готово"},
+		{ID: 20, BoardID: 2, Title: "DONE"},
+		{ID: 21, BoardID: 2, Title: "Done"},
+		{ID: 30, BoardID: 3, Title: "  Done "},
+		{ID: 40, BoardID: 4, Title: "Closed"},
+		{ID: 50, BoardID: 5, Title: " WIP "},
+	}
+	for _, tc := range []struct {
+		overrides map[int64]int64
+		want      []int64
+	}{
+		{nil, nil},
+		{map[int64]int64{}, []int64{10, 30}},
+		{map[int64]int64{1: 0, 2: 20, 3: 50, 4: 40, 6: 50}, []int64{20, 30, 40}},
+	} {
+		r := boardReport{Lists: lists}
+		done, configured := r.completionColumns(reportWindow{overrides: tc.overrides})
+		if !slices.Equal(r.DoneIDs, tc.want) || len(done) != len(tc.want) || len(configured) != len(tc.want) {
+			t.Fatalf("overrides=%v ids=%v done=%v configured=%v", tc.overrides, r.DoneIDs, done, configured)
+		}
+	}
 }

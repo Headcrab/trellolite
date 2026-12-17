@@ -72,6 +72,16 @@
     }
   },
   "report": {
+    "allLink": "All boards analytics",
+    "allBoards": "All accessible boards",
+    "byBoard": "By board",
+    "nowAll": "Across boards now",
+    "scopeAll": "Plan and workload include active tasks. Period totals include archived tasks.",
+    "mapping": "Completion, reopening, open and overdue counts cover {mapped} of {total} boards. Choose completion columns in the table.",
+    "noBoards": "No accessible boards.",
+    "active": "Active",
+    "allWorkNote": "Workload across all accessible boards. Choose an assignee to see their plan.",
+    "defaults": "A unique “Done” or “Готово” column is used by default.",
     "title": "Analytics",
     "page": "Board analytics · Trellolite",
     "back": "Back to board",
@@ -278,6 +288,10 @@
       "user_aria": "User menu"
     },
     "sidebar": {
+      "manage_groups": "Manage groups",
+      "board_shortcuts": "Double-click or F2 to rename. Alt + ↑/↓ to move.",
+      "column_shortcuts": "Double-click or F2 to rename. Alt + ←/→ to move.",
+      "card_open": "Double-click or press Enter to open the card.",
       "empty": "No boards to display",
       "no_match": "No matching boards",
       "boards": "Boards",

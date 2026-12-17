@@ -167,13 +167,22 @@ func (a *api) handleMoveBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		NewIndex int `json:"new_index"`
+		NewIndex *int   `json:"new_index"`
+		AnchorID *int64 `json:"anchor_id"`
+		After    bool   `json:"after"`
 	}
-	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, 400, "invalid payload")
+	if err := readJSON(w, r, &req); err != nil || (req.NewIndex == nil) == (req.AnchorID == nil) ||
+		(req.AnchorID == nil && req.After) || (req.AnchorID != nil && (*req.AnchorID <= 0 || *req.AnchorID == id)) {
+		writeError(w, 400, "invalid destination")
 		return
 	}
-	if err := a.store.MoveBoard(r.Context(), id, req.NewIndex); err != nil {
+	var moveErr error
+	if req.AnchorID != nil {
+		moveErr = a.store.moveBoard(r.Context(), id, 0, u.ID, *req.AnchorID, req.After)
+	} else {
+		moveErr = a.store.MoveBoard(r.Context(), id, *req.NewIndex)
+	}
+	if err := moveErr; err != nil {
 		if errors.Is(err, ErrNotFound) {
 			writeError(w, 404, "not found")
 			return
@@ -183,7 +192,12 @@ func (a *api) handleMoveBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-	a.bus.Publish(Event{Type: "board.moved", Entity: "board", BoardID: id, Payload: map[string]any{"id": id, "new_index": req.NewIndex}})
+	// A subscriber may not have access to the destination's neighbor.
+	payload := map[string]any{"id": id}
+	if req.NewIndex != nil {
+		payload["new_index"] = *req.NewIndex
+	}
+	a.bus.Publish(Event{Type: "board.moved", Entity: "board", BoardID: id, Payload: payload})
 }
 
 func (a *api) handleBoardEvents(w http.ResponseWriter, r *http.Request, s boardScope) {

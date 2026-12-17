@@ -38,7 +38,8 @@ async function run(browser, width, height, lang, glass, touch) {
     const cards=async()=>get('lists/'+l.id+'/cards');
     const lookup=async id=>(await cards()).find(c=>c.id===id);
     const open=async c=>{
-      await click('.card[data-id="'+c.id+'"] > .title');
+      const title='.card[data-id="'+c.id+'"] > .title';
+      if(touch){ await click(title); await click(title); } else await $(title).dblclick();
       await visible('#cvDescriptionPreview');
       await page.waitForFunction(()=>!document.getElementById('cvAssigneeTrigger').disabled);
       await page.waitForTimeout(200); // allow opening animation to settle before measuring

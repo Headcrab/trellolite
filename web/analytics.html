@@ -9,14 +9,14 @@
   <link rel="icon" type="image/png" href="/web/favicon.png">
   <script src="/web/material.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css?v=6">
-  <link rel="stylesheet" href="/web/analytics.css">
+  <link rel="stylesheet" href="/web/analytics.css?v=2">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <script src="/web/popups.js?v=1"></script>
+  <script src="/web/popups.js?v=2"></script>
   <script src="/web/i18n/i18n.js" defer></script>
   <script src="/web/card-refs.js?v=2" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
-  <script src="/web/analytics.js?v=7" defer></script>
+  <script src="/web/analytics.js?v=8" defer></script>
 </head>
 <body>
   <header class="mast">
@@ -30,6 +30,7 @@
         <h1 id="boardTitle"></h1>
       </div>
       <div class="tools">
+        <a hidden id="allLink" href="/web/analytics.html?board=all" data-t="report.allBoards">Все доступные доски</a>
         <button type="button" class="btn" id="refresh" data-t="report.refresh">Обновить</button>
         <button type="button" class="btn" id="export" data-t="archive.export" disabled>Скачать CSV</button>
         <button type="button" class="btn" id="print" data-t="report.print" disabled>Печать</button>
@@ -52,7 +53,7 @@
     <p id="status" role="status" data-t="settings.loading">Загрузка…</p>
     <div id="report" hidden>
       <div class="definition">
-        <label><span data-t="report.doneList">Колонка завершения</span> <select id="doneList"></select></label>
+        <label id="singleDefinition"><span data-t="report.doneList">Колонка завершения</span> <select id="doneList"></select></label>
         <span id="snapshot"></span>
       </div>
       <section class="figures">
@@ -66,7 +67,7 @@
           </dl>
         </div>
         <div>
-          <h2 data-t="report.now">Сейчас на доске</h2>
+          <h2 id="nowTitle" data-t="report.now">Сейчас на доске</h2>
           <dl>
             <div><dt data-t="report.open">Открыто</dt><dd id="open"></dd></div>
             <div><dt data-t="report.overdue">Просрочено</dt><dd id="overdue"></dd></div>
@@ -76,6 +77,27 @@
         </div>
       </section>
       <p id="coverage" role="status"></p>
+      <section id="breakdown" class="panel" aria-labelledby="boardsTitle" hidden>
+        <h2 id="boardsTitle" data-t="report.byBoard">По доскам</h2>
+        <p class="note" data-t="report.defaults"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="boardsTitle">
+          <table id="boardStats">
+            <thead><tr>
+              <th scope="col" data-t="archive.boardName">Доска</th>
+              <th scope="col" data-t="report.active">Активные</th>
+              <th scope="col" data-t="report.open">Открыто</th>
+              <th scope="col" data-t="report.overdue">Просрочено</th>
+              <th scope="col" data-t="archive.title">Архив</th>
+              <th scope="col" data-t="report.created">Создано</th>
+              <th scope="col" data-t="report.completed">Завершено</th>
+              <th scope="col" data-t="report.reopened">Возвращено</th>
+              <th scope="col" data-t="report.moves">Переносов</th>
+              <th scope="col" data-t="report.doneList">Колонка завершения</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
       <section class="panel plan" aria-labelledby="planTitle">
         <div class="section-heading">
           <h2 id="planTitle" data-t="report.gantt">Диаграмма Ганта</h2>
@@ -105,7 +127,7 @@
       <div class="bottom-grid">
         <section class="panel">
           <h2 data-t="report.workload">Нагрузка сейчас</h2>
-          <p class="note" data-t="report.workNote">Распределение задач по исполнителям на всей доске.</p>
+          <p class="note" id="workNote" data-t="report.workNote">Распределение задач по исполнителям на всей доске.</p>
           <table id="workload">
             <thead><tr><th data-t="report.owner">Исполнитель</th><th data-t="report.total">Всего</th><th data-t="report.open">Открыто</th><th data-t="report.late">Просрочено</th></tr></thead>
             <tbody></tbody>

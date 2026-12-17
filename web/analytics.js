@@ -2,12 +2,38 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const tr = (key, args) => t('report.' + key, args);
-  const board = Number(new URLSearchParams(location.search).get('board'));
+  const params = new URLSearchParams(location.search);
+  const all = params.get('board') === 'all';
+  const board = all ? 'all' : Number(params.get('board'));
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const dayMS = 86400000;
   let data, key, editing, saving = false, pending;
-  let done = 0;
-  let lists, cards;
+  let done = 0, mapped = 0;
+  let lists, cards, boards, preferences;
+  const metrics = ['created','completed','reopened','moves'];
+  const reportPath = id => '/web/analytics.html?' + new URLSearchParams({board:id, from:data.from, to:data.to});
+
+  function savedChoice(id) {
+    try {
+      const raw = localStorage.getItem(key + id);
+      if (raw === 'none') return 0;
+      const n = Number(raw);
+      if (Number.isSafeInteger(n) && n > 0) return n;
+    } catch {}
+    return null;
+  }
+
+  function setChoice(id, value) {
+    if (all) preferences.set(id,value);
+    else done = value;
+    try { localStorage.setItem(key + id, value ? String(value) : 'none'); } catch {}
+    load().then(() => {
+      if ($('report').hidden) return;
+      const field = $(all ? 'column-' + id : 'doneList');
+      if (field) popupUI.focus(field);
+    });
+  }
+
   try {
     const theme = localStorage.getItem('theme');
     if (['light','dark'].includes(theme)) document.documentElement.dataset.theme = theme;
@@ -86,18 +112,57 @@
     $('print').disabled = $('export').disabled = true;
     try {
       const query = new URLSearchParams({from,to,tz:zone});
-      if (done) query.set('done_list_id', done);
-      const res = await request('/api/boards/' + board + '/analytics?' + query, {signal:controller.signal});
+      const options = {signal:controller.signal};
+      if (all) {
+        // Fetch IDs only to restore this user's local preferences. The server
+        // derives the report scope independently in the data transaction.
+        if (!preferences) {
+          const visible = await request('/api/boards?scope=all', options);
+          if (controller.signal.aborted) return;
+          preferences = new Map();
+          for (const b of visible || []) {
+            const value = savedChoice(b.id);
+            if (value !== null) preferences.set(b.id,value);
+          }
+        }
+        query.set('auto_done','1');
+        for (const [id,value] of preferences) query.append('done_for',id+':'+value);
+      } else if (done) query.set('done_list_id',done);
+      const endpoint = all ? '/api/analytics' : '/api/boards/' + board + '/analytics';
+      const res = await request(endpoint + '?' + query, options);
       if (controller.signal.aborted) return;
       data = res;
-      done = data.done_list_ids[0] || 0;
-      try { localStorage.setItem(key, String(done)); } catch {}
-      lists = new Map(data.lists.map(l => [l.id,l.title]));
+      if (!all) done = data.done_list_ids[0] || 0;
+      // Keep drill-down and reload on the applied period instead of a stale
+      // query. Only an explicit single-board selection belongs in the URL.
+      const url = new URL(location.href);
+      if (url.searchParams.has('from') || $('from').value !== preset('month')[0] || $('to').value !== preset('month')[1]) {
+        url.searchParams.set('from',from);
+        url.searchParams.set('to',to);
+      }
+      if (!all && url.searchParams.has('done')) url.searchParams.set('done',done);
+      if (url.href !== location.href) history.replaceState(null,'',url);
+      const selected = new Set(data.done_list_ids);
+      boards = new Map((all ? data.boards || [] : [data.board]).map(b =>
+        [b.id,{...b,columns:[],done:0,active:0,open:0,late:0}]));
+      lists = new Map();
+      for (const l of data.lists) {
+        const b = boards.get(l.board_id);
+        b.columns.push(l);
+        if (selected.has(l.id)) b.done = l.id;
+        lists.set(l.id,l);
+      }
+      mapped = [...boards.values()].filter(b => b.done).length;
       cards = data.cards.map(c => {
-        const isDone = c.list_id === done;
+        const b = boards.get(lists.get(c.list_id).board_id);
+        const isDone = selected.has(c.list_id);
+        const open = !!b.done && !isDone;
         const end = localDay(c.due_at);
-        const late = done && !isDone && c.due_at && Date.parse(c.due_at) < Date.parse(data.now);
-        return {...c, isDone, late, end, owner:c.assignee_agent_id ? 'agent:' + c.assignee_agent_id : String(c.assignee_id || 0),
+        const late = open && c.due_at && Date.parse(c.due_at) < Date.parse(data.now);
+        b.active++;
+        if (open) b.open++;
+        if (late) b.late++;
+        return {...c, boardID:b.id, known:!!b.done, isDone, open, late, end, owner:c.assignee_agent_id ? 'agent:' + c.assignee_agent_id : String(c.assignee_id || 0),
           who:c.assignee_agent_id ? t('app.dialogs.card.agentName',{name:c.assignee || '#' + c.assignee_agent_id})
             : c.assignee || (c.assignee_id ? '#' + c.assignee_id : tr('unassigned'))};
       });
@@ -116,45 +181,90 @@
 
   function render() {
     rangeSelection();
-    $('boardTitle').textContent = data.board.title;
+    $('boardTitle').textContent = all ? tr('allBoards') + ' · ' + boards.size : data.board.title;
+    $('allLink').hidden = all;
+    $('allLink').href = reportPath('all');
+    $('singleDefinition').hidden = all;
+    $('breakdown').hidden = !all || !boards.size;
+    if (all) {
+      $('nowTitle').textContent = tr('nowAll');
+      $('workNote').textContent = tr('allWorkNote');
+      drawBoards();
+    } else {
+      fillChoices($('doneList'),boards.get(board));
+    }
     $('snapshot').textContent = tr('asOf',{time:fmtTime(data.now)}) + ' · ' + zone;
     $('periodHeading').textContent = tr('period') + ' · ' + fmtDay(data.from,true) + ' – ' + fmtDay(data.to,true);
-    $('doneList').replaceChildren(new Option(tr('select'), '0'));
-    for (const [id,title] of lists) $('doneList').add(new Option(title, String(id)));
-    $('doneList').value = String(done);
-    $('doneList').disabled = !lists.size;
-    for (const id of ['created','completed','reopened','moves']) $(id).textContent = count(data.summary[id]);
-    $('open').textContent = done ? cards.filter(c => !c.isDone).length : '–';
+    for (const id of metrics) $(id).textContent = count(data.summary[id]);
+    $('open').textContent = mapped ? cards.filter(c => c.open).length : '–';
     const late = cards.filter(c => c.late).length;
-    $('overdue').textContent = done ? late : '–';
+    $('overdue').textContent = mapped ? late : '–';
     $('overdue').classList.toggle('zero', !late);
     $('unassigned').textContent = cards.filter(c => !c.assignee_id && !c.assignee_agent_id).length;
     const archiveCount = data.archived_count;
     $('archivedFigure').hidden = !Number.isInteger(archiveCount);
     $('archivedCount').textContent = archiveCount ?? '';
-    const notes = [Number.isInteger(archiveCount) ? t('archive.reportScope') : tr('scope')];
-    if (!done) notes.push(tr(lists.size ? 'choose' : 'noLists'));
+    const notes = [all ? tr('scopeAll') : Number.isInteger(archiveCount) ? t('archive.reportScope') : tr('scope')];
+    if (all && !boards.size) notes.unshift(tr('noBoards'));
+    else if (all && mapped < boards.size) notes.unshift(tr('mapping',{mapped,total:boards.size}));
+    else if (!all && !done) notes.push(tr(lists.size ? 'choose' : 'noLists'));
     if (data.partial_history) notes.push(tr('partial',{time:fmtTime(data.history_since)}));
     $('coverage').textContent = notes.join(' ');
     const previous = $('owner').value;
     $('owner').replaceChildren(new Option(tr('owners'), ''));
     const groups = new Map();
     for (const c of cards) {
-      if (!groups.has(c.owner)) groups.set(c.owner,{name:c.who,id:c.owner,total:0,open:0,late:0});
+      if (!groups.has(c.owner)) groups.set(c.owner,{name:c.who,id:c.owner,total:0,known:0,open:0,late:0});
       const group = groups.get(c.owner);
       group.total++;
-      if (!c.isDone) group.open++;
+      if (c.known) group.known++;
+      if (c.open) group.open++;
       if (c.late) group.late++;
     }
     for (const g of groups.values()) $('owner').add(new Option(g.name,g.id));
     if (groups.has(previous)) $('owner').value = previous;
     for (const o of $('condition').options) {
-      o.disabled = !done && ['overdue','open','done'].includes(o.value);
+      o.disabled = !mapped && ['overdue','open','done'].includes(o.value);
       if (o.disabled && o.selected) $('condition').value = 'all';
     }
     drawPlan();
     drawLoad([...groups.values()]);
     drawFlow();
+  }
+
+  function fillChoices(select,b) {
+    select.replaceChildren(new Option(tr('select'), '0'));
+    for (const l of b.columns) select.add(new Option(l.title, String(l.id)));
+    select.value = String(b.done);
+    select.disabled = !b.columns.length;
+    select.onchange = () => setChoice(b.id, Number(select.value));
+  }
+
+  function drawBoards() {
+    const table = $('boardStats'), body = table.tBodies[0];
+    body.replaceChildren();
+    const labels = [...table.tHead.rows[0].cells].map(cell => cell.textContent);
+    for (const b of boards.values()) {
+      const row = body.insertRow(), title = node('th'), link = node('a',b.title);
+      title.scope = 'row';
+      link.href = reportPath(b.id) + '&done=' + b.done;
+      title.append(link);
+      row.append(title);
+      const values = [b.active,b.done ? b.open : null,b.done ? b.late : null,b.archived_count,
+        ...metrics.map(key=>b.summary[key])];
+      for (const [i,value] of values.entries()) {
+        const cell = node('td',count(value),i===2 && value ? 'late-text' : '');
+        cell.dataset.label = labels[i+1];
+        row.append(cell);
+      }
+      const select = node('select'), cell = row.insertCell();
+      cell.dataset.label = tr('doneList');
+      select.id = 'column-' + b.id;
+      select.setAttribute('aria-label',tr('doneList') + ': ' + b.title);
+      fillChoices(select,b);
+      cell.append(select);
+      popupUI.mount(select);
+    }
   }
 
   function drawLoad(groups) {
@@ -170,13 +280,15 @@
         $('condition').value = 'all';
         drawPlan();
         $('planTitle').scrollIntoView({block:'center'});
-        $('owner').focus({preventScroll:true});
+        popupUI.sync($('owner'));
+        popupUI.sync($('condition'));
+        popupUI.focus($('owner'));
       };
       const meter = node('i',null,'meter');
       meter.style.width = (g.total / max * 100) + '%';
       cell.append(name,meter);
-      row.append(cell,node('td',g.total),node('td',done ? g.open : '–'),
-        node('td',done ? g.late : '–',g.late ? 'late-text' : ''));
+      row.append(cell,node('td',g.total),node('td',g.known ? g.open : '–'),
+        node('td',g.known ? g.late : '–',g.late ? 'late-text' : ''));
       tbody.append(row);
     }
     if (!groups.length) {
@@ -205,7 +317,7 @@
       for (const n of [d.created,d.completed]) {
         const bar = node('i');
         bar.style.height = n ? Math.max(1, 78 * n / max) + '%' : '0';
-        if (n || n == null && done) bar.dataset.count = count(n);
+        if (n || n == null && mapped) bar.dataset.count = count(n);
         pair.append(bar);
       }
       bars.title = fmtDay(d.date,true) + ' · ' + tr('created') + ': ' + d.created + ' · ' + tr('completed') + ': ' + count(d.completed);
@@ -215,6 +327,7 @@
       flow.append(bars);
     }
     flow.tabIndex = flow.scrollWidth > flow.clientWidth ? 0 : -1;
+    flow.scrollLeft = flow.scrollWidth;
     if (!flow.childElementCount) flow.append(node('p',tr('future'),'note'));
   }
 
@@ -223,8 +336,10 @@
     const code = cardRefs.normalize(c.code);
     const link = node('a',code ? code + ' · ' + c.title : c.title,'task-link');
     link.title = link.textContent;
-    link.href = code ? cardRefs.path(code) : '/?board=' + board + '&card=' + c.id;
-    const meta = c.isDone && lists.get(c.list_id) === tr('done') ? c.who : [lists.get(c.list_id),c.who].join(' · ');
+    link.href = code ? cardRefs.path(code) : '/?board=' + c.boardID + '&card=' + c.id;
+    const column = lists.get(c.list_id).title;
+    const meta = [all && boards.get(c.boardID).title,!(c.isDone && column === tr('done')) && column,c.who]
+      .filter(Boolean).join(' · ');
     const status = c.late ? tr('late') : c.isDone ? tr('done') : '';
     const sub = node('span',(status ? status + ' · ' : '') + meta,
       'task-meta' + (c.late ? ' late-text' : c.isDone ? ' done-text' : ''));
@@ -256,7 +371,7 @@
     const extra = {undated:[],outside:[]}, rows = [];
     for (const c of cards) {
       if (owner && c.owner !== owner) continue;
-      if (filter === 'overdue' && !c.late || filter === 'open' && c.isDone || filter === 'done' && !c.isDone) continue;
+      if (filter === 'overdue' && !c.late || filter === 'open' && !c.open || filter === 'done' && !c.isDone) continue;
       if (!(c.start_date || c.end)) { extra.undated.push(c); continue; }
       if (filter === 'undated') continue;
       const first = c.start_date || c.end, last = c.end || c.start_date;
@@ -365,7 +480,7 @@
       const instant = !due ? '' : due === localTime(editing.due_at) ? editing.due_at : new Date(due).toISOString();
       await request('/api/cards/' + editing.id + '/schedule',{method:'PUT',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({board_id:board,start_date:start,due_at:instant,tz:zone})});
+        body:JSON.stringify({board_id:editing.boardID,start_date:start,due_at:instant,tz:zone})});
       $('schedule').close();
       await load();
     } catch (e) {
@@ -382,7 +497,6 @@
   for (const b of document.querySelectorAll('[data-preset]')) {
     b.onclick = () => { setDates(b.dataset.preset); load(); };
   }
-  $('doneList').onchange = () => { done = Number($('doneList').value); load(); };
   // Quote every value and neutralize spreadsheet formulas from card/column names.
   function csvValue(value) {
     if (value == null) return '""';
@@ -392,20 +506,33 @@
   }
   $('export').onclick = () => {
     if (!data || $('export').disabled) return;
-    const fields = ['created','completed','reopened','moves'];
+    const fields = metrics;
+    const extra = all ? [tr('active'), tr('open'), tr('overdue')] : [];
     const rows = [
       [tr('date'), ...fields.map(key => tr(key)), t('archive.coverage'), t('archive.boardName'),
         tr('doneList'), t('archive.zone'), t('archive.reportStart'), t('archive.reportEnd'),
-        t('archive.asOfCSV'), t('archive.archiveTotal')],
+        t('archive.asOfCSV'), t('archive.archiveTotal'), ...extra],
       ...data.daily.map(d => {
         const future = d.date > localDay(data.now);
         const recorded = d.moves != null;
         const partial = recorded && d.date === localDay(data.history_since) && data.partial_history;
         return [d.date, ...fields.map(k => future ? null : d[k]),
           t('archive.csvState.' + (future ? 'future' : !recorded ? 'noHistory' : partial ? 'partial' : 'recorded')),
-          data.board.title, lists.get(done), data.tz || zone, data.from, data.to, data.now, data.archived_count];
+          all ? tr('allBoards') : data.board.title,
+          all ? tr('doneList') + ': ' + mapped + '/' + boards.size : lists.get(done)?.title,
+          data.tz || zone, data.from, data.to, data.now, data.archived_count,...extra.map(() => null)];
       })
     ];
+    if (all) {
+      const state = data.from > localDay(data.now) ? 'future' : data.summary.moves == null ? 'noHistory'
+        : data.partial_history ? 'partial' : 'recorded';
+      for (const b of boards.values()) {
+        rows.push([tr('period'), ...fields.map(k => state === 'future' ? null : b.summary[k]),
+          t('archive.csvState.' + state), b.title, lists.get(b.done)?.title,
+          data.tz || zone, data.from, data.to, data.now, b.archived_count,b.active,
+          b.done ? b.open : null, b.done ? b.late : null]);
+      }
+    }
     const body = '\uFEFF' + rows.map(row => row.map(csvValue).join(',')).join('\r\n') + '\r\n';
     const url = URL.createObjectURL(new Blob([body],{type:'text/csv;charset=utf-8'}));
     const link = node('a');
@@ -420,19 +547,28 @@
   $('refresh').onclick = () => key ? load() : init();
 
   async function init() {
-    if (!Number.isSafeInteger(board) || board <= 0) {
+    if (!all && (!Number.isSafeInteger(board) || board <= 0)) {
       $('status').textContent = tr('pickBoard');
       $('range').hidden = $('refresh').hidden = true;
       return;
     }
-    $('back').href = '/?board=' + board;
+    $('back').href = all ? '/' : '/?board=' + board;
     try {
       const {user} = await request('/api/auth/me');
       if (!user) { location.replace('/web/login.html'); return; }
       if (user.lang && user.lang !== i18n.lang) await i18n.setLang(user.lang);
-      key = 'doneColumn:' + user.id + ':' + board;
-      try { done = Number(localStorage.getItem(key)) || 0; } catch {}
+      key = 'doneColumn:' + user.id + ':';
+      if (!all) {
+        const id = Number(params.get('done'));
+        done = params.has('done') && Number.isSafeInteger(id) && id >= 0 ? id : savedChoice(board) || 0;
+      }
       setDates('month');
+      if (params.has('from') && params.has('to')) {
+        for (const id of ['from','to']) {
+          $(id).value = params.get(id);
+          popupCalendar.sync(id);
+        }
+      }
       await load();
     } catch { $('status').textContent = tr('failed'); }
   }

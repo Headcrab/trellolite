@@ -4,6 +4,36 @@ Reports are for signed-in board participants. They use the same session and
 board access checks as the card editor. The manager endpoints do not accept
 agent tokens. An agent's board operations are included in the same report.
 
+## All accessible boards
+
+**Analytics** in the sidebar (`/web/analytics.html?board=all`) opens a combined
+report. The board header still opens a single-board report. Choose a board in
+the breakdown to drill down, or **All accessible boards** to return without
+losing the applied dates. The combined Gantt shows the board name; editing a
+schedule still sends the card's real board ID and uses the normal write checks.
+
+```http
+GET /api/analytics?from=2026-12-01&to=2026-12-31&tz=Asia%2FAlmaty&auto_done=1&done_for=12:18&done_for=23:0
+```
+
+* The server resolves owned, group-shared and project-accessible boards once,
+  in the same read-only transaction as cards, archive and events. Board search,
+  sidebar filters and client-supplied board IDs cannot change that scope.
+  Overlapping memberships count once. The result includes `boards` with
+  per-board `summary` and `archived_count` instead of a single `board`.
+  Use each list's `board_id` to associate active cards with their board.
+* By default the API uses explicit `done_list_id` values. The workspace UI
+  opts into `auto_done=1`, which suggests a unique, case-insensitive **Done**
+  or **Готово** column per board when no explicit selection exists. Pass
+  `done_for=boardID:listID` once per override in this mode, or use list ID 0
+  to opt that board out. A column on another board is never a valid override.
+  Explicit choices are saved per account and per board in that browser.
+* All boards contribute active workload, archived totals, creations and moves.
+  Completion, reopening, open and overdue counts cover only boards with
+  completion columns; the page states this coverage, using a dash for unknown
+  values. The workspace CSV contains combined daily rows, then one period row
+  per board with its current active, open, overdue and archived totals.
+
 ## Reading a report
 
 ```http

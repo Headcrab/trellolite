@@ -1418,20 +1418,30 @@ func reorderListTx(ctx context.Context, tx *sql.Tx, boardID, listID int64, newIn
 
 // MoveBoard reorders a board among all boards
 func (s *Store) MoveBoard(ctx context.Context, boardID int64, newIndex int) error {
+	return s.moveBoard(ctx, boardID, newIndex, 0, 0, false)
+}
+
+// Sidebar indices are relative to a search, a filter and an ACL. For new
+// clients use a visible neighbor; legacy clients may still send new_index.
+func (s *Store) moveBoard(ctx context.Context, boardID int64, newIndex int, userID, anchorID int64, after bool) error {
 	attempts := 0
 retry:
-	var pos int64
-	if err := s.db.QueryRowContext(ctx, `select pos from boards where id=$1`, boardID).Scan(&pos); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `select pos from boards where id<>$1 order by pos, id`, boardID)
+	defer tx.Rollback()
+	if anchorID != 0 {
+		allowed, err := canAccessBoard(ctx, tx, userID, anchorID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrNotFound
+		}
+		newIndex = -1
+	}
+	rows, err := tx.QueryContext(ctx, `select id, pos from boards where id<>$1 order by pos, id`, boardID)
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -1439,16 +1449,25 @@ retry:
 	defer rows.Close()
 	var positions []int64
 	for rows.Next() {
-		var p int64
-		if err = rows.Scan(&p); err != nil {
+		var id, p int64
+		if err = rows.Scan(&id, &p); err != nil {
 			_ = tx.Rollback()
 			return err
+		}
+		if anchorID != 0 && anchorID == id {
+			newIndex = len(positions)
+			if after {
+				newIndex++
+			}
 		}
 		positions = append(positions, p)
 	}
 	if err = rows.Err(); err != nil {
 		_ = tx.Rollback()
 		return err
+	}
+	if anchorID != 0 && newIndex < 0 {
+		return ErrNotFound
 	}
 	if newIndex < 0 {
 		newIndex = 0
@@ -1472,10 +1491,8 @@ retry:
 	case beforePos != nil && afterPos == nil:
 		newPos = *beforePos + 1000
 	case beforePos == nil && afterPos != nil:
-		newPos = *afterPos - 500
-		if newPos <= 0 {
-			newPos = 1
-		}
+		// Reserve headroom for repeated moves to the first position.
+		newPos = *afterPos - 1000
 	default:
 		gap := (*afterPos - *beforePos)
 		if gap <= 1 {
@@ -1494,9 +1511,14 @@ retry:
 		}
 		newPos = *beforePos + gap/2
 	}
-	if _, err = tx.ExecContext(ctx, `update boards set pos=$1 where id=$2`, newPos, boardID); err != nil {
-		_ = tx.Rollback()
+	result, err := tx.ExecContext(ctx, `update boards set pos=$1 where id=$2 and ($3::bigint=0 or created_by=$3)`, newPos, boardID, userID)
+	if err != nil {
 		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
 	}
 	if err = tx.Commit(); err != nil {
 		return err
