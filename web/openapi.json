@@ -403,6 +403,7 @@
           "author": {"type":"string","description":"Display name at publication for new agent comments; ordinary human and historical posts retain their existing author behavior."},
           "author_mode": {"type":"string","enum":["agent","owner"],"description":"Present for new agent posts. In owner mode display the delegate in author_agent alongside author."},
           "author_agent": {"type":"string","description":"Agent display name, present only when commenting on behalf of the owner."},
+          "edited_at": {"type":"string","format":"date-time","description":"Time of the last edit by the human author or agent owner."},
           "created_at": {"type":"string","format":"date-time"}
         },
         "required": ["id","card_id","body","created_at"]

@@ -416,6 +416,8 @@
         "requested": "Поставлена",
         "people": "Участники доски",
         "agents": "Агенты",
+        "editComment": "Изменить",
+        "commentEdited": "изменено",
         "commentAuthorAgent": "{author} (агент)",
         "commentAuthorVia": "{author} (через агента {agent})",
         "commentAuthorViaUnknown": "{author} (через агента)",

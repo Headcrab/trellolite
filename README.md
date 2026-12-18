@@ -10,6 +10,7 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 - Organize boards by project and grant groups access. Use **Mine** and **Groups** to filter boards.
 - Add lists, nested cards, assignees, deadlines, colors, and comments. Drag cards between columns, lists between boards, and boards within the sidebar. Changes reach other open clients through Server-Sent Events (SSE).
+- On an active card, select **Edit** next to your comment or one posted by your agent. Only the author or, for agent comments, the owner of the original key can edit the text while they have board access. The original author stays visible alongside an **edited** label.
 - Drag a board or column by its colored dot or heading. In a scrollable sidebar, hold the title briefly before dragging, or use the dot immediately. Double-click or double-tap the dot for color, or the title to rename. Keyboard: focus a title and press **F2** to rename, **Alt + ↑/↓** to move a board or **Alt + ←/→** to move a column. Only board owners can rename, recolor or reorder their own boards.
 - Double-click or double-tap a card to open it and edit its title. **Enter** on its focused title works too. On touch screens, drag a card by the dot. Double-tap the dot to change its color.
 - The ellipsis next to **Groups** opens group management. Profile, agent access, appearance and language are under **Settings**.
@@ -118,7 +119,7 @@ Go uses `net/http`, `database/sql`, pgx v5, and structured `slog` logs. The fron
 | --- | --- |
 | Authentication | `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`; `GET /api/auth/me`, `/api/auth/providers`; password reset at `/api/auth/reset` and `/api/auth/reset/confirm`. |
 | Boards and sharing | `/api/boards`, `/api/boards/{id}/full`, `/api/boards/{id}/events` (SSE), `/api/boards/{id}/groups`, `/api/my/groups`. |
-| Lists and cards | `/api/boards/{id}/lists`, `/api/lists/{id}/cards`, `/api/cards/{id}`, `/api/cards/{id}/move`, `/api/cards/{id}/comments`. |
+| Lists and cards | `/api/boards/{id}/lists`, `/api/lists/{id}/cards`, `/api/cards/{id}`, `/api/cards/{id}/move`, `/api/cards/{id}/comments`, `PATCH /api/cards/{id}/comments/{commentID}`. |
 | Planning and archive | [Reporting, scheduling, archive and history API](docs/analytics.md). |
 | Agent tokens | [OpenAPI `/api/v1`](web/openapi.json); key management uses the signed-in browser. |
 | Assignees | Session: `/api/me/agent-profiles`, `/api/me/assignment-import`, `/api/boards/{id}/agents`. Bearer: `GET /api/v1/boards/{id}/agents` returns eligible profile IDs and names. |

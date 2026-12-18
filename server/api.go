@@ -65,6 +65,7 @@ func (a *api) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/cards/{id}/comments", a.withBoardAccess(cardResourceID, a.handleCommentsByCard))
 	mux.HandleFunc("POST /api/cards/{id}/comments", a.withBoardAccess(cardResourceID, a.handleAddComment))
+	mux.HandleFunc("PATCH /api/cards/{id}/comments/{commentID}", a.withBoardAccess(cardResourceID, a.handleEditComment))
 
 	// Share links
 	mux.HandleFunc("POST /api/cards/{id}/share", a.withBoardAccess(cardResourceID, a.handleCreateOrGetShare))

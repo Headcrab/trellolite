@@ -752,11 +752,18 @@ func (s *Store) BoardAndListByCard(ctx context.Context, cardID int64) (int64, in
 	return boardID, listID, err
 }
 
-func (s *Store) CommentsByCard(ctx context.Context, cardID int64) ([]Comment, error) {
+// $2 is the signed-in viewer (zero on public links). The original key
+// identifies the owner even after revocation or a profile rename.
+const canEditCommentSQL = `($2::bigint > 0 and case when m.author_mode is null
+    then coalesce(m.user_id=$2,false)
+    else exists (select 1 from agent_keys k where k.id=m.author_agent_key_id and k.user_id=$2)
+end)`
+
+func (s *Store) CommentsByCard(ctx context.Context, cardID, viewerID int64) ([]Comment, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select `+commentBaseSQL+`coalesce(m.author_label,u.name,u.email,'')`+commentAuthorshipSQL+`
+		`select `+commentBaseSQL+`coalesce(m.author_label,u.name,u.email,'')`+commentAuthorshipSQL+`,`+canEditCommentSQL+`
 		 from comments m left join users u on u.id=m.user_id
-		 where m.card_id=$1 order by m.id`, cardID)
+		 where m.card_id=$1 order by m.id`, cardID, viewerID)
 	if err != nil {
 		return nil, err
 	}
@@ -770,6 +777,16 @@ func (s *Store) CommentsByCard(ctx context.Context, cardID int64) ([]Comment, er
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) EditComment(ctx context.Context, cardID, userID, commentID, boardID int64, body string) (time.Time, error) {
+	var edited time.Time
+	err := s.db.QueryRowContext(ctx, `update comments m set body=$5, edited_at=clock_timestamp()
+        where m.card_id=$1 and m.id=$3 and `+canEditCommentSQL+`
+        and exists (select 1 from cards c join lists l on l.id=c.list_id
+                    where c.id=$1 and l.board_id=$4 for share of c,l)
+        returning edited_at`, cardID, userID, commentID, boardID, body).Scan(&edited)
+	return edited, err
 }
 
 func (s *Store) AddComment(ctx context.Context, cardID int64, body string, userID *int64) (Comment, error) {

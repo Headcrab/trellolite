@@ -226,7 +226,7 @@ func (a *api) handlePublicShareData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Include comments for this card in the public payload
-	comments, err2 := a.store.CommentsByCard(r.Context(), c.ID)
+	comments, err2 := a.store.CommentsByCard(r.Context(), c.ID, 0)
 	if err2 != nil {
 		// Log but don't fail the whole request
 		a.log.Error("share comments fetch", "err", err2)

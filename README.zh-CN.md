@@ -10,6 +10,7 @@
 
 - 用项目组织看板，并向用户组授权。使用 **Mine（我的）** 和 **Groups（群组）** 过滤看板。
 - 添加列表、嵌套卡片、负责人、截止时间、颜色及评论。可以在列之间拖动卡片，在看板之间移动列表，也可以在侧栏内对看板排序。其他已打开的客户端通过服务器发送事件（SSE）接收更新。
+- 在未归档的卡片中，点击自己或自己的智能体所发评论旁的 **Edit（编辑）**。只有仍有看板访问权限的原作者或智能体原密钥的所有者可以编辑相应的评论。编辑后会保留原署名，并显示 **edited（已编辑）** 标记。
 - 拖动彩色圆点或标题即可对看板和列排序。在可滚动的侧栏中，先短按住标题再拖动，或直接拖动圆点。双击圆点修改颜色，双击标题重命名。聚焦标题后按 **F2** 重命名，按 **Alt + ↑/↓** 移动看板，按 **Alt + ←/→** 移动列。只有看板所有者可以修改看板名称、颜色和顺序。
 - 双击或双点卡片将其打开，也可聚焦标题后按 **Enter**。进入卡片后即可编辑标题。触屏上拖动圆点移动卡片，双点圆点更改颜色。
 - **Groups（群组）** 旁的省略号按钮打开群组管理。个人资料、智能体访问、主题和语言位于 **Settings（设置）** 下。
@@ -118,7 +119,7 @@ go run ./server
 | --- | --- |
 | 身份验证 | `POST /api/auth/register`、`/api/auth/login`、`/api/auth/logout`；`GET /api/auth/me`、`/api/auth/providers`；密码重置：`/api/auth/reset` 和 `/api/auth/reset/confirm`。 |
 | 看板与访问权限 | `/api/boards`、`/api/boards/{id}/full`、`/api/boards/{id}/events`（SSE）、`/api/boards/{id}/groups`、`/api/my/groups`。 |
-| 列表与卡片 | `/api/boards/{id}/lists`、`/api/lists/{id}/cards`、`/api/cards/{id}`、`/api/cards/{id}/move`、`/api/cards/{id}/comments`。 |
+| 列表与卡片 | `/api/boards/{id}/lists`、`/api/lists/{id}/cards`、`/api/cards/{id}`、`/api/cards/{id}/move`、`/api/cards/{id}/comments`、`PATCH /api/cards/{id}/comments/{commentID}`。 |
 | 排期与归档 | [报表、排期、归档和记录 API](docs/analytics.md)。 |
 | 智能体密钥 | [OpenAPI `/api/v1`](web/openapi.json)；密钥通过已登录的浏览器管理。 |
 | 负责人 | 登录会话：`/api/me/agent-profiles`、`/api/me/assignment-import`、`/api/boards/{id}/agents`。Bearer：`GET /api/v1/boards/{id}/agents` 返回可选档案的 ID 和名称。 |

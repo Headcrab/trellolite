@@ -424,6 +424,8 @@
         "requested": "Requested",
         "people": "Board members",
         "agents": "Agents",
+        "editComment": "Edit",
+        "commentEdited": "edited",
         "commentAuthorAgent": "{author} (agent)",
         "commentAuthorVia": "{author} (via agent {agent})",
         "commentAuthorViaUnknown": "{author} (via an agent)",

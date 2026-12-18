@@ -271,10 +271,77 @@ func TestAgentCommentAuthorship(t *testing.T) {
 	must(err)
 	_, err = db.Exec("update agent_profiles set name='Renamed profile' where id=$1", profile.ID)
 	must(err)
+	// Human and agent owner edits on a board owned by another user.
+	{
+		base := cp(groupCard.ID) + "/comments"
+		var own Comment
+		call(ownerSession, "POST", base, "", `{"body":"personal"}`, 201, &own)
+		for _, session := range []string{ownerSession, peerSession} {
+			var rows []Comment
+			call(session, "GET", base, "", "", 200, &rows)
+			if len(rows) != 2 || rows[0].CanEdit != (session == ownerSession) || rows[1].CanEdit != (session == ownerSession) {
+				t.Fatalf("wrong permissions: %+v", rows)
+			}
+		}
+		events, stop := a.bus.Subscribe(shared.ID)
+		defer stop()
+		for _, before := range []Comment{unshared, own} {
+			suffix := "/comments/" + agentNumber(before.ID)
+			url := cp(groupCard.ID) + suffix
+			const edit = `{"body":"updated"}`
+			call("", "PATCH", url, "", edit, 401, nil)
+			call(on.Token, "PATCH", url, "", edit, 401, nil)
+			call(peerSession, "PATCH", url, "", edit, 403, nil) // even the board owner
+			call(ownerSession, "PATCH", cp(card.ID)+suffix, "", edit, 403, nil)
+			call(ownerSession, "PATCH", url, "", `{"body":"  "}`, 400, nil)
+			call(ownerSession, "PATCH", url, "", `{"body":"fake","user_id":2}`, 400, nil)
+			if len(events) != 0 {
+				t.Fatal("failed edits sent an event")
+			}
+			call(ownerSession, "PATCH", url, "", edit, 200, nil)
+			select {
+			case raw := <-events:
+				var ev struct {
+					Type    string
+					Payload Comment
+				}
+				must(json.Unmarshal(raw, &ev))
+				if ev.Type != "comment.updated" || ev.Payload.ID != before.ID || ev.Payload.Body != "updated" || ev.Payload.CanEdit {
+					t.Fatalf("bad edit event: %s", raw)
+				}
+			default:
+				t.Fatal("missing edit event")
+			}
+		}
+		var rows []Comment
+		call(peerSession, "GET", base, "", "", 200, &rows)
+		if len(rows) != 2 {
+			t.Fatal("expected two edited comments")
+		}
+		for i, before := range []Comment{unshared, own} {
+			got := rows[i]
+			if got.Body != "updated" || got.EditedAt == nil || got.ID != before.ID || !got.CreatedAt.Equal(before.CreatedAt) ||
+				got.Author != before.Author || got.AuthorMode != before.AuthorMode || idValue(got.UserID) != idValue(before.UserID) {
+				t.Fatalf("edit changed attribution or failed: %+v", got)
+			}
+		}
+		must(s.RemoveUserFromGroup(ctx, group.ID, owner))
+		call(ownerSession, "PATCH", base+"/"+agentNumber(unshared.ID), "", `{"body":"lost access"}`, 403, nil)
+	}
+
+	call(ownerSession, "DELETE", kpath, "", "", 200, nil)
+	for _, cm := range []Comment{ordinary, delegated} {
+		call(ownerSession, "PATCH", cp(card.ID)+"/comments/"+agentNumber(cm.ID), "", `{"body":"after revocation"}`, 200, nil)
+	}
 	verifyRead := func(raw string, items []Comment) {
 		t.Helper()
 		if strings.Contains(raw, "example.invalid") || strings.Contains(raw, "author_agent_key_id") || len(items) != 5 {
 			t.Fatalf("unexpected private or duplicate comment data: %s", raw)
+		}
+		for _, cm := range items[2:4] {
+			if cm.Body != "after revocation" || cm.EditedAt == nil {
+				t.Fatal("missing agent owner edit")
+			}
 		}
 		if items[0].AuthorMode != "" || items[0].Author != "Renamed owner" || items[1].AuthorMode != "" {
 			t.Fatal("historical commenter behavior regressed")
@@ -287,6 +354,9 @@ func TestAgentCommentAuthorship(t *testing.T) {
 		var got []Comment
 		raw := call(look.cred, "GET", look.url, "", "", 200, &got).Body.String()
 		verifyRead(raw, got)
+		if got[2].CanEdit != (look.cred == ownerSession) {
+			t.Fatal("edit permission outside browser session")
+		}
 	}
 	var sh struct{ Token string }
 	call(ownerSession, "POST", cp(card.ID)+"/share", "", "", 200, &sh)
@@ -297,5 +367,9 @@ func TestAgentCommentAuthorship(t *testing.T) {
 	var archived []Comment
 	raw = call(ownerSession, "GET", cp(card.ID)+"/archive/comments?board_id="+agentNumber(local.ID), "", "", 200, &archived).Body.String()
 	verifyRead(raw, archived)
+	if archived[2].CanEdit || share.Comments[2].CanEdit {
+		t.Fatal("editing offered in a read-only view")
+	}
+	call(ownerSession, "PATCH", cp(card.ID)+"/comments/"+agentNumber(human.ID), "", `{"body":"archived"}`, 403, nil)
 	call(off.Token, "GET", path(card.ID), "", "", 403, nil)
 }

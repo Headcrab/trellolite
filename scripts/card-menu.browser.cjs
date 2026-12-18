@@ -28,7 +28,10 @@ async function run(browser, width, height, lang, glass, touch){
   const json={
     '/api/auth/me':{user:{id:2,lang}}, '/api/boards':[board], '/api/boards/1/members':[],
     '/api/boards/1/full':{board,lists:[{id:3,title:'В работе',color:'#3b82f6'},{id:4,title:'Готово'}],cards:{3:cards,4:[]}},
-    '/api/boards/1/agents':[], '/api/cards/7/comments':[],
+    '/api/boards/1/agents':[], '/api/cards/7/comments':[
+      {id:21,card_id:7,body:'Other',author:'Peer',created_at:'2026-01-01T00:00:00Z'},
+      {id:22,card_id:7,body:'Draft',author:'Bot',author_mode:'agent',created_at:'2026-01-01T00:00:00Z',can_edit:true}
+    ],
     '/api/public/share/example':{card:cards[0],comments:[]}
   };
   await page.route('**/*',route=>{
@@ -44,6 +47,9 @@ async function run(browser, width, height, lang, glass, touch){
     if(req.method()==='PATCH' && p.startsWith('/api/cards/')){
       const patch=req.postDataJSON();
       writes.push([p,patch]);
+      if(p==='/api/cards/7/comments/22'){
+        return route.fulfill({json:{...patch,edited_at:'2026-01-02T00:00:00Z'}});
+      }
       if(p==='/api/cards/9') return route.fulfill({status:403,json:{error:'denied'}});
       const item=cards.find(c=>p==='/api/cards/'+c.id);
       if(item) return route.fulfill({json:Object.assign(item,patch)});
@@ -160,6 +166,23 @@ async function run(browser, width, height, lang, glass, touch){
     if(touch) await activate(parent+' > .title'); else await $(parent+' > .title').dblclick();
     await $('#dlgCardView[open]').waitFor();
     assert.equal(await $('#cvTitle').inputValue(),cards[0].title);
+    const beforeEdit=writes.length;
+    const edit='#cvComments .comment-edit', field=$('#cvComments textarea');
+    await activate(edit);
+    assert.equal(await field.inputValue(),'Draft');
+    await field.fill('   ');
+    assert.ok(await $('#cvComments [type=submit]').isDisabled());
+    await field.press('Escape');
+    assert.equal(await field.count(),0);
+    assert.equal(writes.length,beforeEdit);
+    await activate(edit);
+    const body='Updated\n<b>plain text</b>';
+    await field.fill(body);
+    await activate('#cvComments [type=submit]');
+    await field.waitFor({state:'detached'});
+    assert.deepEqual(writes.at(-1),['/api/cards/7/comments/22',{body}]);
+    assert.equal(await $('#cvComments .comment-body').last().textContent(),body);
+    assert.match(await $('#cvComments .muted').last().textContent(),/Bot.*(изменено|edited)/);
     await page.keyboard.press('Escape');
     await $('#dlgCardView[open]').waitFor({state:'hidden'});
     const last='.card[data-id="9"]', next='.cards[data-list-id="4"]';

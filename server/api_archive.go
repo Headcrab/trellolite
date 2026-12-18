@@ -412,7 +412,7 @@ func (a *api) handleArchiveComments(w http.ResponseWriter, r *http.Request, s bo
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`
+	rows, err := tx.QueryContext(ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`,false as can_edit
       from cards c join comments m on m.card_id=c.id left join users u on u.id=m.user_id
       where c.id=$1 and c.archived_board_id=$2 order by m.id`, s.id, s.boardID)
 	if err != nil {

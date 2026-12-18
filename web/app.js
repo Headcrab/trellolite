@@ -22,6 +22,7 @@ const api = {
   async moveList(id, newIndex, targetBoardId){ return fetchJSON(`/api/lists/${id}/move`, {method:'POST', body:{new_index: newIndex, target_board_id: targetBoardId||0}}) },
   async deleteList(id){ return fetchJSON(`/api/lists/${id}`, {method:'DELETE'}) },
   async getComments(cardId){ return fetchJSON(`/api/cards/${cardId}/comments`) },
+  async editComment(cardId, id, body){ return fetchJSON(`/api/cards/${cardId}/comments/${id}`, {method:'PATCH', body:{body}}) },
   async addComment(cardId, body){ return fetchJSON(`/api/cards/${cardId}/comments`, {method:'POST', body:{body}}) },
   async updateCardFields(id, payload){ return fetchJSON(`/api/cards/${id}`, {method:'PATCH', body:payload}) },
   async deleteCard(id){ return fetchJSON(`/api/cards/${id}`, {method:'DELETE'}) },
@@ -1611,7 +1612,12 @@ function onEvent(ev){
       } else if(!state.duplicationInProgress){ renderBoard(state.currentBoardId); }
       break;
     }
+    case 'comment.updated':
     case 'comment.created': {
+      if(els.dlgCardView.open && state.currentCard?.id === ev.payload?.card_id){
+        loadComments(ev.payload.card_id).catch(err => console.warn(err));
+      }
+      if(ev.type === 'comment.updated') break;
       if(!state.duplicationInProgress){ renderBoard(state.currentBoardId); }
       break;
     }
@@ -2082,16 +2088,89 @@ function setupMarkdownGuide(bar, dialog, id){
   dialog.addEventListener('close', hide);
 }
 
-async function loadComments(cardId){
-  const comments = (await api.getComments(cardId)) ?? [];
-  if(state.currentCard?.id !== cardId) return;
-  els.cvComments.innerHTML = '';
-  for(const cm of comments){
-    const li = document.createElement('li');
+function showComment(li, cm){
   const when = new Date(cm.created_at).toLocaleString();
-  const author = commentAuthorLabel(cm);
-  li.innerHTML = `<span class="muted">${escapeHTML(when)}${author?(' · '+escapeHTML(author)) : ''}</span>: ${escapeHTML(cm.body||'')}`;
-    els.cvComments.appendChild(li);
+  li.querySelector('.muted').textContent = [when, commentAuthorLabel(cm)].filter(Boolean).join(' · ');
+  li.querySelector('.comment-body').textContent = cm.body;
+}
+
+function editComment(li, cm){
+  const edit = li.querySelector('.comment-edit');
+  const text = li.querySelector('.comment-body');
+  const form = document.createElement('form');
+  form.innerHTML = `<textarea rows="3" required data-t-aria-label="app.dialogs.card.editComment"></textarea>
+    <button type="button" class="btn" data-t="app.dialogs.cancel"></button>
+    <button type="submit" class="btn primary" data-t="app.dialogs.save"></button>`;
+  i18n.apply(form);
+  const input = form.querySelector('textarea');
+  const [cancel, save] = form.querySelectorAll('button');
+  input.value = text.textContent;
+  const initial = input.value;
+  function validate(){
+    save.disabled = !input.value.trim() || input.value === initial;
+  }
+  function finish(){
+    form.remove();
+    text.hidden = edit.hidden = false;
+    edit.focus({preventScroll:true});
+  }
+  cancel.addEventListener('click', finish);
+  form.addEventListener('keydown', e => {
+    if(e.isComposing) return;
+    if(e.key === 'Escape'){
+      e.preventDefault();
+      if(!cancel.disabled) finish();
+    } else if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){
+      e.preventDefault();
+      if(!save.disabled) form.requestSubmit();
+    }
+  });
+  input.addEventListener('input', validate);
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if(save.disabled) return;
+    input.readOnly = cancel.disabled = save.disabled = true;
+    try {
+      const change = await api.editComment(cm.card_id, cm.id, input.value);
+      showComment(li, {...cm, ...change});
+      finish();
+    } catch(err){
+      input.readOnly = cancel.disabled = false;
+      validate();
+      popupUI.error(t('app.errors.cant_save', {msg:err.message}));
+    }
+  });
+  text.hidden = edit.hidden = true;
+  li.append(form);
+  validate();
+  input.focus();
+}
+
+let commentsRequest = 0;
+async function loadComments(cardId){
+  if(state.currentCard?.id !== cardId) return;
+  const request = ++commentsRequest;
+  const comments = (await api.getComments(cardId)) ?? [];
+  if(request !== commentsRequest || state.currentCard?.id !== cardId) return;
+  // Keep the open editor and its draft when other comments change.
+  const existing = new Map([...els.cvComments.children].map(li => [Number(li.dataset.id), li]));
+  for(const cm of comments){
+    let li = existing.get(cm.id);
+    if(!li){
+      li = document.createElement('li');
+      li.dataset.id = cm.id;
+      li.innerHTML = '<div class="comment-meta"><small class="muted"></small></div><div class="comment-body"></div>';
+      if(cm.can_edit){
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'btn comment-edit';
+        edit.textContent = t('app.dialogs.card.editComment');
+        edit.addEventListener('click', () => editComment(li, cm));
+        li.firstChild.append(edit);
+      }
+      els.cvComments.appendChild(li);
+    }
+    showComment(li, cm);
   }
 }
 

@@ -13,6 +13,7 @@ import (
 const commentAuthorshipSchema = `
 alter table agent_keys add column if not exists allow_owner_comments boolean not null default false
     check(not allow_owner_comments or can_write);
+alter table comments add column if not exists edited_at timestamptz;
 alter table comments add column if not exists author_mode text;
 alter table comments add column if not exists author_label text;
 alter table comments add column if not exists author_agent_label text;
@@ -32,13 +33,13 @@ begin
 end $$;
 `
 
-const commentBaseSQL = `m.id,m.card_id,m.body,m.created_at,m.user_id,`
+const commentBaseSQL = `m.id,m.card_id,m.body,m.created_at,m.edited_at,m.user_id,`
 const commentAuthorshipSQL = `,coalesce(m.author_mode,''),
     case when m.author_mode='owner' then m.author_agent_label else '' end`
 
 func scanComment(row interface{ Scan(...any) error }) (Comment, error) {
 	var c Comment
-	err := row.Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.UserID, &c.Author, &c.AuthorMode, &c.AuthorAgent)
+	err := row.Scan(&c.ID, &c.CardID, &c.Body, &c.CreatedAt, &c.EditedAt, &c.UserID, &c.Author, &c.AuthorMode, &c.AuthorAgent, &c.CanEdit)
 	return c, err
 }
 
