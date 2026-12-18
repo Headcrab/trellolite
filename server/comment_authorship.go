@@ -13,6 +13,8 @@ import (
 const commentAuthorshipSchema = `
 alter table agent_keys add column if not exists allow_owner_comments boolean not null default false
     check(not allow_owner_comments or can_write);
+alter table agent_keys add column if not exists allow_comment_edits boolean not null default false
+    check(not allow_comment_edits or can_write);
 alter table comments add column if not exists edited_at timestamptz;
 alter table comments add column if not exists author_mode text;
 alter table comments add column if not exists author_label text;

@@ -8,6 +8,7 @@ const (
 	boardResourceID boardResource = iota
 	listResourceID
 	cardResourceID
+	commentResourceID
 )
 
 // boardScope is resolved on the server. Client-supplied target IDs require a

@@ -113,6 +113,20 @@ func (c *agentCall) apply(body []byte) error {
 		return c.move(body)
 	case "card.parent_changed":
 		return c.reparentCard(body)
+	case "comment.updated":
+		var req struct {
+			Body string `json:"body"`
+		}
+		if agentDecode(body, &req) != nil || !agentText(req.Body, 4096) {
+			return badInput
+		}
+		// scope(true) already locked the comment, card and list on this board.
+		err := c.tx.QueryRowContext(c.ctx, `update comments m set body=$3, edited_at=clock_timestamp()
+            where m.id=$1 and `+canEditCommentSQL+` returning id`, c.id, c.key.ownerID, req.Body).Scan(&c.id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return forbidden
+		}
+		return err
 	case "comment.created":
 		return c.writeAgentComment(body)
 	}

@@ -329,6 +329,51 @@ func TestAgentCommentAuthorship(t *testing.T) {
 		call(ownerSession, "PATCH", base+"/"+agentNumber(unshared.ID), "", `{"body":"lost access"}`, 403, nil)
 	}
 
+	must(s.AddUserToGroup(ctx, group.ID, owner))
+	// A personal phone key needs independent consent, even if it may post as the owner.
+	editURL := func(id int64) string { return "/v1/comments/" + agentNumber(id) }
+	const change = `{"body":"**Markdown**\n- done"}`
+	call(privateName.Token, "PATCH", editURL(ordinary.ID), "phone-disabled", change, 403, nil)
+	var phone issued
+	call(ownerSession, "POST", "/me/agents", "", fmt.Sprintf(`{"name":"Phone","board_ids":[%d,%d],"write":true,"allow_comment_edits":true}`, local.ID, shared.ID), 201, &phone)
+	if !phone.Agent.AllowCommentEdits {
+		t.Fatal("missing personal key grant")
+	}
+	var visible []Comment
+	call(phone.Token, "GET", path(card.ID), "", "", 200, &visible)
+	if len(visible) != 5 || !visible[1].CanEdit || !visible[2].CanEdit || !visible[3].CanEdit {
+		t.Fatal("missing editable comments")
+	}
+	var theirs Comment
+	call(peerSession, "POST", cp(groupCard.ID)+"/comments", "", `{"body":"peer"}`, 201, &theirs)
+	visible = nil
+	call(phone.Token, "GET", path(groupCard.ID), "", "", 200, &visible)
+	if visible[len(visible)-1].CanEdit {
+		t.Fatal("other author editable")
+	}
+	call(phone.Token, "PATCH", editURL(theirs.ID), "phone-foreign", change, 403, nil)
+	call(phone.Token, "PATCH", editURL(human.ID), "phone-invalid", `{"body":" "}`, 400, nil)
+	call(phone.Token, "PATCH", editURL(human.ID), "phone-invalid", `{"body":"fake","author_mode":"owner"}`, 400, nil)
+	for _, cm := range []Comment{ordinary, delegated, human} {
+		key := "phone-edit-" + agentNumber(cm.ID)
+		var edited Comment
+		call(phone.Token, "PATCH", editURL(cm.ID), key, change, 200, &edited)
+		if edited.ID != cm.ID || edited.AuthorMode != cm.AuthorMode || edited.AuthorAgent != cm.AuthorAgent || edited.Body != "**Markdown**\n- done" || edited.EditedAt == nil {
+			t.Fatalf("unexpected edit: %+v", edited)
+		}
+		retry := call(phone.Token, "PATCH", editURL(cm.ID), key, change, 200, nil)
+		if retry.Header().Get("Idempotency-Replayed") != "true" {
+			t.Fatal("missing edit receipt")
+		}
+	}
+	var updatedPhone managedAgent
+	call(ownerSession, "PATCH", "/me/agents/"+agentNumber(phone.Agent.ID), "", authGrant(phone.Agent.Revision, true, `,"allow_comment_edits":false`), 200, &updatedPhone)
+	if updatedPhone.AllowCommentEdits {
+		t.Fatal("edit grant not removed")
+	}
+	call(phone.Token, "PATCH", editURL(human.ID), "phone-edit-"+agentNumber(human.ID), change, 403, nil)
+	call(phone.Token, "PATCH", editURL(human.ID), "phone-new", change, 403, nil)
+
 	call(ownerSession, "DELETE", kpath, "", "", 200, nil)
 	for _, cm := range []Comment{ordinary, delegated} {
 		call(ownerSession, "PATCH", cp(card.ID)+"/comments/"+agentNumber(cm.ID), "", `{"body":"after revocation"}`, 200, nil)

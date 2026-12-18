@@ -76,7 +76,8 @@
     request('/api/cards/'+c.id+'/archive/comments',{signal:controller.signal}).then(rows => {
       if(controller.signal.aborted || !Array.isArray(rows) || !rows.length) return;
       for(const comment of rows){
-        const item = node('article'), text = node('p',comment.body);
+        const item = node('article'), text = node('div','','comment-body md-preview');
+        text.innerHTML = renderMarkdownSafe(comment.body);
         const who = commentAuthorLabel(comment, comment.user_name || comment.author || '');
         item.append(node('small',[who,comment.created_at ? format(comment.created_at) : ''].filter(Boolean).join(' · '),'muted'),text);
         body.append(item);

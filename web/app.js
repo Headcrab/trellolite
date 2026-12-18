@@ -2091,7 +2091,9 @@ function setupMarkdownGuide(bar, dialog, id){
 function showComment(li, cm){
   const when = new Date(cm.created_at).toLocaleString();
   li.querySelector('.muted').textContent = [when, commentAuthorLabel(cm)].filter(Boolean).join(' · ');
-  li.querySelector('.comment-body').textContent = cm.body;
+  const text = li.querySelector('.comment-body');
+  text.dataset.source = cm.body;
+  text.innerHTML = renderMarkdownSafe(cm.body);
 }
 
 function editComment(li, cm){
@@ -2104,7 +2106,7 @@ function editComment(li, cm){
   i18n.apply(form);
   const input = form.querySelector('textarea');
   const [cancel, save] = form.querySelectorAll('button');
-  input.value = text.textContent;
+  input.value = text.dataset.source;
   const initial = input.value;
   function validate(){
     save.disabled = !input.value.trim() || input.value === initial;
@@ -2159,7 +2161,7 @@ async function loadComments(cardId){
     if(!li){
       li = document.createElement('li');
       li.dataset.id = cm.id;
-      li.innerHTML = '<div class="comment-meta"><small class="muted"></small></div><div class="comment-body"></div>';
+      li.innerHTML = '<div class="comment-meta"><small class="muted"></small></div><div class="comment-body md-preview"></div>';
       if(cm.can_edit){
         const edit = document.createElement('button');
         edit.type = 'button';

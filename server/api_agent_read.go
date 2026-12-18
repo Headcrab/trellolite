@@ -86,7 +86,7 @@ func (c *agentCall) result() (any, error) {
 		err := c.tx.QueryRowContext(c.ctx, `select id,board_id,title,coalesce(color,''),pos,created_at
             from lists where board_id=$1 and id=$2`, c.boardID, c.id).Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt)
 		return l, err
-	case "comment.created":
+	case "comment.created", "comment.updated":
 		items, err := c.comments(0, c.id)
 		if err != nil {
 			return nil, err
@@ -109,11 +109,15 @@ func (c *agentCall) result() (any, error) {
 }
 
 func (c *agentCall) comments(cardID, commentID int64) ([]Comment, error) {
-	rows, err := c.tx.QueryContext(c.ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`,false as can_edit
+	var editor int64
+	if c.key.write && c.key.AllowCommentEdits && c.action == "comments" {
+		editor = c.key.ownerID
+	}
+	rows, err := c.tx.QueryContext(c.ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`,`+canEditCommentSQL+`
         from comments m join cards x on x.id=m.card_id join lists l on l.id=x.list_id
         left join users u on u.id=m.user_id
-        where l.board_id=$1 and ($2::bigint=0 or m.card_id=$2) and ($3::bigint=0 or m.id=$3)
-        order by m.id`, c.boardID, cardID, commentID)
+        where l.board_id=$1 and ($3::bigint=0 or m.card_id=$3) and ($4::bigint=0 or m.id=$4)
+        order by m.id`, c.boardID, editor, cardID, commentID)
 	if err != nil {
 		return nil, err
 	}

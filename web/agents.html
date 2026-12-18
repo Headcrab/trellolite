@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
-  <script src="/web/agents.js?v=10" defer></script>
+  <script src="/web/agents.js?v=11" defer></script>
 </head>
 <body>
   <header class="agent-bar">
@@ -95,6 +95,12 @@
             <input id="allowOwnerComments" type="checkbox" disabled aria-describedby="ownerCommentsHint">
             <span><strong data-t="agents.ownerComments">Разрешить комментарии от моего имени</strong>
               <span class="muted" id="ownerCommentsHint" data-t="agents.ownerCommentsHint">По умолчанию комментарии идут от агента. С этим правом агент может отдельно выбрать ваше имя; TrelloLite укажет, через какого агента отправлен комментарий. Доступно только для ключа с правом записи.</span>
+            </span>
+          </label>
+          <label class="choice">
+            <input id="allowCommentEdits" type="checkbox" disabled aria-describedby="commentEditsHint">
+            <span><strong data-t="agents.commentEdits">Редактировать мои комментарии и комментарии моих агентов</strong>
+              <span class="muted" id="commentEditsHint" data-t="agents.commentEditsHint">Включайте только для личного ключа телефона. Любой с этим ключом сможет менять и старые комментарии на доступных досках.</span>
             </span>
           </label>
         </fieldset>

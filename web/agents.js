@@ -61,6 +61,7 @@
     $('importApply').disabled = value || unverified;
     $('assignmentImport').readOnly = value;
     $('allowOwnerComments').disabled = value || unverified || !$('allowWrite').checked;
+    $('allowCommentEdits').disabled = value || unverified || !$('allowWrite').checked;
     $('confirmRevoke').disabled = value;
     $('cancelRevoke').disabled = value;
   }
@@ -169,6 +170,7 @@
       const permissions = [tr(level)];
       if (key.permissions.includes('create_boards')) permissions.push(tr('creating'));
       if (key.allow_owner_comments === true) permissions.push(tr('ownerCommentsEnabled'));
+      if (key.allow_comment_edits === true) permissions.push(tr('commentEditsEnabled'));
       const used = key.last_used_at ? tr('used', {date: date(key.last_used_at)}) : tr('unused');
       row.append(heading, node('strong', permissions.join(' · ')), node('p', scopeLabel(key), 'muted'),
         node('p', expiryLabel(key) + ' · ' + used, 'muted'));
@@ -354,7 +356,9 @@
     $('allowCreate').disabled = !$('allowWrite').checked;
     if ($('allowCreate').disabled) $('allowCreate').checked = false;
     $('allowOwnerComments').disabled = busy || unverified || !$('allowWrite').checked;
+    $('allowCommentEdits').disabled = busy || unverified || !$('allowWrite').checked;
     if (!$('allowWrite').checked) $('allowOwnerComments').checked = false;
+    if (!$('allowWrite').checked) $('allowCommentEdits').checked = false;
   }
 
   const setBoardChecks = chosen => {
@@ -369,6 +373,7 @@
       never: $('lifetimeNever').checked, all: $('allBoards').checked,
       write: $('allowWrite').checked, create: $('allowCreate').checked,
       ownerComments: $('allowOwnerComments').checked,
+      commentEdits: $('allowCommentEdits').checked,
       boards: selected(), search: $('boardSearch').value
     };
     editingGrant = key;
@@ -387,6 +392,7 @@
     $('allowWrite').checked = key.permissions.includes('write');
     $('allowCreate').checked = key.permissions.includes('create_boards');
     $('allowOwnerComments').checked = key.allow_owner_comments === true;
+    $('allowCommentEdits').checked = key.allow_comment_edits === true;
     $('boardSearch').value = '';
     setBoardChecks(key.board_ids);
     $('error').textContent = '';
@@ -414,6 +420,7 @@
     $('allowWrite').checked = draft.write;
     $('allowCreate').checked = draft.create;
     $('allowOwnerComments').checked = draft.ownerComments;
+    $('allowCommentEdits').checked = draft.commentEdits;
     $('boardSearch').value = draft.search;
     setBoardChecks(draft.boards);
     $('error').textContent = '';
@@ -436,7 +443,8 @@
       ...(all ? {all_boards: true} : {board_ids: selected()}),
       write: $('allowWrite').checked,
       create_boards: $('allowCreate').checked,
-      allow_owner_comments: $('allowWrite').checked && $('allowOwnerComments').checked
+      allow_owner_comments: $('allowWrite').checked && $('allowOwnerComments').checked,
+      allow_comment_edits: $('allowWrite').checked && $('allowCommentEdits').checked
     };
     if (!payload.name) {
       $('error').textContent = tr('nameError');
@@ -466,11 +474,13 @@
           ...(!keep && !never ? {expires_days: payload.expires_days} : {}),
           write: payload.write,
           create_boards: payload.create_boards,
-          allow_owner_comments: payload.allow_owner_comments
+          allow_owner_comments: payload.allow_owner_comments,
+          allow_comment_edits: payload.allow_comment_edits
         };
         const updated = await request(endpoint + '/' + grant.id, 'PATCH', settings);
         if (updated?.id !== grant.id || updated.grant_revision !== grant.grant_revision + 1 ||
-            updated.allow_owner_comments !== settings.allow_owner_comments)
+            updated.allow_owner_comments !== settings.allow_owner_comments ||
+            updated.allow_comment_edits !== settings.allow_comment_edits)
           throw new Error('incomplete grant response');
         keys = keys.map(key => key.id === updated.id ? updated : key);
         finishGrantEdit(false);
@@ -481,7 +491,8 @@
         return;
       }
       const {token, agent} = await request(endpoint, 'POST', payload);
-      if (!token || !agent || agent.allow_owner_comments !== payload.allow_owner_comments)
+      if (!token || !agent || agent.allow_owner_comments !== payload.allow_owner_comments ||
+                              agent.allow_comment_edits !== payload.allow_comment_edits)
         throw new Error('incomplete response');
       $('tokenValue').textContent = token;
       $('tokenSummary').textContent = scopeLabel(agent) + ' · ' + expiryLabel(agent);

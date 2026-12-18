@@ -621,14 +621,17 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 #dlgCardView section{margin-top:12px}
 #dlgCardView h4{margin:0 0 6px 0}
 #cvComments{display:flex; flex-direction:column; gap:6px; padding:0}
-#cvComments li{list-style:none; overflow-wrap:anywhere; background:color-mix(in srgb, var(--panel) 90%, #fff 10%); border:1px solid var(--border); border-radius:10px; padding:8px}
+#cvComments > li{list-style:none; overflow-wrap:anywhere; background:color-mix(in srgb, var(--panel) 90%, #fff 10%); border:1px solid var(--border); border-radius:10px; padding:8px}
 #cvComments .comment-meta{display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin-bottom:4px}
 #cvComments .comment-edit{margin-left:auto; padding:4px 8px; font-size:.85em}
-#cvComments .comment-body{white-space:pre-wrap}
+.comment-body.md-preview{border:0; padding:0; background:transparent; overflow-wrap:anywhere}
+.comment-body > :first-child{margin-top:0}
+.comment-body > :last-child{margin-bottom:0}
 #cvComments form{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
 #cvComments textarea{flex-basis:100%; min-width:0; resize:vertical; font:inherit}
 .add-comment{display:flex; gap:8px; margin-top:8px}
-.add-comment input{flex:1; min-width:0}
+.add-comment textarea{flex:1; min-width:0; resize:vertical; font:inherit}
+.add-comment button{align-self:flex-end}
 
 /* Editable list title focus */
 .list header h3[contenteditable="true"]:focus{outline:none; box-shadow:inset 0 -2px 0 var(--accent);}

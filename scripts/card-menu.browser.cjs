@@ -30,7 +30,7 @@ async function run(browser, width, height, lang, glass, touch){
     '/api/boards/1/full':{board,lists:[{id:3,title:'В работе',color:'#3b82f6'},{id:4,title:'Готово'}],cards:{3:cards,4:[]}},
     '/api/boards/1/agents':[], '/api/cards/7/comments':[
       {id:21,card_id:7,body:'Other',author:'Peer',created_at:'2026-01-01T00:00:00Z'},
-      {id:22,card_id:7,body:'Draft',author:'Bot',author_mode:'agent',created_at:'2026-01-01T00:00:00Z',can_edit:true}
+      {id:22,card_id:7,body:'**Draft**',author:'Bot',author_mode:'agent',created_at:'2026-01-01T00:00:00Z',can_edit:true}
     ],
     '/api/public/share/example':{card:cards[0],comments:[]}
   };
@@ -169,19 +169,25 @@ async function run(browser, width, height, lang, glass, touch){
     const beforeEdit=writes.length;
     const edit='#cvComments .comment-edit', field=$('#cvComments textarea');
     await activate(edit);
-    assert.equal(await field.inputValue(),'Draft');
+    assert.equal(await field.inputValue(),'**Draft**');
     await field.fill('   ');
     assert.ok(await $('#cvComments [type=submit]').isDisabled());
     await field.press('Escape');
     assert.equal(await field.count(),0);
     assert.equal(writes.length,beforeEdit);
     await activate(edit);
-    const body='Updated\n<b>plain text</b>';
+    const body='**Updated**\n- <b>plain text</b>\n- [link](https://example.org)';
     await field.fill(body);
     await activate('#cvComments [type=submit]');
     await field.waitFor({state:'detached'});
     assert.deepEqual(writes.at(-1),['/api/cards/7/comments/22',{body}]);
-    assert.equal(await $('#cvComments .comment-body').last().textContent(),body);
+    assert.equal(await $('#cvComments strong').textContent(),'Updated');
+    assert.equal(await $('#cvComments .comment-body li').first().textContent(),'<b>plain text</b>');
+    assert.equal(await $('#cvComments .comment-body b').count(),0);
+    assert.equal(await $('#cvComments .comment-body a').getAttribute('href'),'https://example.org/');
+    await activate(edit);
+    assert.equal(await field.inputValue(),body);
+    await activate('#cvComments form [type=button]');
     assert.match(await $('#cvComments .muted').last().textContent(),/Bot.*(изменено|edited)/);
     await page.keyboard.press('Escape');
     await $('#dlgCardView[open]').waitFor({state:'hidden'});

@@ -18,6 +18,7 @@ func (a *api) updateAgentGrant(ctx context.Context, owner, id int64, body []byte
 		Write              *bool   `json:"write"`
 		CreateBoards       *bool   `json:"create_boards"`
 		AllowOwnerComments *bool   `json:"allow_owner_comments"`
+		AllowCommentEdits  *bool   `json:"allow_comment_edits"`
 		Expiry             string  `json:"expiry"`
 		Days               *int    `json:"expires_days"`
 	}
@@ -28,7 +29,7 @@ func (a *api) updateAgentGrant(ctx context.Context, owner, id int64, body []byte
 		return nil, badInput
 	}
 	allBoards, write, createBoards := *req.AllBoards, *req.Write, *req.CreateBoards
-	if (allBoards && len(req.BoardIDs) > 0) || (!write && (createBoards || (req.AllowOwnerComments != nil && *req.AllowOwnerComments))) ||
+	if (allBoards && len(req.BoardIDs) > 0) || (!write && (createBoards || (req.AllowOwnerComments != nil && *req.AllowOwnerComments) || (req.AllowCommentEdits != nil && *req.AllowCommentEdits))) ||
 		(!allBoards && !createBoards && len(req.BoardIDs) == 0) {
 		return nil, badInput
 	}
@@ -91,12 +92,13 @@ func (a *api) updateAgentGrant(ctx context.Context, owner, id int64, body []byte
 	}
 	result, err := tx.ExecContext(ctx, `update agent_keys
 		set all_boards=$3, can_write=$4, create_boards=$5, grant_revision=grant_revision+1,
+			allow_comment_edits=$4 and coalesce($9::boolean,allow_comment_edits),
 			allow_owner_comments=$4 and coalesce($8::boolean,allow_owner_comments),
 			expires_at=case $6::text when 'never' then null
 				when 'days' then clock_timestamp()+make_interval(days=>$7::int)
 				else expires_at end
 		where id=$1 and user_id=$2 and revoked_at is null and (expires_at is null or expires_at>clock_timestamp())`,
-		id, owner, allBoards, write, createBoards, req.Expiry, days, req.AllowOwnerComments)
+		id, owner, allBoards, write, createBoards, req.Expiry, days, req.AllowOwnerComments, req.AllowCommentEdits)
 	if err != nil {
 		return nil, err
 	}

@@ -138,6 +138,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"PATCH /api/v1/cards/{id}":         {"card.updated", cardResourceID, 200},
 		"POST /api/v1/cards/{id}/move":     {"card.moved", cardResourceID, 200},
 		"POST /api/v1/cards/{id}/parent":   {"card.parent_changed", cardResourceID, 200},
+		"PATCH /api/v1/comments/{id}":      {"comment.updated", commentResourceID, 200},
 		"POST /api/v1/cards/{id}/comments": {"comment.created", cardResourceID, 201},
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +197,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	var out any
 	var replay bool
 	if write {
-		if !k.write || (op.action == "board.created" && !k.createBoards) {
+		if !k.write || (op.action == "comment.updated" && !k.AllowCommentEdits) || (op.action == "board.created" && !k.createBoards) {
 			return forbidden
 		}
 		key := r.Header.Get("Idempotency-Key")
@@ -264,6 +265,8 @@ func (c *agentCall) scope(write bool) error {
 	switch c.kind {
 	case listResourceID:
 		q = "select b.id,l.id from boards b join lists l on l.board_id=b.id where l.id=$1"
+	case commentResourceID:
+		q = "select l.board_id,l.id from comments m join cards x on x.id=m.card_id join lists l on l.id=x.list_id where m.id=$1"
 	case cardResourceID:
 		q = "select b.id,l.id from boards b join lists l on l.board_id=b.id join cards x on x.list_id=l.id where x.id=$1"
 	}
@@ -362,6 +365,10 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 		// Existing web clients refetch and render the card tree on this event.
 		event.Type = "card.updated"
 		event.Payload = map[string]int64{"id": c.id}
+	case "comment.updated":
+		// can_edit is scoped to the calling key, never to other subscribers.
+		cm := out.(Comment)
+		event.Payload = map[string]int64{"id": cm.ID, "card_id": cm.CardID}
 	case "board.updated", "card.moved", "card.updated", "list.updated":
 		event.Payload = map[string]int64{"id": c.id}
 	}
