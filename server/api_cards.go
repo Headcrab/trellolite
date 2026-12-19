@@ -233,7 +233,11 @@ func (a *api) handlePublicShareData(w http.ResponseWriter, r *http.Request) {
 		comments = nil
 	}
 	writeJSON(w, 200, map[string]any{
-		"card":     c,
+		"card": struct {
+			Card
+			IsCompleted *bool   `json:"is_completed,omitempty"`
+			CompletedAt *string `json:"completed_at,omitempty"`
+		}{Card: c},
 		"comments": comments,
 	})
 }

@@ -1800,7 +1800,7 @@ function assigneeLabel(c){
 }
 
 function renderTaskMeta(card, c){
-  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at) return;
+  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
   const row = document.createElement('div');
   row.className = 'task-meta';
   if(c.assignee_id || c.assignee_agent_id){
@@ -1821,6 +1821,21 @@ function renderTaskMeta(card, c){
     time.textContent = prefix + date.toLocaleDateString(lang,{day:'numeric',month:'short'});
     time.title = prefix + date.toLocaleString(lang);
     row.append(time);
+  }
+  if(c.is_completed){
+    const known = c.completed_at && Number.isFinite(Date.parse(c.completed_at));
+    const badge = document.createElement(known ? 'time' : 'span');
+    const label = t('app.dialogs.card.completed');
+    if(known){
+      const date = new Date(c.completed_at);
+      const lang = document.documentElement.lang;
+      badge.dateTime = c.completed_at;
+      badge.textContent = label + ': ' + date.toLocaleDateString(lang,{day:'numeric',month:'short'});
+      badge.title = label + ': ' + date.toLocaleString(lang);
+    } else {
+      badge.textContent = label;
+    }
+    row.append(badge);
   }
   card.querySelector('.children').before(row);
 }

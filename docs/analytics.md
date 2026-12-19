@@ -4,6 +4,23 @@ Reports are for signed-in board participants. They use the same session and
 board access checks as the card editor. The manager endpoints do not accept
 agent tokens. An agent's board operations are included in the same report.
 
+## Card completion status
+
+Creating a card in, or moving it to, a column named **Готово**, **Выполнена**,
+**Выполнено**, **Done** or **Completed** marks it complete, using an exact
+case-insensitive title (surrounding whitespace is ignored). The card shows
+the completion date; its tooltip gives the local time. The authenticated web
+and agent APIs return a read-only `is_completed` and a timezone-qualified
+`completed_at`. Changing a report filter or renaming a column does not write
+card status. Completion is independent of the deadline.
+
+Moves between completion columns, reordering, retrying a move and archiving
+retain the same timestamp. Moving or restoring to an open column clears it;
+finishing again starts a new completion, with previous moves retained in history.
+Nested cards moved together receive the same timestamp. At migration, existing
+completed cards show a historical date only if the last effective recorded
+entry proves it. Otherwise the date stays unknown.
+
 ## All accessible boards
 
 **Analytics** in the sidebar (`/web/analytics.html?board=all`) opens a combined
@@ -23,8 +40,8 @@ GET /api/analytics?from=2026-12-01&to=2026-12-31&tz=Asia%2FAlmaty&auto_done=1&do
   per-board `summary` and `archived_count` instead of a single `board`.
   Use each list's `board_id` to associate active cards with their board.
 * By default the API uses explicit `done_list_id` values. The workspace UI
-  opts into `auto_done=1`, which suggests a unique, case-insensitive **Done**
-  or **Готово** column per board when no explicit selection exists. Pass
+  opts into `auto_done=1`, which suggests a unique, case-insensitive completion
+  column (Done, Completed, Готово, Выполнена or Выполнено) per board when no explicit selection exists. Pass
   `done_for=boardID:listID` once per override in this mode, or use list ID 0
   to opt that board out. A column on another board is never a valid override.
   Explicit choices are saved per account and per board in that browser.
