@@ -17,7 +17,7 @@ const api = {
   async getCards(lid){ return fetchJSON(`/api/lists/${lid}/cards`) },
   async createCard(lid, title, description){ return fetchJSON(`/api/lists/${lid}/cards`, {method:'POST', body:{title, description}}) },
   async createCardAdvanced(lid, payload){ return fetchJSON(`/api/lists/${lid}/cards`, {method:'POST', body: payload}) },
-  async moveCard(id, targetListId, newIndex){ return fetchJSON(`/api/cards/${id}/move`, {method:'POST', body:{target_list_id: targetListId, new_index: newIndex}}) },
+  async moveCard(id, targetListId, newIndex, expected){ return fetchJSON(`/api/cards/${id}/move`, {method:'POST', body:{target_list_id: targetListId, new_index: newIndex, ...expected}}) },
   async updateList(id, payload){ return fetchJSON(`/api/lists/${id}`, {method:'PATCH', body:payload}) },
   async moveList(id, newIndex, targetBoardId){ return fetchJSON(`/api/lists/${id}/move`, {method:'POST', body:{new_index: newIndex, target_board_id: targetBoardId||0}}) },
   async deleteList(id){ return fetchJSON(`/api/lists/${id}`, {method:'DELETE'}) },
@@ -59,6 +59,7 @@ async function fetchJSON(url, opts={}){
     try {
       const j = await res.json();
       if(j?.error) msg = j.error;
+      if(j?.code === 'stale_move') msg = t('app.ctx.move_stale');
       if(j?.code === 'ineligible_assignee') msg = t('app.dialogs.card.moveConflict');
       if(j?.code === 'invalid_assignee') msg = t('app.dialogs.card.invalidAssignee');
     } catch{}
@@ -79,7 +80,7 @@ async function fetchJSON(url, opts={}){
   try { return JSON.parse(text); } catch { return null; }
 }
 
-const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, user: null, searchQuery: '', boardHoverTimer: null, boardHoverTargetId: 0, duplicationInProgress: false };
+const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, user: null, searchQuery: '', duplicationInProgress: false };
 const DND_MIME = 'application/x-trellolite';
 const el = (id) => document.getElementById(id);
 const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lists'),
@@ -1380,13 +1381,42 @@ async function duplicateList(listId){
   finally { state.duplicationInProgress = false; }
 }
 
-// Prompt-driven card move to another list within current board (to end)
-async function moveCardPrompt(cardId, currentListId){
-  const lists = state.lists || []; if(!lists.length) return;
-  const idx = await selectDialog({ title:'Переместить карточку', label:'Список назначения', options: lists.map((l,i)=>({value: String(i), label: l.title})) });
-  if(idx === undefined || idx === null) return;
-  const target = lists[parseInt(idx,10)]; if(!target) return;
-  await moveDroppedCard(cardId, target.id, 0, null);
+// The source stays on screen until the server commits the real move. A sidebar
+// drop preselects the board; the card menu offers the same flow on touch/keyboard.
+let choosingCardMove = false;
+async function moveCardPrompt(cardId, sourceList, boardId){
+  if(choosingCardMove || pendingCardMoves.has(cardId)) return;
+  const sourceBoard = state.currentBoardId;
+  const title = t('app.ctx.move_card');
+  choosingCardMove = true;
+  try {
+    if(!boardId){
+      const boards = [state.boards.find(b => b.id === sourceBoard), ...state.boards.filter(b => b.id !== sourceBoard)].filter(Boolean);
+      if(!boards.length) return;
+      boardId = boards.length === 1 ? boards[0].id : Number(await selectDialog({title,label:t('app.ctx.move_board'),
+        options:boards.map(b => ({value:b.id,label:b.title}))}));
+    }
+    if(!boardId || state.currentBoardId !== sourceBoard) return;
+    const board = state.boards.find(b => b.id === boardId);
+    const lists = boardId === sourceBoard ? state.lists : await api.getLists(boardId);
+    if(state.currentBoardId !== sourceBoard) return;
+    if(!lists?.length){ popupUI.notice(t('app.ctx.move_empty')); return; }
+    const listId = Number(await selectDialog({title,label:t('app.ctx.move_column',{board:board.title}),
+      options:lists.map(l => ({value:l.id,label:l.title}))}));
+    if(!listId || state.currentBoardId !== sourceBoard) return;
+    if(boardId === sourceBoard){
+      await moveDroppedCard(cardId, listId, 0, null);
+      return;
+    }
+    await api.moveCard(cardId, listId, 2147483647, {expected_list_id:sourceList,target_board_id:boardId});
+    if(state.currentBoardId === sourceBoard){
+      closeBoardPicker();
+      history.replaceState(null,'','/?board='+boardId);
+      await openBoard(boardId);
+      if(state.currentBoardId === boardId) els.lists.querySelector(`.card[data-id="${cardId}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  } catch(err){ popupUI.error(t('app.errors.cant_move',{msg:err.message})); }
+  finally { choosingCardMove = false; }
 }
 
 // Prompt-driven list move to another board (to end)
@@ -2654,39 +2684,12 @@ function enableBoardsDnD(){
     if(after == null) container.appendChild(dragging); else container.insertBefore(dragging, after);
   });
 
-  // Accept dropping list headers onto boards to move list between boards
-  function maybeScheduleOpenOnHover(e){
-    // Открывать доску при наведении карточкой на пункт в сайдбаре
-    const li = e.target && e.target.closest && e.target.closest('li');
-    if(!li){ if(state.boardHoverTimer){ clearTimeout(state.boardHoverTimer); state.boardHoverTimer=null; } return; }
-    // Определяем: тянем ли карточку
-    let isCardDrag = !!document.querySelector('.card.dragging');
-    if(!isCardDrag && e.dataTransfer){
-      try{
-        const raw = e.dataTransfer.getData(DND_MIME) || '';
-        if(raw){ const p = JSON.parse(raw); isCardDrag = (p && p.kind === 'card'); }
-      }catch{}
-    }
-    if(!isCardDrag) return;
-    const bid = parseInt(li.dataset.id, 10) || 0;
-    if(!bid || bid === state.currentBoardId) return;
-    if(state.boardHoverTargetId === bid && state.boardHoverTimer) return;
-    if(state.boardHoverTimer){ clearTimeout(state.boardHoverTimer); state.boardHoverTimer=null; }
-    state.boardHoverTargetId = bid;
-    state.boardHoverTimer = setTimeout(() => { openBoard(bid); state.boardHoverTimer=null; }, 450);
-  }
-  container.addEventListener('dragenter', maybeScheduleOpenOnHover);
-  container.addEventListener('dragover', e => { maybeScheduleOpenOnHover(e); const draggingList = document.querySelector('.lists .list.dragging'); const types=(e.dataTransfer&&e.dataTransfer.types)||[]; if(draggingList){ e.preventDefault(); return; } if(types.includes(DND_MIME) || types.includes('text/plain')){ e.preventDefault(); if(e.dataTransfer) e.dataTransfer.dropEffect='move'; } });
   container.addEventListener('drop', async e => {
     e.preventDefault(); e.stopPropagation();
     const board = container.querySelector('.board-item.dragging');
     if(board){ board.dataset.dropped = 'yes'; return; }
-    if(state.boardHoverTimer){ clearTimeout(state.boardHoverTimer); state.boardHoverTimer=null; state.boardHoverTargetId=0; }
     const li = e.target.closest('li'); if(!li) return;
     const targetBoardId = parseInt(li.dataset.id, 10);
-  // Если тянем карточку, игнорируем drop на элемент доски — карточки нужно бросать в списки
-  const draggingCard = document.querySelector('.card.dragging');
-  if(draggingCard){ return; }
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){
       const listId = parseInt(draggingList.dataset.id, 10);
@@ -2921,8 +2924,18 @@ function ensureCardDnDInitialized(){
     }
   }, true);
   document.addEventListener('dragend', () => { if(active || nestTarget) finish(); }, true);
+  const dropOnBoard = row => {
+    if(!active || !row || !els.boards.contains(row)) return false;
+    const {id,listId,boardId} = active, destination = Number(row.dataset.id);
+    finish(); // capture the source before dragend (or a render) detaches the node
+    if(destination !== boardId) void moveCardPrompt(id, listId, destination);
+    return true;
+  };
   document.addEventListener('drop', e => {
-    if(!root.contains(e.target) && (active || nestTarget)) finish();
+    if(root.contains(e.target)) return;
+    if(dropOnBoard(e.target.closest?.('.board-item'))){
+      e.preventDefault(); e.stopPropagation();
+    }else if(active || nestTarget) finish();
   }, true);
 
   root.addEventListener('pointerdown', e => {
@@ -2944,7 +2957,8 @@ function ensureCardDnDInitialized(){
   root.addEventListener('pointerup', e => {
     if(gesture?.id !== e.pointerId) return;
     if(!isActive()){ finish(); return; }
-    drop(active.id,targetAt(e.clientX,e.clientY));
+    if(!dropOnBoard(hitNode(e.clientX,e.clientY)?.closest('.board-item')))
+      drop(active.id,targetAt(e.clientX,e.clientY));
   });
   for(const type of ['pointercancel','lostpointercapture']){
     root.addEventListener(type,e => { if(gesture?.id === e.pointerId && (type === 'pointercancel' || e.target === root)) finish(); });
