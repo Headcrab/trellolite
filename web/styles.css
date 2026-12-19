@@ -251,10 +251,6 @@ html[data-material="glass"] #boardNav .scope-toggle{
 }
 .card .assignee.agent { color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--card)) }
 .card .assignee bdi { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.task-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:0 14px }
-.task-dates input, .task-dates label { min-width:0; max-width:100% }
-.task-dates input { font:inherit; font-size:14px }
-.task-dates input[type="datetime-local"] { color-scheme:inherit; min-height:43px }
 .assignment-hint { display:block; color:var(--muted); margin-top:5px; line-height:1.45; font-size:13px }
 .assignment-hint:empty { display:none }
 .card[style*="--clr:"]{ box-shadow:inset 3px 0 0 var(--clr) }
@@ -788,4 +784,30 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 @media(forced-colors:active){
   .assignee-option[aria-selected="true"] { border-color:Highlight }
   .assignee-option[aria-selected="true"]::after { color:Highlight }
+}
+
+/* Compact card forms. The saved title is the heading; rename is opt-in. */
+.field-name-hidden {
+  position:absolute!important; width:1px!important; height:1px!important;
+  padding:0!important; margin:-1px!important; overflow:hidden; clip-path:inset(50%);
+  white-space:nowrap; border:0!important;
+}
+.card-title-line { display:flex; align-items:center; gap:6px; min-width:0; flex:1 1 200px }
+.card-title-line h3 { min-width:0; overflow-wrap:anywhere; line-height:1.25 }
+#btnEditCardTitle { flex:none; min-height:36px; min-width:36px }
+#dlgCardView #cvTitle[hidden], .card-stamps > [hidden], .card-stamps:not(:has(> :not([hidden]))) { display:none }
+#dlgCardView #cvTitle { width:100%; box-sizing:border-box; margin:0 0 6px }
+.card-properties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:8px 14px }
+:is(#dlgCard,#dlgCardView) .card-properties > * { display:grid; gap:4px; min-width:0; margin:0 }
+:is(#dlgCard,#dlgCardView) .card-properties :is(label, input, button) { margin:0; min-width:0 }
+:is(#dlgCard,#dlgCardView) .card-properties :is(input,button) { width:100%; min-height:44px; box-sizing:border-box }
+:is(#dlgCard,#dlgCardView) .card-properties :is(label,.assignee-field > label) { font:500 13px/1.4 system-ui,sans-serif }
+:is(#dlgCard,#dlgCardView) .assignment-hint:empty { display:none }
+#dlgCard .card-form { padding-top:12px }
+#dlgCard .form-group { margin-bottom:10px }
+#dlgCard .card-properties .form-group { margin:0 }
+.card-stamps { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 0; color:var(--muted); font-size:12px; line-height:1.5 }
+@media(max-width:440px){
+  .card-properties { grid-template-columns:1fr }
+  #btnEditCardTitle { min-width:44px; min-height:44px }
 }

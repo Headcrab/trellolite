@@ -26,6 +26,8 @@ type reportCard struct {
 	AssigneeAgentID *int64     `json:"assignee_agent_id,omitempty"`
 	RequestedAt     *time.Time `json:"requested_at,omitempty"`
 	StartDate       string     `json:"start_date,omitempty"`
+	IsCompleted     bool       `json:"is_completed"`
+	CompletedAt     *time.Time `json:"completed_at,omitempty"`
 	DueAt           *time.Time `json:"due_at,omitempty"`
 	EnteredAt       *time.Time `json:"entered_at,omitempty"`
 }
@@ -286,7 +288,7 @@ func (rep *boardReport) completionColumns(p reportWindow) (map[int64]int64, map[
 		}
 		if p.overrides != nil && !(saved && pref == 0) {
 			switch strings.ToLower(strings.TrimSpace(l.Title)) {
-			case "done", "готово":
+			case "done", "completed", "готово", "выполнена", "выполнено":
 				suggested[l.BoardID] = append(suggested[l.BoardID], l.ID)
 			}
 		}
@@ -317,7 +319,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
         select l.board_id,c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
                c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
-                where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1)
+                where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1), c.is_completed,c.completed_at
         from lists l join cards c on l.id=c.list_id left join users u on c.assignee_user_id=u.id
         left join agent_profiles ap on ap.id=c.assignee_agent_id
         where l.board_id=any($1::bigint[]) order by l.board_id,l.pos,l.id,c.pos,c.id`, rep.boardIDs)
@@ -328,7 +330,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
 	for rows.Next() {
 		var c reportCard
 		var boardID int64
-		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt); err != nil {
+		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt, &c.IsCompleted, &c.CompletedAt); err != nil {
 			return err
 		}
 		rep.Cards = append(rep.Cards, c)

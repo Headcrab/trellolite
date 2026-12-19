@@ -89,8 +89,8 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   btnNewBoard: el('btnNewBoard'), btnNewList: el('btnNewList'),
   btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
-  cardAssignee: el('cardAssignee'), cardRequestedAt: el('cardRequestedAt'),
-  cvAssignee: el('cvAssignee'), cvRequestedAt: el('cvRequestedAt'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
+  cardAssignee: el('cardAssignee'),
+  cvAssignee: el('cvAssignee'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
   btnAddComment: el('btnAddComment'), btnCloseCardView: el('btnCloseCardView'), btnSaveCardView: el('btnSaveCardView'),
   dlgConfirm: el('dlgConfirm'), formConfirm: el('formConfirm'), confirmMessage: el('confirmMessage'),
   dlgColor: el('dlgColor'), formColor: el('formColor'), colorCustom: el('colorCustom'),
@@ -467,7 +467,7 @@ function bindUI(){
     const listId = parseInt(els.formCard.dataset.listId, 10);
     const submit = els.formCard.querySelector('button[type="submit"]');
     if(!title || !listId || submit.disabled) return;
-    const fields = { ...assignmentChanges(els.cardAssignee), ...cardDateChanges(els.cardRequestedAt, els.cardDueAt) };
+    const fields = { ...assignmentChanges(els.cardAssignee), ...dueDateChange(els.cardDueAt) };
     const board = state.currentBoardId;
     submit.disabled = true;
     try {
@@ -582,7 +582,9 @@ function bindUI(){
       window.cardHistory.show(el('historyActive'), state.currentCard.id);
     else window.cardHistory.clear(el('historyActive'));
   });
+  cardFiles.bind();
   els.dlgCardView.addEventListener('close', () => {
+    cardFiles.close();
     if(new URLSearchParams(location.search).has('card')){
       history.replaceState(null, '', '/?board=' + state.currentBoardId);
     }
@@ -600,7 +602,7 @@ function bindUI(){
       payload.description_is_md = true;
     }
     if(els.btnSaveCardView.disabled) return;
-    Object.assign(payload, assignmentChanges(els.cvAssignee), cardDateChanges(els.cvRequestedAt, els.cvDueAt));
+    Object.assign(payload, assignmentChanges(els.cvAssignee), dueDateChange(els.cvDueAt));
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
     els.btnSaveCardView.disabled = true;
     try {
@@ -612,9 +614,16 @@ function bindUI(){
   });
   els.btnAddComment.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
-    const body = els.cvCommentText.value.trim(); if(!body) return;
-    try { await api.addComment(c.id, body); els.cvCommentText.value=''; await loadComments(c.id); }
+    const body = els.cvCommentText.value.trim(), input = el('cvCommentFile'), file = input.files[0];
+    if(!body){ if(file){popupUI.error(t('attachments.caption'));els.cvCommentText.focus();} return; }
+    if(els.btnAddComment.disabled) return;
+    els.btnAddComment.disabled = true;
+    try {
+      if(file) await cardFiles.upload(c.id,file,body); else await api.addComment(c.id,body);
+      if(state.currentCard?.id===c.id){ els.cvCommentText.value='';input.value='';await loadComments(c.id); }
+    }
   catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить комментарий: ' + err.message)); }
+    finally { els.btnAddComment.disabled=false; }
   });
 
   // Color dialog interactions
@@ -664,7 +673,16 @@ function bindUI(){
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
-  [els.cardRequestedAt, els.cardDueAt, els.cvRequestedAt, els.cvDueAt].forEach(bindDtInput);
+  const renameCard = el('btnEditCardTitle');
+  renameCard.addEventListener('click', () => {
+    els.cvTitle.hidden = !els.cvTitle.hidden;
+    renameCard.setAttribute('aria-expanded', String(!els.cvTitle.hidden));
+    if(!els.cvTitle.hidden){ els.cvTitle.focus(); els.cvTitle.select(); }
+  });
+  els.cvTitle.addEventListener('input', () => {
+    el('dlgCardViewHeading').textContent = els.cvTitle.value.trim() || state.currentCard?.title || t('app.dialogs.card.edit');
+  });
+  [els.cardDueAt, els.cvDueAt].forEach(bindDtInput);
 }
 
 
@@ -1612,6 +1630,9 @@ function onEvent(ev){
       } else if(!state.duplicationInProgress){ renderBoard(state.currentBoardId); }
       break;
     }
+    case 'attachment.created':
+      if(els.dlgCardView.open && state.currentCard?.id===ev.payload?.card_id) cardFiles.refresh(ev.payload.card_id);
+      break;
     case 'comment.updated':
     case 'comment.created': {
       if(els.dlgCardView.open && state.currentCard?.id === ev.payload?.card_id){
@@ -1735,10 +1756,15 @@ function renderCard(c){
 
 async function openCard(c){
   state.currentCard = c;
+  cardFiles.open(c.id);
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
   populateAssigneeSelect(els.cvAssignee, c);
-  setCardDate(els.cvRequestedAt, c.requested_at, true);
+  setCardStamp('cvCreatedAt', c.created_at);
+  setCardStamp('cvRequestedTime', c.requested_at);
+  el('dlgCardViewHeading').textContent = c.title || t('app.dialogs.card.edit');
+  els.cvTitle.hidden = true;
+  el('btnEditCardTitle').setAttribute('aria-expanded', 'false');
   setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';
   existingDescription(c.description || '', true);
@@ -1759,7 +1785,6 @@ async function openCard(c){
 function openNewCard(listId){
   els.formCard.reset();
   newDescription('', false);
-  setCardDate(els.cardRequestedAt, '', true);
   setCardDate(els.cardDueAt, '', true);
   populateAssigneeSelect(els.cardAssignee);
   els.formCard.dataset.listId = listId;
@@ -1774,12 +1799,24 @@ function setCardDate(input, value, initial = false){
   if(initial) input.dataset.original = date.iso;
 }
 
-function cardDateChanges(requested, due){
-  const changes = {};
-  for(const [name, field] of [['requested_at', requested], ['due_at', due]]){
-    if(field.dataset.iso !== field.dataset.original) changes[name] = field.dataset.iso;
+function dueDateChange(input){
+  return input.dataset.iso === input.dataset.original ? {} : {due_at:input.dataset.iso};
+}
+
+// Server creation time and the historical date the work was requested are distinct.
+function setCardStamp(id, value){
+  const node = el(id);
+  const valid = typeof value === 'string' && Number.isFinite(Date.parse(value));
+  node.parentElement.hidden = !valid;
+  node.removeAttribute('datetime');
+  node.removeAttribute('title');
+  node.textContent = '';
+  if(valid){
+    const date = new Date(value), lang = document.documentElement.lang;
+    node.dateTime = value;
+    node.textContent = date.toLocaleString(lang, {dateStyle:'medium', timeStyle:'short'});
+    node.title = date.toLocaleString(lang, {dateStyle:'full', timeStyle:'long'});
   }
-  return changes;
 }
 
 function assignmentChanges(select){
@@ -1800,7 +1837,7 @@ function assigneeLabel(c){
 }
 
 function renderTaskMeta(card, c){
-  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at) return;
+  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
   const row = document.createElement('div');
   row.className = 'task-meta';
   if(c.assignee_id || c.assignee_agent_id){
@@ -1821,6 +1858,21 @@ function renderTaskMeta(card, c){
     time.textContent = prefix + date.toLocaleDateString(lang,{day:'numeric',month:'short'});
     time.title = prefix + date.toLocaleString(lang);
     row.append(time);
+  }
+  if(c.is_completed){
+    const known = c.completed_at && Number.isFinite(Date.parse(c.completed_at));
+    const badge = document.createElement(known ? 'time' : 'span');
+    const label = t('app.dialogs.card.completed');
+    if(known){
+      const date = new Date(c.completed_at);
+      const lang = document.documentElement.lang;
+      badge.dateTime = c.completed_at;
+      badge.textContent = label + ': ' + date.toLocaleDateString(lang,{day:'numeric',month:'short'});
+      badge.title = label + ': ' + date.toLocaleString(lang);
+    } else {
+      badge.textContent = label;
+    }
+    row.append(badge);
   }
   card.querySelector('.children').before(row);
 }
@@ -2174,6 +2226,7 @@ async function loadComments(cardId){
     }
     showComment(li, cm);
   }
+  await cardFiles.refresh(cardId);
 }
 
 function toLocalTextAndISO(iso){

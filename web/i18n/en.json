@@ -1,4 +1,5 @@
 {
+  "attachments": {"title": "Attachments", "add": "Attach a file to this card", "comment": "Attach a file to this comment", "hint": "Up to 8 MiB per file", "preview": "Preview or play", "failed": "Could not access the attachment", "limit": "Choose a non-empty file up to 8 MiB.", "type": "Unsupported file type or filename.", "quota": "Attachment storage limit reached.", "uploading": "Uploading…", "caption": "Add a comment to accompany the file."},
   "archive": {
     "title": "Archive",
     "page": "Board archive · Trellolite",
@@ -81,7 +82,7 @@
     "noBoards": "No accessible boards.",
     "active": "Active",
     "allWorkNote": "Workload across all accessible boards. Choose an assignee to see their plan.",
-    "defaults": "A unique “Done” or “Готово” column is used by default.",
+    "defaults": "A single matching completion column (Done, Completed, Готово, Выполнена or Выполнено) is used by default.",
     "title": "Analytics",
     "page": "Board analytics · Trellolite",
     "back": "Back to board",
@@ -425,6 +426,10 @@
         "placeholder_title": "Task name",
         "placeholder_desc": "Describe the task…",
         "due": "Due",
+        "created": "Created",
+        "rename": "Edit title",
+        "choose_due": "Choose due date",
+        "completed": "Completed",
         "requested": "Requested",
         "people": "Board members",
         "agents": "Agents",

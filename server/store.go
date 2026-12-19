@@ -30,7 +30,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema)
 	return err
 }
 
@@ -409,7 +409,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.pos,c.due_at,
         c.assignee_user_id,c.created_at,coalesce(c.description_is_md,false),c.code,
-        c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,'')
+        c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,''),c.is_completed,c.completed_at
         from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id
         where c.list_id=$1 order by c.pos,c.id`, listID)
 	if err != nil {
@@ -419,7 +419,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -471,9 +471,9 @@ func createCard(ctx context.Context, db queryer, listID int64, title, descriptio
 		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id,due_at)
      select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0),$7
      where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
-	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code`,
+	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code, is_completed, completed_at`,
 		listID, title, description, next, isMD, parentID, due).
-		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code)
+		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.IsCompleted, &c.CompletedAt)
 	return c, err
 }
 

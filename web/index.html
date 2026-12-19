@@ -7,9 +7,10 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=17">
+  <link rel="stylesheet" href="/web/styles.css?v=18">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
+  <link rel="stylesheet" href="/web/attachments.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -156,7 +157,7 @@
       
       <form id="formCard" class="card-form">
         <div class="form-group">
-          <label for="cardTitle" data-t="app.dialogs.card.title">Заголовок</label>
+          <label class="field-name-hidden" for="cardTitle" data-t="app.dialogs.card.title">Заголовок</label>
           <input type="text" id="cardTitle" name="title" required maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.placeholder_title">
         </div>
         
@@ -168,23 +169,19 @@
           <div class="md-preview" id="cardDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
         </div>
 
-        <div class="task-dates">
-          <div class="form-group">
-            <label for="cardRequestedAt" data-t="app.dialogs.card.requested">Поставлена</label>
-            <input id="cardRequestedAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
-          </div>
+        <div class="card-properties">
           <div class="form-group">
             <label for="cardDueAt" data-t="app.dialogs.card.due">Срок</label>
-            <input id="cardDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
+            <input id="cardDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </div>
-        </div>
-        <div class="form-group assignee-field">
-          <label id="cardAssigneeLabel" for="cardAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
-          <select id="cardAssignee" hidden></select>
-          <button id="cardAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cardAssigneeLabel cardAssigneeValue" aria-describedby="cardAssigneeHint" disabled>
-            <bdi id="cardAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
-          </button>
-          <small id="cardAssigneeHint" class="assignment-hint" role="status"></small>
+          <div class="form-group assignee-field">
+            <label id="cardAssigneeLabel" for="cardAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
+            <select id="cardAssignee" hidden></select>
+            <button id="cardAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cardAssigneeLabel cardAssigneeValue" aria-describedby="cardAssigneeHint" disabled>
+              <bdi id="cardAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
+            </button>
+            <small id="cardAssigneeHint" class="assignment-hint" role="status"></small>
+          </div>
         </div>
 
         <div id="cardFormStatus" class="form-status"></div>
@@ -200,12 +197,14 @@
   <dialog aria-labelledby="dlgCardViewHeading" id="dlgCardView">
     <div class="dialog-body">
       <div class="ref-heading">
-        <h3 id="dlgCardViewHeading" data-t="app.dialogs.card.edit">Карточка</h3>
+        <div class="card-title-line">
+          <h3 id="dlgCardViewHeading"></h3>
+          <button type="button" id="btnEditCardTitle" class="btn icon" aria-expanded="false" aria-controls="cvTitle" data-t-title="app.dialogs.card.rename" data-t-aria-label="app.dialogs.card.rename"><svg aria-hidden="true"><use href="#i-edit"></use></svg></button>
+        </div>
         <div class="ref-controls" id="cvRefs" hidden></div>
       </div>
-      <label><span data-t="app.dialogs.card.title">Заголовок</span>
-            <input id="cvTitle" maxlength="200" placeholder="" data-t-placeholder="app.dialogs.card.title">
-      </label>
+      <label class="field-name-hidden" for="cvTitle" data-t="app.dialogs.card.title">Заголовок</label>
+      <input id="cvTitle" maxlength="200" data-t-placeholder="app.dialogs.card.placeholder_title" hidden>
       <div class="md-field">
         <div class="md-bar">
           <label for="cvDescription" data-t="app.dialogs.card.description">Описание</label>
@@ -213,27 +212,36 @@
         <textarea id="cvDescription" rows="6" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
         <div class="md-preview" id="cvDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
       </div>
-      <div class="task-dates">
-        <label><span data-t="app.dialogs.card.requested">Поставлена</span>
-          <input id="cvRequestedAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
-        </label>
+      <div class="card-properties">
         <label><span data-t="app.dialogs.card.due">Срок</span>
-          <input id="cvDueAt" type="text" placeholder="дд.мм.гггг чч:мм" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
+          <input id="cvDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
         </label>
+        <div id="assigneeField" class="assignee-field">
+          <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
+          <select id="cvAssignee" hidden></select>
+          <button id="cvAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cvAssigneeLabel cvAssigneeValue" aria-describedby="cvAssigneeHint" disabled>
+            <bdi id="cvAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
+          </button>
+          <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
+        </div>
       </div>
-      <div id="assigneeField" class="assignee-field">
-        <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
-        <select id="cvAssignee" hidden></select>
-        <button id="cvAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cvAssigneeLabel cvAssigneeValue" aria-describedby="cvAssigneeHint" disabled>
-          <bdi id="cvAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
-        </button>
-        <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
-      </div>
+      <section class="attachment-block" aria-labelledby="cvFilesTitle">
+        <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
+        <label class="attachment-picker"><span data-t="attachments.add">Прикрепить файл к карточке</span>
+          <input type="file" id="cvCardFile" aria-describedby="cvFileLimit">
+        </label>
+        <small id="cvFileLimit" data-t="attachments.hint">До 8 МиБ на файл</small>
+        <div id="cvFiles" class="attachment-items"></div>
+        <small id="cvFileStatus" role="status"></small>
+      </section>
       <section>
         <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
         <ul id="cvComments"></ul>
         <div class="add-comment">
           <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
+          <label class="attachment-picker"><span data-t="attachments.comment">Файл к комментарию</span>
+            <input type="file" id="cvCommentFile" aria-describedby="cvFileLimit">
+          </label>
           <button id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
         </div>
       </section>
@@ -241,6 +249,10 @@
         <summary data-t="archive.history">Журнал</summary>
         <div id="historyActive"></div>
       </details>
+      <div class="card-stamps">
+        <span hidden><span data-t="app.dialogs.card.created">Создана</span>: <time id="cvCreatedAt"></time></span>
+        <span hidden><span data-t="app.dialogs.card.requested">Поставлена</span>: <time id="cvRequestedTime"></time></span>
+      </div>
       <menu>
         <button id="archiveCard" class="btn" data-t="archive.archiveCard">В архив</button>
         <button id="btnCloseCardView" class="btn" data-t="app.dialogs.close">Закрыть</button>
@@ -476,10 +488,11 @@
     </symbol>
   </svg>
 
+  <script src="/web/attachments.js?v=1" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=23" defer></script>
+  <script src="/web/app.js?v=25" defer></script>
 </body>
 </html>
