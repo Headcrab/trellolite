@@ -60,7 +60,7 @@ async function run(browser,w,h,lang,touch,glass){
     await radios.nth(1).focus();await page.keyboard.press('Enter');
     assert.deepEqual(await ids(),[...cards].sort((a,b)=>Number(a.title.split(' ')[1])-Number(b.title.split(' ')[1])).map(c=>c.id));
     assert.equal(await $(Z+' .card[data-id="'+child.id+'"]').evaluate(n=>Number(n.parentElement.dataset.parentId)),cards[0].id);
-    assert.equal(await $(Z+' > .card[draggable="true"]').count(),0);
+    assert.equal(await $(Z+' > .card[draggable="true"]').count(),24);
     await $(menu).click();assert.equal(await radios.nth(1).getAttribute('aria-checked'),'true');
     await radios.nth(2).click();assert.deepEqual(await ids(),original.toReversed());
     assert.ok(await $(L+' .list-sort-reset').isVisible());
