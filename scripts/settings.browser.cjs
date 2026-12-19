@@ -48,6 +48,15 @@ async function run(browser, width, lang, admin, glass) {
     if (process.env.SHOTS) await page.screenshot({animations:'disabled',path:path.join(process.env.SHOTS,'settings-'+width+'-'+name+'.png'),fullPage:true});
   };
   try {
+    // Seed preference values saved by the old Profile screen once.
+    await page.addInitScript(() => {
+      try {
+        if(localStorage.getItem('qa-seeded')) return;
+        localStorage.setItem('pref_card_title_size','15px');
+        localStorage.setItem('pref_card_title_font','Roboto, Arial, sans-serif');
+        localStorage.setItem('qa-seeded','1');
+      } catch {}
+    });
     await page.goto('/');
     await page.waitForFunction(() => document.querySelector('#userMenu .avatar')?.textContent === 'T');
     await press('#userMenu summary');
@@ -61,6 +70,10 @@ async function run(browser, width, lang, admin, glass) {
     assert.equal(await $('#miProfile').innerText(),lang === 'ru'?'Профиль':'Profile');
     assert.equal(await $('#langSelect').inputValue(),lang);
     assert.equal(await $('#themeSelect').inputValue(),'auto');
+    assert.equal(await $('#settingsForm .appearance-card-title').count(),1,'card title controls must be inside the single interface panel');
+    assert.equal(await $('#cardTitleSize').inputValue(),'15px');
+    assert.equal(await $('#cardTitleFont').inputValue(),'Roboto, Arial, sans-serif');
+    assert.match(await $('#cardTitleSizePopup').getAttribute('aria-label'),lang==='ru'?/^Размер:/:/^Size:/);
     await noScrollX();
 
     await press('#btnTheme');
@@ -99,11 +112,29 @@ async function run(browser, width, lang, admin, glass) {
     await noScrollX();
     assert.equal(await $('#inpName').inputValue(),user.name);
     assert.equal(await $('#btnTheme').count(),0);
-    await select('#pfCardTitleSize','14px');
-    await press('#pfApplyTitleStyle');
-    assert.equal(await page.evaluate(() => localStorage.getItem('pref_card_title_size')),'14px');
+    assert.equal(await $('.appearance-card-title,#appearanceHeading,#pfCardTitleSize,#pfCardTitleFont').count(),0,'profile is account-only');
+    assert.equal(await $('#profileForm > h2').count(),1);
     await press(back);
     await ready();
+    await select('#cardTitleSize','14px');
+    await select('#cardTitleFont','Arial, sans-serif');
+    assert.equal(await page.evaluate(() => localStorage.getItem('pref_card_title_size')),'15px','Apply remains explicit');
+    await press('#applyCardTitleStyle');
+    await page.waitForFunction(() => document.querySelector('#cardTitleStyleStatus').textContent.trim().length>0);
+    assert.equal(await page.evaluate(() => localStorage.getItem('pref_card_title_size')),'14px');
+    assert.equal(await page.evaluate(() => localStorage.getItem('pref_card_title_font')),'Arial, sans-serif');
+    await page.reload();
+    await ready();
+    assert.equal(await $('#cardTitleSize').inputValue(),'14px');
+    assert.equal(await $('#cardTitleFont').inputValue(),'Arial, sans-serif');
+    await page.goto('/');
+    assert.deepEqual(await page.evaluate(() => {
+      const css=getComputedStyle(document.documentElement);
+      return [css.getPropertyValue('--card-title-size').trim(),css.getPropertyValue('--card-title-font').trim()];
+    }),['14px','Arial, sans-serif']);
+    await page.goto(settings);
+    await ready();
+    await noScrollX();
     await press('#miAgents');
     await $('#workspace').waitFor();
     await noScrollX();
@@ -131,6 +162,10 @@ async function run(browser, width, lang, admin, glass) {
     assert.equal(await $('html').getAttribute('data-theme'),'light');
     await press('#glassMaterial');
     assert.ok(await $('#glassStatus').isVisible());
+    assert.equal(await $('#cardTitleSize').inputValue(),'12px');
+    assert.equal(await $('#cardTitleFont').inputValue(),'inherit');
+    await press('#applyCardTitleStyle');
+    assert.equal(await $('#cardTitleStyleStatus').getAttribute('data-t'),'app.errors.failed');
     if (admin) session = 401; else delete user.id;
     await page.reload();
     await page.waitForURL('**/web/login.html');

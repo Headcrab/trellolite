@@ -528,10 +528,8 @@
     }
   },
   "profile": {
-    "account": "Account", "font_size": "Size", "font": "Font", "system_font": "System default",
-    "back_settings": "Back to settings", "back_admin": "Back to administration", "sections": "Sections", "interface": "Interface preferences",
-    "card_title_appearance": "Card title style",
-    "card_title_appearance_hint": "Size and font are saved in this browser.",
+    "account": "Account",
+    "back_settings": "Back to settings", "back_admin": "Back to administration", "sections": "Sections",
     "title": "Profile",
     "back": "Back to boards",
     "name": "Name",
@@ -548,6 +546,8 @@
     "saving": "Saving…"
   },
   "settings": {
+    "interface": "Interface preferences",
+    "card_title": {"title": "Card title style", "hint": "Size and font are saved in this browser.", "size": "Size", "font": "Font", "system_font": "System default"},
     "material": {"title": "Liquid Glass", "hint": "Glass panels and soft highlights. Turn off to go back to the standard look. This setting applies in this browser.", "unsaved": "The browser could not save this setting. The new look lasts until you reload."},
     "title": "Settings",
     "back": "Back to boards",
