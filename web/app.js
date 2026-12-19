@@ -89,8 +89,8 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   btnNewBoard: el('btnNewBoard'), btnNewList: el('btnNewList'),
   btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
-  cardAssignee: el('cardAssignee'), cardRequestedAt: el('cardRequestedAt'),
-  cvAssignee: el('cvAssignee'), cvRequestedAt: el('cvRequestedAt'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
+  cardAssignee: el('cardAssignee'),
+  cvAssignee: el('cvAssignee'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
   btnAddComment: el('btnAddComment'), btnCloseCardView: el('btnCloseCardView'), btnSaveCardView: el('btnSaveCardView'),
   dlgConfirm: el('dlgConfirm'), formConfirm: el('formConfirm'), confirmMessage: el('confirmMessage'),
   dlgColor: el('dlgColor'), formColor: el('formColor'), colorCustom: el('colorCustom'),
@@ -467,7 +467,7 @@ function bindUI(){
     const listId = parseInt(els.formCard.dataset.listId, 10);
     const submit = els.formCard.querySelector('button[type="submit"]');
     if(!title || !listId || submit.disabled) return;
-    const fields = { ...assignmentChanges(els.cardAssignee), ...cardDateChanges(els.cardRequestedAt, els.cardDueAt) };
+    const fields = { ...assignmentChanges(els.cardAssignee), ...dueDateChange(els.cardDueAt) };
     const board = state.currentBoardId;
     submit.disabled = true;
     try {
@@ -600,7 +600,7 @@ function bindUI(){
       payload.description_is_md = true;
     }
     if(els.btnSaveCardView.disabled) return;
-    Object.assign(payload, assignmentChanges(els.cvAssignee), cardDateChanges(els.cvRequestedAt, els.cvDueAt));
+    Object.assign(payload, assignmentChanges(els.cvAssignee), dueDateChange(els.cvDueAt));
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
     els.btnSaveCardView.disabled = true;
     try {
@@ -664,7 +664,16 @@ function bindUI(){
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
-  [els.cardRequestedAt, els.cardDueAt, els.cvRequestedAt, els.cvDueAt].forEach(bindDtInput);
+  const renameCard = el('btnEditCardTitle');
+  renameCard.addEventListener('click', () => {
+    els.cvTitle.hidden = !els.cvTitle.hidden;
+    renameCard.setAttribute('aria-expanded', String(!els.cvTitle.hidden));
+    if(!els.cvTitle.hidden){ els.cvTitle.focus(); els.cvTitle.select(); }
+  });
+  els.cvTitle.addEventListener('input', () => {
+    el('dlgCardViewHeading').textContent = els.cvTitle.value.trim() || state.currentCard?.title || t('app.dialogs.card.edit');
+  });
+  [els.cardDueAt, els.cvDueAt].forEach(bindDtInput);
 }
 
 
@@ -1738,7 +1747,11 @@ async function openCard(c){
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
   populateAssigneeSelect(els.cvAssignee, c);
-  setCardDate(els.cvRequestedAt, c.requested_at, true);
+  setCardStamp('cvCreatedAt', c.created_at);
+  setCardStamp('cvRequestedTime', c.requested_at);
+  el('dlgCardViewHeading').textContent = c.title || t('app.dialogs.card.edit');
+  els.cvTitle.hidden = true;
+  el('btnEditCardTitle').setAttribute('aria-expanded', 'false');
   setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';
   existingDescription(c.description || '', true);
@@ -1759,7 +1772,6 @@ async function openCard(c){
 function openNewCard(listId){
   els.formCard.reset();
   newDescription('', false);
-  setCardDate(els.cardRequestedAt, '', true);
   setCardDate(els.cardDueAt, '', true);
   populateAssigneeSelect(els.cardAssignee);
   els.formCard.dataset.listId = listId;
@@ -1774,12 +1786,24 @@ function setCardDate(input, value, initial = false){
   if(initial) input.dataset.original = date.iso;
 }
 
-function cardDateChanges(requested, due){
-  const changes = {};
-  for(const [name, field] of [['requested_at', requested], ['due_at', due]]){
-    if(field.dataset.iso !== field.dataset.original) changes[name] = field.dataset.iso;
+function dueDateChange(input){
+  return input.dataset.iso === input.dataset.original ? {} : {due_at:input.dataset.iso};
+}
+
+// Server creation time and the historical date the work was requested are distinct.
+function setCardStamp(id, value){
+  const node = el(id);
+  const valid = typeof value === 'string' && Number.isFinite(Date.parse(value));
+  node.parentElement.hidden = !valid;
+  node.removeAttribute('datetime');
+  node.removeAttribute('title');
+  node.textContent = '';
+  if(valid){
+    const date = new Date(value), lang = document.documentElement.lang;
+    node.dateTime = value;
+    node.textContent = date.toLocaleString(lang, {dateStyle:'medium', timeStyle:'short'});
+    node.title = date.toLocaleString(lang, {dateStyle:'full', timeStyle:'long'});
   }
-  return changes;
 }
 
 function assignmentChanges(select){
