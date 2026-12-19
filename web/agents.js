@@ -564,6 +564,10 @@
     if (!revokeDialog.open) $('refresh').focus();
   });
 
+  // A restored page is still a new visit to the settings screen.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) $('auditPanel').open = false;
+  });
   $('origin').textContent = location.origin;
   form.addEventListener('input', () => { $('error').textContent = ''; });
   $('allowWrite').addEventListener('change', syncWrite);
