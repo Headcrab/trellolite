@@ -128,6 +128,8 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"GET /api/v1/boards/{id}/agents":   {"agents", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/members":  {"members", boardResourceID, 200},
 		"GET /api/v1/boards/{id}/cards":    {"search", boardResourceID, 200},
+		"GET /api/v1/cards/{id}/review":    {"review", cardResourceID, 200},
+		"POST /api/v1/cards/{id}/review":   {"card.review_requested", cardResourceID, 200},
 		"GET /api/v1/cards/{id}":           {"card", cardResourceID, 200},
 		"GET /api/v1/cards/{id}/comments":  {"comments", cardResourceID, 200},
 		"POST /api/v1/boards":              {"board.created", -1, 201},
@@ -162,6 +164,9 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	options := &sql.TxOptions{}
+	if op.action == "card.review_requested" {
+		options.Isolation = sql.LevelSerializable
+	}
 	if !write {
 		options = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
 	}
@@ -358,6 +363,9 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	case "list.moved":
 		event.ListID = &c.id
 		event.Payload = map[string]any{"id": c.id, "new_index": c.movedIndex}
+	case "card.review_requested":
+		event.Type = "card.updated"
+		event.Payload = map[string]int64{"id": c.id}
 	case "card.parent_changed":
 		if !c.parentChanged {
 			return

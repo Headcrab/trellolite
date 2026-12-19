@@ -8,7 +8,7 @@ const title = { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' };
 const fields = {
   board_id: id, list_id: id, card_id: id, parent_id: id, target_list_id: id, title,
   expected_list_id: { ...id, description: 'Source column observed before moving. Refresh on 409.' },
-  new_index: { ...id, minimum: 0, description: 'Zero-based position. Omit to append.' },
+  new_index: { ...id, minimum: 0, description: 'Zero-based position. Omit to prepend when changing lists, or append in the same list.' },
   lists: { type: 'array', maxItems: 25, items: title, description: 'Initial column titles in order.' },
   description: { type: 'string', maxLength: 16384 },
   color: { type: 'string', maxLength: 7, pattern: '^(?:#[0-9A-Fa-f]{6})?(?![\\s\\S])',

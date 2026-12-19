@@ -35,6 +35,13 @@ func agentColor(color *string) error {
 // After a successful mutation id identifies the resource returned by result().
 func (c *agentCall) apply(body []byte) error {
 	switch c.action {
+	case "card.review_requested":
+		var req struct{}
+		if err := agentDecode(body, &req); err != nil {
+			return err
+		}
+		_, err := reviewCard(c.ctx, c.tx, c.id, c.boardID, reviewCaller{key: &c.key}, true)
+		return err
 	case "board.created":
 		var req struct {
 			Title string   `json:"title"`
@@ -222,7 +229,12 @@ func (c *agentCall) move(body []byte) error {
 	if err != nil {
 		return err
 	}
-	index := 1<<31 - 1
+	// scope(true) has locked the board and refreshed the source. Cross-list
+	// arrivals lead the manual order; preserve the legacy same-list append.
+	index := 0
+	if c.listID == req.Target {
+		index = 1<<31 - 1
+	}
 	if req.Index != nil {
 		index = *req.Index
 	}

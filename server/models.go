@@ -25,6 +25,7 @@ type List struct {
 }
 
 type Card struct {
+	Reviewer        string     `json:"reviewer,omitempty"`
 	Code            string     `json:"code,omitempty"`
 	ID              int64      `json:"id"`
 	ListID          int64      `json:"list_id"`

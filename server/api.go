@@ -12,11 +12,15 @@ import (
 func (a *api) routes(mux *http.ServeMux) {
 	a.agentRoutes(mux)
 	a.attachmentRoutes(mux)
+	for _, route := range []string{"GET /api/cards/{id}/review", "POST /api/cards/{id}/review"} {
+		mux.HandleFunc(route, a.withBoardAccess(cardResourceID, a.handleReview))
+	}
 	mux.HandleFunc("GET /api/boards/{id}/agents", a.withBoardAccess(boardResourceID, a.handleBoardAgents))
 	for _, route := range []string{"GET /api/me/agent-profiles", "POST /api/me/agent-profiles", "PATCH /api/me/agent-profiles/{id}", "POST /api/me/assignment-import"} {
 		mux.HandleFunc(route, a.manageProfiles)
 	}
 	a.archiveRoutes(mux)
+	mux.HandleFunc("GET /api/card-search", a.handleCardSearch)
 	mux.HandleFunc("GET /api/card-refs/{code}", a.handleCardRef)
 
 	// Auth endpoints

@@ -8,64 +8,59 @@
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css">
+  <link rel="stylesheet" href="/web/settings.css?v=2">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
 </head>
 <body>
-  <header class="topbar" role="banner">
-    <div class="tb-left">
-      <a href="/web/settings.html" class="btn"><span aria-hidden="true">← </span><span data-t="settings.title">Настройки</span></a>
-    </div>
-    <div class="tb-center"></div>
-    <div class="tb-right">
-      <a href="/web/index.html" class="btn" data-t="profile.back">К доскам</a>
-    </div>
+  <header class="topbar">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a href="/web/settings.html" id="profileBack" class="btn"><span aria-hidden="true">← </span><span data-t="profile.back_settings">К настройкам</span></a>
   </header>
-  <main class="main" style="padding:16px;">
-  <h1 data-t="profile.title">Профиль</h1>
-  <div id="profileStatus" class="muted" data-t="profile.loading">Загрузка…</div>
-    <form id="profileForm" class="form" style="display:none;" novalidate>
-      <div class="field">
-        <label for="inpName" data-t="profile.name">Имя</label>
-        <div class="row">
-          <input id="inpName" class="input" type="text" placeholder="" data-t-placeholder="profile.name_placeholder" required />
+  <main>
+    <h1 data-t="profile.title">Профиль</h1>
+    <p id="profileStatus" class="muted" role="status" data-t="profile.loading">Загрузка…</p>
+    <div id="profileContent" hidden>
+      <form id="profileForm" class="form panel" aria-labelledby="accountHeading" novalidate>
+        <h2 id="accountHeading" data-t="profile.account">Учётная запись</h2>
+        <div class="field">
+          <label for="inpName" data-t="profile.name">Имя</label>
+          <input id="inpName" autocomplete="name" aria-describedby="nameHelp" type="text" data-t-placeholder="profile.name_placeholder" required>
+          <small id="nameHelp" class="muted" data-t="profile.name_hint">Это имя видно другим пользователям.</small>
+        </div>
+        <dl class="profile-facts">
+          <div><dt data-t="profile.email">Email</dt><dd id="pfEmail" dir="auto"></dd></div>
+          <div><dt data-t="profile.role">Роль</dt><dd id="pfRole"></dd></div>
+        </dl>
+        <div class="profile-footer">
           <button id="btnSave" type="submit" class="btn primary" data-t="profile.save">Сохранить</button>
+          <span id="formMsg" role="status"></span>
         </div>
-        <div id="nameHelp" class="muted" style="margin-top:6px;" data-t="profile.name_hint">Это имя видно другим пользователям.</div>
-      </div>
-      <div class="field">
-        <label data-t="profile.email">Email</label>
-        <div id="pfEmail" class="muted"></div>
-      </div>
-      <div class="field">
-        <label data-t="profile.role">Роль</label>
-        <div id="pfRole" class="muted"></div>
-      </div>
-      <div class="field">
-        <label data-t="profile.card_title_appearance">Вид заголовка карточки</label>
-        <div class="row">
-          <select id="pfCardTitleSize" style="max-width:160px">
-            <option value="11px">11 px</option>
-            <option value="12px">12 px</option>
-            <option value="13px">13 px</option>
-            <option value="14px">14 px</option>
-            <option value="15px">15 px</option>
-          </select>
-          <select id="pfCardTitleFont" style="max-width:260px">
-            <option value="inherit" data-t-option="settings.language.auto">Системный</option>
-            <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter</option>
-            <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
-            <option value="Roboto, Arial, sans-serif">Roboto</option>
-            <option value="Arial, sans-serif">Arial</option>
-          </select>
-          <button id="pfApplyTitleStyle" type="button" data-t="app.dialogs.apply" class="btn">Применить</button>
+      </form>
+      <section class="form panel" aria-labelledby="appearanceHeading">
+        <h2 id="appearanceHeading" data-t="profile.card_title_appearance">Вид заголовка карточки</h2>
+        <p class="muted" data-t="profile.card_title_appearance_hint">Размер и шрифт сохраняются в этом браузере.</p>
+        <div class="profile-controls">
+          <div class="field"><label for="pfCardTitleSize" data-t="profile.font_size">Размер</label>
+            <select id="pfCardTitleSize">
+              <option value="11px">11 px</option><option value="12px">12 px</option>
+              <option value="13px">13 px</option><option value="14px">14 px</option><option value="15px">15 px</option>
+            </select>
+          </div>
+          <div class="field"><label for="pfCardTitleFont" data-t="profile.font">Шрифт</label>
+            <select id="pfCardTitleFont">
+              <option value="inherit" data-t-option="profile.system_font">Системный</option>
+              <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter</option>
+              <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
+              <option value="Roboto, Arial, sans-serif">Roboto</option><option value="Arial, sans-serif">Arial</option>
+            </select>
+          </div>
         </div>
-        <div class="muted" data-t="profile.card_title_appearance_hint">Размер и шрифт отображаются только у вас (локальная настройка).</div>
-      </div>
-      <div id="formMsg" class="status"></div>
-    </form>
+        <div class="profile-footer"><button id="pfApplyTitleStyle" type="button" data-t="app.dialogs.apply" class="btn">Применить</button><span id="styleMsg" role="status"></span></div>
+      </section>
+    </div>
   </main>
 
   <script>
@@ -99,7 +94,15 @@
         const u = me && me.user; if(!u){ location.href='/web/login.html'; return; }
         await new Promise(resolve => i18n.onReady(resolve));
         document.getElementById('profileStatus').style.display='none';
-        document.getElementById('profileForm').style.display='block';
+        document.getElementById('profileContent').hidden=false;
+        const params = new URLSearchParams(location.search);
+        if (u.is_admin && params.get('from') === 'admin') {
+          const tab = params.get('tab');
+          const back = document.getElementById('profileBack');
+          back.href = '/web/admin.html#' + (['users','groups','settings'].includes(tab) ? tab : 'users');
+          back.lastElementChild.textContent = t('profile.back_admin');
+          back.lastElementChild.dataset.t = 'profile.back_admin';
+        }
         const inpName = document.getElementById('inpName');
         const btnSave = document.getElementById('btnSave');
         const msg = document.getElementById('formMsg');
@@ -114,14 +117,16 @@
         try{
           const s = localStorage.getItem('pref_card_title_size') || '12px';
           const f = localStorage.getItem('pref_card_title_font') || 'inherit';
-          sizeSel.value = s; fontSel.value = f; applyCardTitlePrefs();
+          sizeSel.value = s; fontSel.value = f;
+          window.popupUI?.sync(sizeSel); window.popupUI?.sync(fontSel); applyCardTitlePrefs();
         }catch{}
         applyBtn.addEventListener('click', ()=>{
           try{
             localStorage.setItem('pref_card_title_size', sizeSel.value);
             localStorage.setItem('pref_card_title_font', fontSel.value);
-          }catch{}
-          applyCardTitlePrefs();
+            applyCardTitlePrefs();
+            document.getElementById('styleMsg').textContent = t('profile.saved');
+          }catch{ document.getElementById('styleMsg').textContent = t('app.errors.failed'); }
         });
 
         document.getElementById('profileForm').addEventListener('submit', async (e)=>{
