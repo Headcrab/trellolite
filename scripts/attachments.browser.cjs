@@ -14,7 +14,34 @@ if(new URL(base).hostname!=='127.0.0.1')throw Error('local fixture required');
     const go=()=>page.goto(base+'/?card='+code,{waitUntil:'domcontentloaded'});await go();
     const dialog=page.locator('#dlgCardView[open]');await dialog.waitFor({timeout:7000});
     const name='пиксель-'+width+'.png',data=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVQAAAABJRU5ErkJggg==','base64');
-    await page.locator('#cvCardFile').setInputFiles({name,mimeType:'image/png',buffer:data});
+    const cardButton=page.locator('#btnCardFile'),cardInput=page.locator('#cvCardFile'),thumb=page.locator('#cvCardFileThumb');
+    assert.ok(await cardInput.isHidden(),'the native control must not take space');
+    assert.equal(await cardButton.getAttribute('aria-describedby'),'cvFileLimit');
+    assert.equal(await cardButton.locator('use').getAttribute('href'),await page.locator('#btnCommentFile use').getAttribute('href'));
+    const size=await cardButton.boundingBox(),commentSize=await page.locator('#btnCommentFile').boundingBox();
+    assert.equal(Math.round(size.width),Math.round(commentSize.width));
+    assert.ok(size.width<=40&&size.height<=40, 'compact paperclip hit area');
+    const addToCard=async(name,mimeType,buffer,status)=>{
+      const picked=page.waitForEvent('filechooser');
+      if(width===390)await cardButton.tap();else await cardButton.press('Enter');
+      const pending=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/attachments'));
+      await (await picked).setFiles({name,mimeType,buffer});
+      const response=await pending;
+      assert.equal(response.status(),status);
+      return response;
+    };
+    if(width===390){
+      await addToCard('bad.png','image/png',Buffer.from('invalid'),415);
+      await page.waitForFunction(()=>document.querySelector('#cvCardFileStatus').textContent.includes('не поддерживается'));
+      assert.ok(await thumb.isHidden());
+      assert.ok(await cardButton.isEnabled());
+    }
+    const response=await addToCard(name,'image/png',data,201),result=await response.json();
+    assert.ok(Number.isInteger(result.id));
+    assert.equal(result.comment_id,undefined);
+    assert.equal(await page.locator('#cvCardFilename').innerText(),name);
+    await page.waitForFunction(()=>document.querySelector('#cvCardFileThumb')?.naturalWidth===1);
+    assert.equal(await thumb.getAttribute('src'),new URL(response.url()).pathname+'/'+result.id+'?preview=1');
     const list=page.locator('#cvFiles');await list.getByRole('link',{name}).waitFor();
     const cardFile=list.locator('.attachment-row').filter({has:page.getByRole('link',{name,exact:true})});
     await cardFile.locator('summary').click();await page.waitForFunction(()=>document.querySelector('#cvFiles img')?.naturalWidth===1);
@@ -94,10 +121,12 @@ if(new URL(base).hostname!=='127.0.0.1')throw Error('local fixture required');
     await doc.getByRole('link',{name:report}).waitFor();
     assert.equal(await doc.locator('summary').count(),0);
     await go();await dialog.waitFor();
+    assert.ok(await page.locator('#cvCardFileChip').isHidden());
+    await list.getByRole('link',{name,exact:true}).waitFor();
     await comments.getByRole('link',{name:wavName}).waitFor();
     await doc.getByRole('link',{name:report}).waitFor();
     assert.equal(await list.getByRole('link',{name:wavName}).count(),0);
-    assert.deepEqual(broken,[]);console.log('Browser PASS',width,'PNG, WAV, document, Unicode, stage/remove/close/reload, limits and duplicate submission.');
+    assert.deepEqual(broken,[]);console.log('Browser PASS',width,'compact direct picker, same button size, PNG thumbnail and read-back, WAV, document, Unicode, stage/remove/close/reload, limits and duplicate submission.');
     await page.close();
    }
   }finally{await browser.close();}

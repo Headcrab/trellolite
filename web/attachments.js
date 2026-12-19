@@ -7,14 +7,14 @@ window.cardFiles = (() => {
   function open(id) {
     resetComposer();
     active = Number(id); request++;
-    current={id:active,draft:null,sending:false};
+    current={id:active,draft:null,sending:false,cardUpload:null};
     byId('cvCommentText').value='';
     renderDraft();
     for (const input of ['cvCardFile','cvCommentFile']) byId(input).value='';
-    byId('cvCardFile').disabled=false;
+    renderCardPicker();
     byId('cvFiles').replaceChildren(); byId('cvFileStatus').textContent='';
   }
-  function close(){resetComposer();renderDraft();active=0;request++;byId('cvFiles').replaceChildren();byId('cvComments').querySelectorAll('.attachment-items').forEach(el=>el.remove());}
+  function close(){resetComposer();renderDraft();renderCardPicker();active=0;request++;byId('cvFiles').replaceChildren();byId('cvComments').querySelectorAll('.attachment-items').forEach(el=>el.remove());}
   const url = id => '/api/cards/'+id+'/attachments';
   function row(card,f) {
     const item=document.createElement('div'); item.className='attachment-row';
@@ -74,9 +74,27 @@ window.cardFiles = (() => {
     return body;
   }
   async function upload(id,file){
-    if(!valid(Number(id)))throw Error(t('attachments.uploadError'));
+    if(!valid(id))throw Error(t('attachments.uploadError'));
     const r=await fetch(url(id),{method:'POST',body:fileBody(file),credentials:'same-origin'});
     if(!r.ok)throw uploadError(r);
+    const result=await r.json();
+    if(!valid(result.id)||result.card_id!==id||result.comment_id)throw Error(t('attachments.uploadError'));
+    return result;
+  }
+  function renderCardPicker(){
+    const state=current?.cardUpload, uploaded=state?.uploaded;
+    const chip=byId('cvCardFileChip'), thumb=byId('cvCardFileThumb'), name=byId('cvCardFilename');
+    const image=uploaded?.type?.startsWith('image/');
+    chip.hidden=!state;
+    thumb.hidden=!image;
+    if(image){
+      thumb.src=url(uploaded.card_id)+'/'+uploaded.id+'?preview=1';
+    }else thumb.removeAttribute('src');
+    name.textContent=state?.name||'';name.title=state?.name||'';
+    const status=byId('cvCardFileStatus');
+    status.classList.toggle('file-error',!!state?.error);
+    status.textContent=state?.pending?t('attachments.uploading'):state?.error||'';
+    byId('btnCardFile').disabled=!!state?.pending;
   }
   const draftURL = (card,id) => '/api/cards/'+card+'/attachment-drafts'+(id?'/'+id:'');
   function discard(draft){
@@ -171,12 +189,21 @@ window.cardFiles = (() => {
       // keepalive covers normal navigation; the server expiry covers abrupt loss.
       if(current&&!current.sending){removeDraft(current);renderDraft();}
     });
-    const input=byId('cvCardFile');input.addEventListener('change',async()=>{
-      const id=active,file=input.files[0];if(!file||!id)return;
-      input.disabled=true;byId('cvFileStatus').textContent=t('attachments.uploading');
-      try{await upload(id,file);await refresh(id);}
-      catch(e){if(id===active)byId('cvFileStatus').textContent=e.message;}
-      finally{if(id===active){input.disabled=false;input.value='';}}
+    const input=byId('cvCardFile');
+    byId('btnCardFile').addEventListener('click',()=>input.click());
+    input.addEventListener('change',async()=>{
+      const c=current,file=input.files[0];input.value='';
+      if(!c||!file||c.cardUpload?.pending)return;
+      const state={name:file.name,pending:true};
+      c.cardUpload=state;renderCardPicker();
+      try{
+        state.uploaded=await upload(c.id,file);
+        if(current===c)await refresh(c.id);
+      }catch(e){state.error=e.message;}
+      finally{
+        state.pending=false;
+        if(current===c)renderCardPicker();
+      }
     });
   }
   return {open,close,bind,refresh,composer,commit,committed,commentError,sending,discard};
