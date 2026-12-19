@@ -6,8 +6,9 @@ const baseURL = 'https://fixture.invalid';
 const web = path.resolve(__dirname, '../web');
 
 async function scenario(browser, width, lang) {
-  const touch = width < 500;
-  const page = await browser.newPage({baseURL,locale:lang,viewport:{width,height:720},isMobile:touch,hasTouch:touch,reducedMotion:'reduce'});
+  const touch = width < 500, glass = width === 390 || width === 1024;
+  const page = await browser.newPage({baseURL,locale:lang,viewport:{width,height:720},isMobile:touch,hasTouch:touch,reducedMotion:'reduce',colorScheme:'light'});
+  await page.addInitScript(glass=>localStorage.setItem('trellolite.material',glass?'glass':'classic'),glass);
   page.setDefaultTimeout(6000);
   const $ = selector => page.locator(selector);
   const errors = [], boardLoads = [];
@@ -43,6 +44,37 @@ async function scenario(browser, width, lang) {
   };
   const route=(p)=>new URL(page.url()).pathname===p;
   const boardParam=()=>new URL(page.url()).searchParams.get('board');
+  const measureReturn=async button=>{
+    const look=()=>button.evaluate(el=>{
+      const css=getComputedStyle(el), box=el.getBoundingClientRect();
+      const bar=el.closest('header'), frame=bar.getBoundingClientRect();
+      const round=num=>Math.round(num*10)/10;
+      return {
+        label:el.querySelector('[data-t]').textContent,
+        arrow:el.querySelector('[aria-hidden="true"]').textContent,
+        bar:[frame.top,frame.left,frame.width,frame.height].map(round),
+        hit:[box.top,box.left,box.width,box.height].map(round),
+        style:['borderTopWidth','borderRadius','paddingInlineStart','paddingBlockStart',
+          'fontWeight','lineHeight','textDecorationLine','backgroundColor','backgroundImage','boxShadow'].map(key=>css[key])
+      };
+    });
+    const settle=()=>button.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+    await page.mouse.move(0,0);
+    await settle();
+    const normal=await look();
+    if(touch) return {normal};
+    await button.hover();
+    await settle();
+    const hover=await look();
+    await page.mouse.move(0,0);
+    return {normal,hover};
+  };
+  const expectReturnLink=async button=>{
+    assert.equal(await button.getAttribute('href'),'/web/settings.html?board=82');
+    const name=lang==='ru'?'К настройкам':'Back to settings';
+    assert.equal(await page.getByRole('link',{name,exact:true}).count(),1);
+    return measureReturn(button);
+  };
   const backFromInterface=async board=>{
     const actions=$('header a.btn');
     assert.equal(await actions.count(),1,'Interface must only offer Back to settings');
@@ -69,6 +101,8 @@ async function scenario(browser, width, lang) {
     assert.equal(boardParam(),'82','navigation must carry the actual selected board');
     assert.equal(await $('#settingsForm').count(),0,'Interface is not embedded in Settings');
     await $('#miInterface').press('Enter'); await $('#settingsForm').waitFor();assert.ok(route('/web/interface.html'));assert.equal(boardParam(),'82');
+    const standardReturn = await expectReturnLink($('header a.btn'));
+    if(touch) assert.equal(standardReturn.normal.hit[1],14,'Interface link uses the left gutter on phones');
     await backFromInterface('82');
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
     assert.deepEqual(await $('#lists').evaluate(el=>[el.scrollLeft,el.querySelector('.cards').scrollTop]),offsets);
@@ -79,10 +113,23 @@ async function scenario(browser, width, lang) {
     await $('header a[href="/web/settings.html?board=82"]').press('Enter');await $('#settingsContent').waitFor();
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
     await menu();await $('#btnAdmin').press('Enter');await $('#adminUserName').waitFor();assert.equal(boardParam(),'82');
+    const adminBack=$('#btnBackToApp');
+    const adminReturn=await expectReturnLink(adminBack);
+    if(process.env.BASELINE){
+      assert.notDeepEqual(adminReturn,standardReturn);
+      assert.equal(await $('.admin-user-info #btnBackToApp').count(),1);
+      console.log('BASELINE admin return placement',width,lang,JSON.stringify({interface:standardReturn.normal,admin:adminReturn.normal}));
+      return;
+    }
+    assert.deepEqual(adminReturn,standardReturn,'Admin return link should use the Interface header geometry and appearance');
+    assert.equal(await $('.admin-user-info #btnBackToApp').count(),0,'settings return link must not be an account action');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Admin layout fits the viewport');
     await $('#tabGroups').press('Enter');await $('#adminUserName').press('Enter');await $('#profileForm').waitFor();
     assert.equal(await $('#profileBack').getAttribute('href'),'/web/admin.html?board=82#groups');
     await $('#profileBack').press('Enter');await $('#groupsTab.active').waitFor();
-    await $('#btnBackToApp').press('Enter');await $('#settingsContent').waitFor();
+    if(touch) await adminBack.tap();
+    else await adminBack.press('Enter');
+    await $('#settingsContent').waitFor();
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
 
     await page.goto('/?card='+card.code);await $('#dlgCardView[open]').waitFor();
@@ -118,10 +165,10 @@ async function scenario(browser, width, lang) {
     await $('#settingsBackToBoards').press('Enter');await $('#emptyBoard').waitFor();
     assert.equal(boardLoads.length,previousCount);
     assert.deepEqual(errors,[]);
-    console.log('PASS settings navigation',width,lang,'selected/deep-linked board, profile/agents/admin/Interface, scroll, direct/stale/invalid URL');
+    console.log('PASS settings navigation',width,lang,'standard Admin/Interface return header, selected/deep-linked board, profile/agents, original tab, scroll, direct/stale/invalid URL');
   } finally {await page.close();}
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN,args:['--disable-dev-shm-usage']});
- try {for(const [w,l] of [[1280,'en'],[390,'ru']])await scenario(browser,w,l);}finally{await browser.close();}
+ try {for(const [w,l] of [[1280,'en'],[1024,'ru'],[390,'ru'],[320,'en']])await scenario(browser,w,l);}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
