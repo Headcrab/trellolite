@@ -76,7 +76,26 @@ async function scenario(browser,width,lang,glass){
     await $('#btnEditCardTitle').press('Enter');await editorReady('Edited title');
     await $('#btnCloseCardView').press('Enter');await hidden(dlg);
     assert.equal(writes.length,1);
-    await $(cardMenu).press('Enter');await menuItem(lang==='ru'?'Открыть карточку':'Open card').press('Enter');
+    const openItem=menuItem(lang==='ru'?'Открыть карточку':'Open card');
+    await $(cardMenu).press('Enter');await openItem.waitFor();
+    // Closing a native dialog can leave a queued scroll from its
+    // textarea or scrollport. The closed dialog cannot move the menu anchor.
+    await $('#dlgCardView').dispatchEvent('scroll', {bubbles:false});
+    assert.ok(await openItem.isVisible(),'a deferred scroll from the closed card dialog must not dismiss an open menu');
+
+    // A real scroll from a visible column must still dismiss the menu.
+    const cards = $('.cards[data-list-id="3"]');
+    await cards.evaluate(el=>{
+      const filler=document.createElement('div');
+      filler.style.cssText='height:1500px;flex:none';
+      el.append(filler);
+      el.scrollTop=50;
+    });
+    await openItem.waitFor({state:'hidden'});
+    assert.ok(await cards.evaluate(el=>el.scrollTop>0));
+    await cards.evaluate(el=>el.lastElementChild.remove());
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await $(cardMenu).press('Enter');await openItem.press('Enter');
     await $(dlg).waitFor();assert.ok(await $('#cvTitle').isHidden());
     await $('#btnCloseCardView').press('Enter');await hidden(dlg);
     assert.equal(writes.length,1);

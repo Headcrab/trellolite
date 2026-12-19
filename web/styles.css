@@ -545,12 +545,47 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 
 /* Card view & create dialog: стабильная ширина, без рывков; контент прокручивается */
 #dlgCardView, #dlgCard{ width:min(680px, calc(100vw - 24px)); min-width:0; max-width:none; max-height:calc(100dvh - 24px) }
-/* Use the dialog as the only scrollport. Its padding leaves room for
-   focus rings around the first, last and full-width controls. */
+/* Keep the original whole-dialog scroll for ordinary viewing and creation. */
 #dlgCardView, #dlgCard{ overflow:auto; scroll-padding:6px }
 #dlgCardView .dialog-body, #dlgCard .dialog-body{
   max-width:100%;
   overflow-wrap:anywhere;
+}
+/* In edit mode the title and actions flank a dedicated scrollport. */
+#dlgCardView[open][data-editing]{
+  display:flex;
+  flex-direction:column;
+  position:fixed;
+  inset-block-start:var(--card-viewport-top, 0px);
+  inset-block-end:max(0px, calc(100dvh - var(--card-viewport-height, 100dvh) - var(--card-viewport-top, 0px)));
+  max-height:calc(min(100dvh, var(--card-viewport-height, 100dvh)) - 24px);
+  overflow:clip;
+}
+#dlgCardView[data-editing] > .dialog-body{ display:flex; flex-direction:column; min-height:0 }
+#dlgCardView[data-editing] :is(.card-view-heading,.card-view-actions){ flex:none }
+#dlgCardView[data-editing] #dlgCardViewHeading{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+}
+#dlgCardView[data-editing] .card-view-scroll{
+  min-height:0;
+  padding:4px;
+  margin:-4px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding:6px;
+}
+/* The two adjoining margins collapse in view mode, but not in the flex layout. */
+#dlgCardView[data-editing] .card-view-scroll > .md-field:first-child{ margin-top:0 }
+#dlgCardView[data-editing] .card-view-actions{ flex-wrap:wrap }
+@media (max-height:400px){
+  #dlgCardView[data-editing]{ padding:12px }
+}
+@media (pointer:coarse){
+  #dlgCardView[data-editing] :is(#cvTitle,#cvDescription,#cvCommentText){ font-size:16px }
+  #dlgCardView[data-editing] #cvCommentText{ line-height:21px }
 }
 /* Keep the control in the same place in both modes. The header is
    separate from the label so the info area never activates the input. */
