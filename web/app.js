@@ -449,48 +449,64 @@ function bindUI(){
   });
   els.dlgList.querySelector('button[value="cancel"][type="button"]').addEventListener('click', () => { els.formList.reset(); els.dlgList.close('cancel'); });
 
-  // Card dialog event handlers
-  const btnCloseCardDialog = document.getElementById('btnCloseCardDialog');
-  const btnCancelCardDialog = document.getElementById('btnCancelCardDialog');
-  
-  if (btnCloseCardDialog) {
-    btnCloseCardDialog.addEventListener('click', () => {
-      els.formCard.reset(); 
-      delete els.formCard.dataset.listId; 
-      els.dlgCard.close();
-    });
-  }
-  
-  if (btnCancelCardDialog) {
-    btnCancelCardDialog.addEventListener('click', () => {
-      els.formCard.reset(); 
-      delete els.formCard.dataset.listId; 
-      els.dlgCard.close();
-    });
-  }
-  
-  els.formCard.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(els.formCard);
-    const title = fd.get('title').trim();
-    const description = fd.get('description') || '';
-    const listId = parseInt(els.formCard.dataset.listId, 10);
-    const submit = els.formCard.querySelector('button[type="submit"]');
-    if(!title || !listId || submit.disabled) return;
-    const fields = { ...assignmentChanges(els.cardAssignee), ...dueDateChange(els.cardDueAt) };
-    const board = state.currentBoardId;
-    submit.disabled = true;
-    try {
-      await api.createCardAdvanced(listId, { title, description, description_is_md: true, ...fields });
-      els.formCard.reset();
-      delete els.formCard.dataset.listId;
-      els.dlgCard.close();
-      if(state.currentBoardId === board) await renderBoard(board);
-    } catch(err){
-      popupUI.error(t('app.errors.cant_save',{msg: err.message}));
-    } finally {
-      submit.disabled = false;
+  // A failed response may not mean the create was rolled back. Keep the
+  // original request and retry with the same key, never with a second card.
+  const cardForm=els.formCard, createStatus=el('cardFormStatus');
+  const createButton=cardForm.querySelector('button[type="submit"]');
+  const closeButtons=[el('btnCloseCardDialog'),el('btnCancelCardDialog')];
+  let createAttempt, creating=false, uncertain=false;
+  function updateCreateState(){
+    for(const child of cardForm.children){
+      if(!child.matches('.form-actions,[role="status"]'))child.inert=creating||uncertain;
     }
+    for(const control of closeButtons)control.disabled=creating;
+    createButton.disabled=creating;
+    createButton.textContent=uncertain?t('attachments.createRetry'):t('app.dialogs.card.create');
+  }
+  async function cancelCreate(event){
+    event?.preventDefault();
+    if(creating)return;
+    if(uncertain && !await confirmDialog(t('attachments.createCloseUnknown')))return;
+    els.dlgCard.close();
+  }
+  for(const control of closeButtons)control.addEventListener('click',cancelCreate);
+  els.dlgCard.addEventListener('cancel',cancelCreate);
+  els.dlgCard.addEventListener('close',()=>{
+    cardForm.reset();
+    delete cardForm.dataset.listId;
+    createAttempt=undefined;uncertain=false;
+    createStatus.textContent='';
+    updateCreateState();
+  });
+  cardForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(creating||!els.dlgCard.open)return;
+    if(!createAttempt){
+      const fd=new FormData(cardForm), title=fd.get('title').trim();
+      const listId=Number(cardForm.dataset.listId);
+      const selected=cardFiles.newFileSelection();
+      if(!title||!listId||selected.invalid)return;
+      const fields={...assignmentChanges(els.cardAssignee),...dueDateChange(els.cardDueAt)};
+      createAttempt={listId,file:selected.file,key:selected.file?crypto.randomUUID():null,
+        payload:{title,description:fd.get('description')||'',description_is_md:true,...fields}};
+    }
+    const attempt=createAttempt, board=state.currentBoardId;
+    creating=true;createStatus.textContent='';updateCreateState();
+    try{
+      if(attempt.file)await cardFiles.createWithFile(attempt);
+      else await api.createCardAdvanced(attempt.listId,attempt.payload);
+    }catch(err){
+      if(attempt.file && (uncertain||!err.rejected)){
+        uncertain=true;createStatus.textContent=t('attachments.createUnknown');
+      }else{
+        createAttempt=undefined;
+        createStatus.textContent=err.message;
+      }
+      creating=false;updateCreateState();return;
+    }
+    creating=false;
+    els.dlgCard.close();
+    if(state.currentBoardId===board)await renderBoard(board);
   });
 
   bindTitle(els.boardTitle, () => {
@@ -645,37 +661,43 @@ function bindUI(){
     } finally {cardFiles.sending(composer,false);}
   });
 
-  // Color dialog interactions
-  if(els.dlgColor){
-    els.dlgColor.addEventListener('click', e => {
-      const btn = e.target.closest('.swatch'); if(!btn) return;
-      els.dlgColor.dataset.selected = btn.dataset.color || '';
-      els.dlgColor.close('ok');
-    });
-    const clearBtn = els.formColor && els.formColor.querySelector('button[value="clear"]');
-    if(clearBtn){ clearBtn.addEventListener('click', () => { els.dlgColor.dataset.selected = ''; els.dlgColor.close('ok'); }); }
-    const error = el('colorCustomError'), preview = el('colorCustomPreview');
-    const colorValue = () => /^#?[0-9a-f]{6}$/i.test(els.colorCustom.value.trim())
-      ? '#' + els.colorCustom.value.trim().replace(/^#/, '') : '';
-    function showColor(){
-      const color = colorValue();
-      preview.style.setProperty('--preview-color',color || 'transparent');
-      error.textContent = '';
-      els.colorCustom.removeAttribute('aria-invalid');
+  // Swatches, custom input and "No color" edit the same draft. Only OK commits it.
+  const colorNone = el('colorNone'), colorCancel = el('colorCancel');
+  const colorError = el('colorCustomError'), colorPreview = el('colorCustomPreview');
+  const swatches = Array.from(els.formColor.querySelectorAll('.swatch'));
+  function syncColorDraft(){
+    const color = normalizeColorDraft(els.colorCustom.value);
+    colorPreview.style.setProperty('--preview-color', color || 'transparent');
+    for(const swatch of swatches){
+      swatch.setAttribute('aria-pressed', String(color?.toLowerCase() === swatch.dataset.color));
     }
-    els.colorCustom.addEventListener('input', showColor);
-    els.formColor.addEventListener('submit', event => {
-      const color = colorValue();
-      if(!color){
-        event.preventDefault();
-        error.textContent = t('app.dialogs.color.invalid');
-        els.colorCustom.setAttribute('aria-invalid','true');
-        els.colorCustom.focus();
-        return;
-      }
-      els.colorCustom.value = color;
-    });
+    colorNone.setAttribute('aria-pressed', String(color === ''));
+    colorError.textContent = '';
+    els.colorCustom.removeAttribute('aria-invalid');
   }
+  const chooseColor = value => {
+    els.colorCustom.value = value;
+    syncColorDraft();
+  };
+  for(const swatch of swatches) swatch.addEventListener('click', () => chooseColor(swatch.dataset.color));
+  colorNone.addEventListener('click', () => chooseColor(''));
+  colorCancel.addEventListener('click', () => finishColorDraft());
+  els.dlgColor.addEventListener('cancel', event => {
+    event.preventDefault();
+    finishColorDraft();
+  });
+  els.colorCustom.addEventListener('input', syncColorDraft);
+  els.formColor.addEventListener('submit', event => {
+    event.preventDefault();
+    const color = normalizeColorDraft(els.colorCustom.value);
+    if(color === undefined){
+      colorError.textContent = t('app.dialogs.color.invalid');
+      els.colorCustom.setAttribute('aria-invalid','true');
+      els.colorCustom.focus();
+    }else{
+      finishColorDraft(color);
+    }
+  });
 
   bindAssigneePicker();
 
@@ -692,11 +714,13 @@ function bindUI(){
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
-  const renameCard = el('btnEditCardTitle');
-  renameCard.addEventListener('click', () => {
-    els.cvTitle.hidden = !els.cvTitle.hidden;
-    renameCard.setAttribute('aria-expanded', String(!els.cvTitle.hidden));
-    if(!els.cvTitle.hidden){ els.cvTitle.focus(); els.cvTitle.select(); }
+  el('btnEditCardTitle').addEventListener('click', () => setCardTitleEditing(els.cvTitle.hidden));
+  bindActivation(el('dlgCardViewHeading'), () => setCardTitleEditing(true));
+  els.cvTitle.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && !e.isComposing && !e.repeat){
+      e.preventDefault();
+      els.btnSaveCardView.click();
+    }
   });
   els.cvTitle.addEventListener('input', () => {
     el('dlgCardViewHeading').textContent = els.cvTitle.value.trim() || state.currentCard?.title || t('app.dialogs.card.edit');
@@ -1220,7 +1244,8 @@ function buildContextMenuItems(e){
     const c = (state.cards.get(listId) || []).find(x => x.id === id);
     if(!c) return [];
     return [
-      { label: (typeof t==='function'? t('app.ctx.open_edit') : 'Открыть/Редактировать'), action: () => openCard(c) },
+      { label: t('app.ctx.open_card'), action: () => openCard(c) },
+      { label: t('app.dialogs.card.rename'), action: () => openCard(c, {editTitle:true}) },
       { label: (typeof t==='function'? t('app.ctx.duplicate_card') : 'Дубликат карточки'), action: async () => { await duplicateCard(id, listId); } },
       { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveCardPrompt(id, listId); } },
       { label: t('app.ctx.share'), action: () => shareCard(c) },
@@ -1471,25 +1496,31 @@ function selectDialog({ title, label, options }){
   });
 }
 
-// Color picker helper: returns string (e.g., #3b82f6), '' for none, or undefined if canceled
+function normalizeColorDraft(value){
+  const hex = String(value ?? '').trim();
+  if(!hex) return '';
+  if(/^#?[0-9a-f]{6}$/i.test(hex)) return '#' + hex.replace(/^#/, '');
+  return undefined;
+}
+
+let pendingColorDraft;
+function finishColorDraft(color){
+  const draft = pendingColorDraft;
+  if(!draft) return;
+  // Settle before the next open: the native close event is queued asynchronously.
+  pendingColorDraft = null;
+  els.dlgColor.close(color === undefined ? 'cancel' : 'ok');
+  draft.resolve(color?.toLowerCase() === draft.original.toLowerCase() ? undefined : color);
+}
+
+// Return a color or the empty string for "No color". A cancel or unchanged color returns undefined.
 function pickColor(current){
-  return new Promise((resolve) => {
-    if(!els.dlgColor){ resolve(undefined); return; }
-  if('selected' in els.dlgColor.dataset){ delete els.dlgColor.dataset.selected; }
-    if(els.colorCustom){
-      els.colorCustom.value = (current && /^#([0-9a-f]{6})$/i.test(current)) ? current : '#3b82f6';
-      els.colorCustom.dispatchEvent(new Event('input',{bubbles:true}));
-    }
-    const onClose = () => {
-      els.dlgColor.removeEventListener('close', onClose);
-      const rv = els.dlgColor.returnValue;
-      if(rv !== 'ok'){ resolve(undefined); return; }
-      const sel = els.dlgColor.dataset.selected;
-      if(sel !== undefined){ resolve(sel); return; }
-      // If no swatch was clicked, use custom input value
-      resolve(els.colorCustom ? els.colorCustom.value : '');
-    };
-    els.dlgColor.addEventListener('close', onClose);
+  if(pendingColorDraft || !els.dlgColor || els.dlgColor.open) return Promise.resolve(undefined);
+  const original = normalizeColorDraft(current) ?? '';
+  els.colorCustom.value = original;
+  els.colorCustom.dispatchEvent(new Event('input',{bubbles:true}));
+  return new Promise(resolve => {
+    pendingColorDraft = {original, resolve};
     els.dlgColor.returnValue = '';
     els.dlgColor.showModal();
   });
@@ -1832,7 +1863,17 @@ function renderCard(c){
   return el;
 }
 
-async function openCard(c){
+function setCardTitleEditing(active){
+  els.cvTitle.hidden = !active;
+  el('btnEditCardTitle').setAttribute('aria-expanded', String(active));
+  if(active){
+    els.cvTitle.focus();
+    els.cvTitle.select();
+  }
+}
+
+async function openCard(c, {editTitle=false} = {}){
+  if(els.dlgCardView.open) return;
   state.currentCard = c;
   cardFiles.open(c.id);
   el('activeCardHistory').open = false;
@@ -1841,8 +1882,7 @@ async function openCard(c){
   setCardStamp('cvCreatedAt', c.created_at);
   setCardStamp('cvRequestedTime', c.requested_at);
   el('dlgCardViewHeading').textContent = c.title || t('app.dialogs.card.edit');
-  els.cvTitle.hidden = true;
-  el('btnEditCardTitle').setAttribute('aria-expanded', 'false');
+  setCardTitleEditing(false);
   setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';
   existingDescription(c.description || '', true);
@@ -1851,6 +1891,7 @@ async function openCard(c){
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
+  if(editTitle) setCardTitleEditing(true);
   cardReview.open(c.id, () => renderBoard(state.currentBoardId, {preserveOnError:true}));
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
@@ -2731,12 +2772,21 @@ function ensureCardDnDInitialized(){
   const root = els.lists;
   if(root.dataset.cardDnd) return;
   root.dataset.cardDnd = '1';
-  let active, gesture, point, frame, lastFrame, nestTarget;
+  let active, gesture, point, frame, lastFrame, nestTarget, boardTarget;
   const setNestTarget = card => {
     if(card === nestTarget) return;
     nestTarget?.classList.remove('nest-target');
     nestTarget = card;
     nestTarget?.classList.add('nest-target');
+  };
+  const boardRow = node => node?.closest?.('#boards .board-item');
+  const setBoardTarget = node => {
+    const row = boardRow(node);
+    const target = row && isActive() && Number(row.dataset.id) !== active.boardId ? row : null;
+    if(target === boardTarget) return;
+    boardTarget?.classList.remove('card-drop-target');
+    boardTarget = target;
+    boardTarget?.classList.add('card-drop-target');
   };
   const stopScroll = () => {
     cancelAnimationFrame(frame);
@@ -2748,6 +2798,7 @@ function ensureCardDnDInitialized(){
     active = gesture = point = null;
     stopScroll();
     setNestTarget(null);
+    setBoardTarget(null);
     root.classList.remove('card-dragging');
     old?.shield?.remove();
     if(pointerId != null && root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
@@ -2913,8 +2964,13 @@ function ensureCardDnDInitialized(){
     if(!local && active) finish();
     drop(id,targetAt(e.clientX,e.clientY));
   }, true);
+  document.addEventListener('dragenter', e => setBoardTarget(e.target), true);
   document.addEventListener('dragover', e => {
+    setBoardTarget(e.target);
     if(!root.contains(e.target)){ point = null; stopScroll(); setNestTarget(null); }
+  }, true);
+  els.boards.addEventListener('dragleave', e => {
+    if(boardTarget?.contains(e.target) && !boardTarget.contains(e.relatedTarget)) setBoardTarget(null);
   }, true);
   root.addEventListener('dragleave', e => {
     const box = root.getBoundingClientRect();
@@ -2933,7 +2989,7 @@ function ensureCardDnDInitialized(){
   };
   document.addEventListener('drop', e => {
     if(root.contains(e.target)) return;
-    if(dropOnBoard(e.target.closest?.('.board-item'))){
+    if(dropOnBoard(boardRow(e.target))){
       e.preventDefault(); e.stopPropagation();
     }else if(active || nestTarget) finish();
   }, true);
@@ -2952,12 +3008,13 @@ function ensureCardDnDInitialized(){
       blockDragClick();
       if(!start(gesture.card)){ finish(); return; }
     }
+    setBoardTarget(hitNode(e.clientX,e.clientY));
     move(e.clientX,e.clientY);
   });
   root.addEventListener('pointerup', e => {
     if(gesture?.id !== e.pointerId) return;
     if(!isActive()){ finish(); return; }
-    if(!dropOnBoard(hitNode(e.clientX,e.clientY)?.closest('.board-item')))
+    if(!dropOnBoard(boardRow(hitNode(e.clientX,e.clientY))))
       drop(active.id,targetAt(e.clientX,e.clientY));
   });
   for(const type of ['pointercancel','lostpointercapture']){

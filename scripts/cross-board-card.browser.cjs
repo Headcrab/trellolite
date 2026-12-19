@@ -53,13 +53,60 @@ const { chromium } = require('playwright');
     const load=async(p,b)=>{await p.goto('/?board='+b,{waitUntil:'domcontentloaded'});await p.locator('section.list').first().waitFor();};
     await load(page,src);await load(observer,src);
     await page.locator(card(root.id)).waitFor();await observer.locator(card(root.id)).waitFor();
-    const drag=async linger=>{
-      const a=await page.locator(card(root.id)+' > .title').boundingBox(), b=await page.locator(board(dst)+' .t').boundingBox();
-      const x=a.x+a.width/2,y=a.y+a.height/2, dx=b.x+b.width/2,dy=b.y+b.height/2;
+    const beginDrag=async()=>{
+      const a=await page.locator(card(root.id)+' > .title').boundingBox();
+      const x=a.x+a.width/2,y=a.y+a.height/2;
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+12,y,{steps:4});
-      await page.mouse.move(dx,dy,{steps:12});await page.mouse.move(dx+1,dy);
+    };
+    const over=async sel=>{
+      const b=await page.locator(sel).boundingBox(), x=b.x+b.width/2,y=b.y+b.height/2;
+      await page.mouse.move(x,y,{steps:12});await page.mouse.move(x+1,y);
+    };
+    const target=async id=>{
+      const actual=()=>page.locator('#boards .card-drop-target').evaluateAll(rows=>rows.map(r=>Number(r.dataset.id)));
+      const expected=id?[id]:[];
+      try {await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('#boards .card-drop-target')].map(r=>Number(r.dataset.id)))===JSON.stringify(expected),expected,{timeout:1200});}
+      catch(e){assert.deepEqual(await actual(),expected,'The destination row under the pointer must be the only highlighted row');}
+    };
+    const rowStyle=id=>page.locator(board(id)).evaluate(el=>{
+      const css=getComputedStyle(el), rect=el.getBoundingClientRect();
+      return {bg:css.backgroundColor,outline:css.outlineStyle,width:css.outlineWidth,color:css.outlineColor,box:[rect.x,rect.y,rect.width,rect.height]};
+    });
+    const assertVisible=async (id,idle)=>{
+      const highlighted=await rowStyle(id);
+      assert.equal(highlighted.outline,'solid');
+      assert.equal(highlighted.width,'2px');
+      assert.notEqual(highlighted.bg,idle.bg);
+      assert.deepEqual(highlighted.box,idle.box,'The highlight must not shift the drop target');
+    };
+    const idle=await rowStyle(dst);
+    await beginDrag();await over(board(dst)+' .t');await target(dst);await assertVisible(dst,idle);
+    // Moving between children of a row must keep its indication.
+    await over(board(dst)+' .ico');await target(dst);
+    await over(board(empty.id)+' .t');await target(empty.id);
+    await over(board(src)+' .t');await target(0); // dropping on the source is a no-op
+    await over(board(dst)+' .t');await target(dst);
+    await over('.topbar .brand');await target(0);
+    await over(board(dst)+' .t');await target(dst);
+    await page.keyboard.press('Escape');
+    await target(0);await page.mouse.up();
+    assert.equal(writes.length,0);
+
+    // Verify the same visual cue in Glass with the dark palette.
+    await page.evaluate(()=>{
+      localStorage.setItem('trellolite.material','glass');
+      localStorage.setItem('theme','dark');
+    });
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.locator(card(root.id)).waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-material'),'glass');
+    assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+    const glassIdle=await rowStyle(dst);
+    const drag=async linger=>{
+      await beginDrag();await over(board(dst)+' .t');await target(dst);await assertVisible(dst,glassIdle);
       if(linger) await page.waitForTimeout(650); // exceeds the former hover-navigation delay
-      await page.mouse.up();
+      if(linger && process.env.TL_MOVE_SHOTS) await page.screenshot({path:process.env.TL_MOVE_SHOTS+'/tl231-target-glass.png'});
+      await target(dst);await page.mouse.up();await target(0);
     };
     await drag(true);
     try {await box.waitFor({timeout:2500});}
@@ -83,7 +130,7 @@ const { chromium } = require('playwright');
     assert.ok(after.events.some(x=>x.kind==='import' && x.from_board_id===src && x.to_board_id===dst && x.from_list_id===from && x.to_list_id===extra.id));
     assert.ok(before.events.every(old=>after.events.some(x=>x.id===old.id)));
     const ref=await get('card-refs/'+root.code);assert.equal(ref.board_id,dst);assert.equal(ref.id,r.id);
-    console.log('PASS desktop board drop, delayed hover, cancel, source SSE, subtree, assignment, deadline, comments, attachment, history and permanent code');
+    console.log('PASS board highlight (Classic/Glass, transition, exit, Escape, drop); desktop board drop, delayed hover, cancel, source SSE, subtree, assignment, deadline, comments, attachment, history and permanent code');
     const mobile=await browser.newContext({baseURL:origin,storageState:await ctx.storageState(),locale:'en',viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
     await mobile.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     mobile.setDefaultTimeout(5000);

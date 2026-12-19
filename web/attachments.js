@@ -175,7 +175,53 @@ window.cardFiles = (() => {
     if(c.draft?.preview)URL.revokeObjectURL(c.draft.preview);
     c.draft=null;renderDraft();
   }
+  let newFile, newPreview, newError='';
+  function renderNewFile(){
+    const thumb=byId('newCardFileThumb'), filename=byId('newCardFilename');
+    byId('newCardFileChip').hidden=!newFile;
+    thumb.hidden=!newPreview;
+    if(newPreview)thumb.src=newPreview;else thumb.removeAttribute('src');
+    filename.textContent=filename.title=newFile?.name||'';
+    const status=byId('newCardFileStatus');
+    status.classList.toggle('file-error',!!newError);status.textContent=newError;
+  }
+  function clearNewFile(){
+    if(newPreview)URL.revokeObjectURL(newPreview);
+    newFile=newPreview=undefined;newError='';
+    byId('newCardFile').value='';renderNewFile();
+  }
+  const newFileSelection=()=>({file:newFile,invalid:!!newError});
+  function bindNewFile(){
+    const input=byId('newCardFile');
+    byId('btnNewCardFile').addEventListener('click',()=>input.click());
+    input.addEventListener('change',()=>{
+      const file=input.files[0];input.value='';
+      if(!file)return;
+      clearNewFile();newFile=file;
+      if(file.size===0||file.size>max)newError=t('attachments.limit');
+      else if(['image/png','image/jpeg','image/gif','image/webp'].includes(file.type))newPreview=URL.createObjectURL(file);
+      renderNewFile();
+    });
+    byId('btnRemoveNewCardFile').addEventListener('click',()=>{
+      clearNewFile();byId('btnNewCardFile').focus();
+    });
+    byId('formCard').addEventListener('reset',clearNewFile);
+  }
+  async function createWithFile(attempt){
+    const form=fileBody(attempt.file);
+    form.set('card',JSON.stringify(attempt.payload));
+    const res=await fetch('/api/lists/'+attempt.listId+'/cards',{
+      method:'POST',credentials:'same-origin',headers:{'Idempotency-Key':attempt.key},body:form
+    });
+    if(res.ok)return;
+    const detail=await res.json().catch(()=>({}));
+    const err=res.status===400?Error(t('attachments.createInvalid')):
+      detail?.code==='request_conflict'?Error(t('attachments.createConflict')):uploadError(res);
+    err.rejected=res.status>=400&&res.status<500;
+    throw err;
+  }
   function bind(){
+    bindNewFile();
     const picker=byId('cvCommentFile');
     byId('btnCommentFile').addEventListener('click',()=>picker.click());
     picker.addEventListener('change',()=>{
@@ -206,5 +252,5 @@ window.cardFiles = (() => {
       }
     });
   }
-  return {open,close,bind,refresh,composer,commit,committed,commentError,sending,discard};
+  return {open,close,bind,refresh,composer,commit,committed,commentError,sending,discard,newFileSelection,createWithFile,clearNewFile};
 })();

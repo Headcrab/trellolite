@@ -216,7 +216,8 @@ html[data-material="glass"] #boardNav .scope-toggle{
   color:var(--accent); background:color-mix(in srgb,var(--accent) 18%,var(--panel));
 }
 #app .btn.icon.add-action svg{ width:18px; height:18px; fill:currentColor; stroke:none }
-#boards .board-item.dragging{ outline:2px solid var(--accent); outline-offset:-2px }
+#boards .board-item:is(.dragging,.card-drop-target){ outline:2px solid var(--accent); outline-offset:-2px }
+#boards .board-item.card-drop-target{ background:color-mix(in srgb,var(--accent) 18%,var(--panel)) }
 .boards .board-item.dragging{ opacity:.7; }
 .card{
   /* An uncolored subtask must not inherit its list or parent color. */
@@ -647,9 +648,10 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 .list header h3[contenteditable="true"]:focus{outline:none; box-shadow:inset 0 -2px 0 var(--accent);}
 
 /* Color picker dialog */
-#dlgColor .color-grid{display:grid; grid-template-columns:repeat(9, 1fr); gap:8px; margin:8px 0 12px}
+#dlgColor .color-grid{display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px; margin:8px 0 12px}
 #dlgColor .swatch{width:100%; aspect-ratio:1/1; border-radius:10px; border:1px solid var(--border); background:var(--c, transparent); position:relative}
-#dlgColor .swatch[data-color=""]{background:repeating-conic-gradient(from 45deg, transparent 0 10px, rgba(127,127,127,.2) 10px 20px)}
+#dlgColor :is(.swatch,#colorNone)[aria-pressed="true"]{outline:2px solid var(--accent); outline-offset:2px}
+@media (max-width:440px){ #dlgColor .color-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
 
 /* Date-time picker dialog */
 #dlgDateTime .dt-header{display:flex; align-items:center; gap:8px; margin:6px 0 8px}
