@@ -553,14 +553,14 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 
 /* Card view & create dialog: стабильная ширина, без рывков; контент прокручивается */
 #dlgCardView, #dlgCard{ width:min(680px, calc(100vw - 24px)); min-width:0; max-width:none; max-height:calc(100dvh - 24px) }
-/* Keep the original whole-dialog scroll for ordinary viewing and creation. */
-#dlgCardView, #dlgCard{ overflow:auto; scroll-padding:6px }
+/* The create dialog keeps its existing layout. */
+#dlgCard{ overflow:auto; scroll-padding:6px }
 #dlgCardView .dialog-body, #dlgCard .dialog-body{
   max-width:100%;
   overflow-wrap:anywhere;
 }
-/* In edit mode the title and actions flank a dedicated scrollport. */
-#dlgCardView[open][data-editing]{
+/* Viewing and editing share the same scrollport between the title and actions. */
+#dlgCardView[open]{
   display:flex;
   flex-direction:column;
   --card-editor-gap:12px;
@@ -573,15 +573,15 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   max-height:calc(min(100dvh, var(--card-viewport-height, 100dvh)) - 2 * var(--card-editor-gap));
   overflow:clip;
 }
-#dlgCardView[data-editing] > .dialog-body{ display:flex; flex-direction:column; min-height:0 }
-#dlgCardView[data-editing] :is(.card-view-heading,.card-view-actions){ flex:none }
-#dlgCardView[data-editing] #dlgCardViewHeading{
+#dlgCardView > .dialog-body{ display:flex; flex-direction:column; min-height:0 }
+#dlgCardView :is(.card-view-heading,.card-view-actions){ flex:none }
+#dlgCardView #dlgCardViewHeading{
   display:-webkit-box;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:2;
   overflow:hidden;
 }
-#dlgCardView[data-editing] .card-view-scroll{
+#dlgCardView .card-view-scroll{
   min-height:0;
   padding:4px;
   margin:-4px;
@@ -589,10 +589,10 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   overscroll-behavior:contain;
   scroll-padding:6px;
 }
-/* The two adjoining margins collapse in view mode, but not in the flex layout. */
-#dlgCardView[data-editing] .card-view-scroll > .md-field{ margin-top:0 }
-#dlgCardView[data-editing] .card-view-actions{ flex-wrap:wrap }
-#dlgCardView[open][data-editing][data-compact-editor]{
+/* The heading already supplies the gap above the description. */
+#dlgCardView .card-view-scroll > .md-field{ margin-top:0 }
+#dlgCardView .card-view-actions{ flex-wrap:wrap }
+#dlgCardView[open][data-compact-editor]{
   --card-editor-gap:6px;
   padding:8px;
 }
@@ -623,11 +623,11 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   min-width:0; min-height:40px; padding:6px 9px; overflow-wrap:anywhere;
 }
 @media (max-height:400px){
-  #dlgCardView[data-editing]{ padding:12px }
+  #dlgCardView{ padding:12px }
 }
 @media (pointer:coarse){
-  #dlgCardView[data-editing] :is(#cvTitle,#cvDescription,#cvCommentText){ font-size:16px }
-  #dlgCardView[data-editing] #cvCommentText{ line-height:21px }
+  #dlgCardView :is(#cvTitle,#cvDescription,#cvCommentText){ font-size:16px }
+  #dlgCardView #cvCommentText{ line-height:21px }
 }
 /* Keep the control in the same place in both modes. The header is
    separate from the label so the info area never activates the input. */

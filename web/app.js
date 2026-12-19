@@ -616,10 +616,14 @@ function bindUI(){
     }
   });
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
-  for(const field of [els.cvTitle, els.cvDescription]) field.addEventListener('input', syncCardEditLayout);
-  els.cvAssignee.addEventListener('change', syncCardEditLayout);
-  el('cvCardBody').addEventListener('focusin', () => requestAnimationFrame(keepCardEditFocusVisible));
-  for(const event of ['resize','scroll']) window.visualViewport?.addEventListener(event, syncCardEditViewport);
+  for(const field of [els.cvTitle, els.cvDescription]) field.addEventListener('input', syncCardEditActions);
+  els.cvAssignee.addEventListener('change', syncCardEditActions);
+  el('cvCardBody').addEventListener('focusin', () => requestAnimationFrame(keepCardFieldVisible));
+  if(window.visualViewport){
+    for(const event of ['resize','scroll']) window.visualViewport.addEventListener(event, syncCardViewport);
+  }else{
+    window.addEventListener('resize', syncCardViewport);
+  }
   els.btnSaveCardView.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
     const payload = {};
@@ -716,7 +720,7 @@ function bindUI(){
       const iso = await openDateTimePicker(inputEl.dataset.iso || '');
       if(iso !== undefined){
         setCardDate(inputEl, iso);
-        if(inputEl === els.cvDueAt) syncCardEditLayout();
+        if(inputEl === els.cvDueAt) syncCardEditActions();
       }
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
@@ -1927,7 +1931,7 @@ function renderCard(c){
   return el;
 }
 
-function setCompactCardEditor(compact){
+function setCompactCardDialog(compact){
   const dialog = els.dlgCardView;
   if(dialog.hasAttribute('data-compact-editor') === compact) return;
   dialog.toggleAttribute('data-compact-editor', compact);
@@ -1944,9 +1948,9 @@ function setCompactCardEditor(compact){
   if(dialog.open && (refs.contains(focused) || focused === archive)) focused.focus({preventScroll:true});
 }
 
-function syncCardEditViewport(){
+function syncCardViewport(){
   const dialog = els.dlgCardView;
-  if(!dialog.open || !dialog.hasAttribute('data-editing')) return;
+  if(!dialog.open) return;
   const viewport = window.visualViewport;
   // A soft keyboard can resize only the visual viewport; pinch zoom can also
   // change its width or origin. Match physical viewport coordinates at any scale.
@@ -1956,14 +1960,13 @@ function syncCardEditViewport(){
   dialog.style.setProperty('--card-viewport-height', height + 'px');
   dialog.style.setProperty('--card-viewport-left', Math.max(0, viewport?.offsetLeft || 0) + 'px');
   dialog.style.setProperty('--card-viewport-top', Math.max(0, viewport?.offsetTop || 0) + 'px');
-  setCompactCardEditor(height < 250 || width < 320);
-  keepCardEditFocusVisible();
+  setCompactCardDialog(height < 250 || width < 320);
+  keepCardFieldVisible();
 }
 
-function keepCardEditFocusVisible(){
+function keepCardFieldVisible(){
   const dialog = els.dlgCardView, body = el('cvCardBody'), field = document.activeElement;
-  if(!dialog.open || !dialog.hasAttribute('data-editing') ||
-      !body.contains(field) || !field.matches('textarea,input:not([readonly])')) return;
+  if(!dialog.open || !body.contains(field) || !field.matches('textarea,input:not([readonly])')) return;
   const bounds = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
   const gap = 4;
   if(rect.top < bounds.top || (rect.bottom > bounds.bottom && rect.height > bounds.height - 2 * gap)){
@@ -1973,21 +1976,7 @@ function keepCardEditFocusVisible(){
   }
 }
 
-function showCardEditLayout(editing){
-  const dialog = els.dlgCardView, body = el('cvCardBody');
-  const old = dialog.hasAttribute('data-editing');
-  if(editing !== old){
-    const position = (old ? body : dialog).scrollTop;
-    dialog.toggleAttribute('data-editing', editing);
-    if(editing){
-      body.tabIndex = 0;
-      syncCardEditViewport();
-    }else{
-      setCompactCardEditor(false);
-      body.removeAttribute('tabindex');
-    }
-    (editing ? body : dialog).scrollTop = position;
-  }
+function setCardEditActions(editing){
   const key = editing ? 'app.dialogs.cancel' : 'app.dialogs.close';
   if(els.btnCloseCardView.dataset.t !== key){
     els.btnCloseCardView.dataset.t = key;
@@ -1995,10 +1984,10 @@ function showCardEditLayout(editing){
   }
 }
 
-function syncCardEditLayout(){
+function syncCardEditActions(){
   const card = state.currentCard;
   if(!els.dlgCardView.open || !card) return;
-  showCardEditLayout(!els.cvTitle.hidden || !els.cvDescription.hidden ||
+  setCardEditActions(!els.cvTitle.hidden || !els.cvDescription.hidden ||
     els.cvTitle.value.trim() !== (card.title || '').trim() ||
     els.cvDescription.value !== (card.description || '').replace(/\r\n?/g, '\n') ||
     els.cvDueAt.dataset.iso !== els.cvDueAt.dataset.original ||
@@ -2008,7 +1997,7 @@ function syncCardEditLayout(){
 function setCardTitleEditing(active){
   els.cvTitle.hidden = !active;
   el('btnEditCardTitle').setAttribute('aria-expanded', String(active));
-  syncCardEditLayout();
+  syncCardEditActions();
   if(active){
     els.cvTitle.focus();
     els.cvTitle.select();
@@ -2033,9 +2022,10 @@ async function openCard(c, {editTitle=false} = {}){
   els.cvComments.innerHTML = '';
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
-  showCardEditLayout(false);
+  setCardEditActions(false);
   els.dlgCardView.showModal();
-  els.dlgCardView.scrollTop = el('cvCardBody').scrollTop = 0;
+  syncCardViewport();
+  el('cvCardBody').scrollTop = 0;
   if(editTitle) setCardTitleEditing(true);
   cardReview.open(c.id, () => renderBoard(state.currentBoardId, {preserveOnError:true}));
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
@@ -2361,7 +2351,7 @@ function bindDescriptionEditor(input, toggleId){
     const [current, next] = input.hidden ? [preview, input] : [input, preview];
     next.style.height = current.style.height;
     setMode(!input.hidden);
-    if(input === els.cvDescription) syncCardEditLayout();
+    if(input === els.cvDescription) syncCardEditActions();
     if(!input.hidden) input.focus({preventScroll: input !== els.cvDescription});
   });
   return (text, viewing) => {
@@ -2382,8 +2372,8 @@ function setupMarkdownGuide(bar, dialog, id){
   info.setAttribute('aria-describedby', id);
   const hide = () => { tip.hidden = true; };
   const show = () => {
-    // In edit mode the tip must fit within the inner, not the outer scrollport.
-    const scrollport = dialog.hasAttribute('data-editing') ? el('cvCardBody') : dialog;
+    // The card details use an inner scrollport; the create dialog still scrolls itself.
+    const scrollport = bar.closest('.card-view-scroll') || dialog;
     const bounds = scrollport.getBoundingClientRect(), anchor = bar.getBoundingClientRect();
     const above = anchor.top - bounds.top, below = bounds.bottom - anchor.bottom;
     const flip = below < 240 && above > below;
