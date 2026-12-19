@@ -214,8 +214,15 @@ button.color-trigger:hover{ background:var(--hover) }
   border:0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; text-align:start}
 .list-sort-reset:hover{text-decoration:underline}
 .list.view-sorted .card, .list.view-sorted .card > .title{cursor:default}
-.ctx-menu [role=menuitemradio]{padding-inline-start:24px;position:relative}
-.ctx-menu [role=menuitemradio][aria-checked=true]::before{content:"✓";position:absolute;inset-inline-start:7px}
+/* One compact icon row in the column menu, with readable labels on touch. */
+.ctx-menu ul.has-sort{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ctx-menu ul.has-sort > li{grid-column:1 / -1}
+.ctx-menu ul.has-sort > li.sort-caption{font-size:12px;color:var(--muted);padding:2px 8px 4px;cursor:default;background:none}
+.ctx-menu ul.has-sort > [data-sort-mode]{grid-column:auto;display:grid;justify-items:center;align-content:center;
+  min-width:44px;min-height:44px;gap:2px;margin:0 1px;padding:3px;font-size:12px;line-height:1.2;border:1px solid transparent}
+.ctx-menu [data-sort-mode] svg{width:18px;height:18px}
+.ctx-menu ul.has-sort > [aria-checked=true]{border-color:var(--accent);color:var(--accent)}
+.ctx-menu ul.has-sort > [data-sort-mode]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 
 /* All three creation actions use the same glyph, shape and interaction states. */
 .boards-header .btn{ white-space:nowrap }
