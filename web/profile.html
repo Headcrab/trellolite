@@ -8,16 +8,17 @@
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css">
-  <link rel="stylesheet" href="/web/settings.css?v=3">
+  <link rel="stylesheet" href="/web/settings.css?v=4">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/settings-nav.js?v=1" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
-    <a href="/web/settings.html" id="profileBack" class="btn"><span aria-hidden="true">← </span><span data-t="profile.back_settings">К настройкам</span></a>
+    <a href="/" class="brand" data-settings-link><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a href="/web/settings.html" id="profileBack" class="btn" data-settings-link><span aria-hidden="true">← </span><span data-t="profile.back_settings">К настройкам</span></a>
   </header>
   <main>
     <h1 data-t="profile.title">Профиль</h1>
@@ -69,7 +70,7 @@
         if (u.is_admin && params.get('from') === 'admin') {
           const tab = params.get('tab');
           const back = document.getElementById('profileBack');
-          back.href = '/web/admin.html#' + (['users','groups','settings'].includes(tab) ? tab : 'users');
+          back.href = settingsNav.link('/web/admin.html#' + (['users','groups','settings'].includes(tab) ? tab : 'users'));
           back.lastElementChild.textContent = t('profile.back_admin');
           back.lastElementChild.dataset.t = 'profile.back_admin';
         }

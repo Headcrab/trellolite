@@ -152,7 +152,7 @@ function switchTab(tabName) {
   $(`${tabName}Tab`).classList.add('active');
   
   adminState.currentTab = tabName;
-  $('adminUserName').href = '/web/profile.html?from=admin&tab=' + tabName;
+  $('adminUserName').href = settingsNav.link('/web/profile.html?from=admin&tab=' + tabName);
   
   // Load data for the tab
   switch (tabName) {

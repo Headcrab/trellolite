@@ -78,39 +78,42 @@
       const {user} = await (await request('/api/auth/me')).json();
       if (!user) return location.replace('/web/login.html');
       await ready;
-      const lang = $('langSelect');
-      const initial = user.lang || saved('lang');
-      let current = ['ru', 'en'].includes(initial) ? initial : 'auto';
-      if (user.lang && current !== saved('lang')) await i18n.setLang(current);
-      lang.value = current;
-      window.popupUI?.sync(lang);
-      lang.addEventListener('change', async () => {
-        const next = lang.value;
-        lang.disabled = true;
-        $('languageError').hidden = true;
-        try {
-          await request('/api/me', {
-            method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lang: next})
-          });
-          current = next;
-          await i18n.setLang(next);
-        } catch (error) {
-          lang.value = current;
-          $('languageError').textContent = t('app.errors.cant_save', {msg: error.message});
-          $('languageError').hidden = false;
-        } finally {
-          lang.disabled = false;
-        }
-      });
+      if (user.lang && ['ru','en','auto'].includes(user.lang) && user.lang !== saved('lang')) await i18n.setLang(user.lang);
+      if ($('settingsForm')) {
+        const lang = $('langSelect');
+        const initial = user.lang || saved('lang');
+        let current = ['ru', 'en'].includes(initial) ? initial : 'auto';
+        lang.value = current;
+        window.popupUI?.sync(lang);
+        lang.addEventListener('change', async () => {
+          const next = lang.value;
+          lang.disabled = true;
+          $('languageError').hidden = true;
+          try {
+            await request('/api/me', {
+              method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lang: next})
+            });
+            current = next;
+            await i18n.setLang(next);
+          } catch (error) {
+            lang.value = current;
+            $('languageError').textContent = t('app.errors.cant_save', {msg: error.message});
+            $('languageError').hidden = false;
+          } finally {
+            lang.disabled = false;
+          }
+        });
 
-      const theme = $('themeSelect');
-      applyTheme(saved('theme'));
-      theme.addEventListener('change', () => saveTheme(theme.value));
-      $('btnTheme').addEventListener('click', () => {
-        saveTheme(theme.options[(theme.selectedIndex + 1) % theme.length].value);
-      });
-      setupCardTitleStyle();
-      $('btnAdmin').hidden = user.is_admin !== true;
+        const theme = $('themeSelect');
+        applyTheme(saved('theme'));
+        theme.addEventListener('change', () => saveTheme(theme.value));
+        $('btnTheme').addEventListener('click', () => {
+          saveTheme(theme.options[(theme.selectedIndex + 1) % theme.length].value);
+        });
+        setupCardTitleStyle();
+      }
+      const admin = $('btnAdmin');
+      if (admin) admin.hidden = user.is_admin !== true;
       $('settingsStatus').hidden = true;
       $('settingsContent').hidden = false;
     } catch {

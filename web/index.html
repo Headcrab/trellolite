@@ -10,10 +10,11 @@
   <link rel="stylesheet" href="/web/styles.css?v=19">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=2">
+  <link rel="stylesheet" href="/web/attachments.css?v=3">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/settings-nav.js?v=1" defer></script>
   <script src="/web/comment-author.js?v=2" defer></script>
   <link rel="stylesheet" href="/web/card-search.css?v=1">
   <script src="/web/card-search.js?v=1" defer></script>
@@ -230,11 +231,19 @@
         </div>
       </div>
       <section class="attachment-block" aria-labelledby="cvFilesTitle">
-        <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
-        <label class="attachment-picker"><span data-t="attachments.add">Прикрепить файл к карточке</span>
-          <input type="file" id="cvCardFile" aria-describedby="cvFileLimit">
-        </label>
-        <small id="cvFileLimit" data-t="attachments.hint">До 8 МиБ на файл</small>
+        <div class="card-attachment-picker">
+          <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
+          <input type="file" id="cvCardFile" hidden>
+          <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
+            <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
+          </button>
+          <div id="cvCardFileChip" class="attachment-chip" hidden>
+            <img id="cvCardFileThumb" alt="" hidden>
+            <bdi id="cvCardFilename"></bdi>
+          </div>
+          <small id="cvFileLimit" class="field-name-hidden" data-t="attachments.hint">До 8 МиБ на файл</small>
+        </div>
+        <small id="cvCardFileStatus" class="attachment-status" role="status"></small>
         <div id="cvFiles" class="attachment-items"></div>
         <small id="cvFileStatus" role="status"></small>
       </section>
@@ -245,8 +254,8 @@
           <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
           <div class="comment-tools">
             <input type="file" id="cvCommentFile" hidden>
-            <button type="button" id="btnCommentFile" class="btn icon" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m7 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-5 12 7-7"/></svg>
+            <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
+              <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
             </button>
             <div id="cvCommentChip" class="attachment-chip" hidden>
               <img id="cvCommentThumb" alt="" hidden>
@@ -255,7 +264,7 @@
             </div>
             <button type="button" id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
           </div>
-          <small id="cvCommentFileStatus" class="comment-file-status" role="status"></small>
+          <small id="cvCommentFileStatus" class="attachment-status" role="status"></small>
         </div>
       </section>
       <details id="activeCardHistory">
@@ -451,6 +460,9 @@
     <symbol id="i-plus" viewBox="0 0 24 24" fill="currentColor">
       <path d="M11 11V5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6Z"/>
     </symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="m7 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-5 12 7-7"/>
+    </symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="currentColor">
       <path d="M3 17.25V21h3.75L19.81 7.94l-3.75-3.75L3 17.25Zm18.71-11.04a1.003 1.003 0 0 0 0-1.42l-2.5-2.5a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.99-1.66Z"/>
     </symbol>
@@ -507,11 +519,11 @@
   </svg>
 
   <script src="/web/card-review.js?v=1" defer></script>
-  <script src="/web/attachments.js?v=2" defer></script>
+  <script src="/web/attachments.js?v=3" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=28" defer></script>
+  <script src="/web/app.js?v=29" defer></script>
 </body>
 </html>
