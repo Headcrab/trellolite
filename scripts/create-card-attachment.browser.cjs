@@ -1,0 +1,84 @@
+// Invoked by TestCreateCardWithAttachment. Never accepts a non-fixture origin.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const [base,board]=process.argv.slice(2);
+assert.equal(new URL(base).hostname,'127.0.0.1');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVQAAAABJRU5ErkJggg==','base64');
+async function run(browser,width){
+  const page=await browser.newPage({viewport:{width,height:810},locale:'ru',hasTouch:width<500});
+  page.setDefaultTimeout(7000);
+  const $=s=>page.locator(s), keys=[], errors=[];
+  await page.context().addCookies([{url:base,name:'trellolite_sess',value:process.env.TL_FILE_FIXTURE_SESSION}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  const isCreate=r=>r.method()==='POST'&&/\/api\/lists\/\d+\/cards$/.test(new URL(r.url()).pathname);
+  page.on('request',r=>{if(isCreate(r))keys.push(r.headers()['idempotency-key']);});
+  const go=()=>page.goto(base+'/?board='+board);
+  const form=$('#formCard'), dialog=$('#dlgCard'), title=$('#cardTitle'), attach=$('#btnNewCardFile'), save=form.locator('button[type=submit]');
+  const open=async()=>{await $('.btn-add-card').first().press('Enter');await dialog.waitFor();};
+  const choose=async(name,mimeType,buffer)=>{
+    const chooser=page.waitForEvent('filechooser');
+    if(width===390)await attach.tap();else await attach.press('Enter');
+    await (await chooser).setFiles({name,mimeType,buffer});
+  };
+  const pngName='образец-'+width+'.png', cardTitle='Новая с файлом '+width;
+  async function pendingThumb(){
+    await page.waitForFunction(()=>document.querySelector('#newCardFileThumb')?.naturalWidth===1);
+    assert.match(await $('#newCardFileThumb').getAttribute('src'),/^blob:/);
+    assert.equal(await $('#newCardFilename').innerText(),pngName);
+  }
+  try{
+    await go();await open();
+    assert.ok(await $('#newCardFile').isHidden());
+    assert.equal(await attach.locator('use').getAttribute('href'),await $('#btnCardFile use').getAttribute('href'));
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await title.fill('Не создавать '+width);
+    await choose(pngName,'image/png',png);await pendingThumb();
+    assert.equal(keys.length,0,'selecting a file must stay local');
+    await $('#btnRemoveNewCardFile').press('Enter');assert.ok(await $('#newCardFileChip').isHidden());
+    if(width===320){
+      await choose('too-large.txt','text/plain',Buffer.alloc(8*1024*1024+1));
+      await page.waitForFunction(()=>document.getElementById('newCardFileStatus').textContent.includes('8 МиБ'));
+      await save.press('Enter');assert.equal(keys.length,0);
+      await $('#btnRemoveNewCardFile').press('Enter');
+    }
+    await choose(pngName,'image/png',png);await pendingThumb();
+    if(width===390)await title.press('Escape');else await $('#btnCancelCardDialog').press('Enter');
+    await dialog.waitFor({state:'hidden'});assert.equal(keys.length,0,'cancel must not create a file or card');
+    assert.equal(await page.getByText('Не создавать '+width,{exact:true}).count(),0);
+    await open();assert.ok(await $('#newCardFileChip').isHidden());
+    await title.fill(cardTitle);
+    if(width===1280){
+      await choose('bad.png','image/png',Buffer.from('not an image'));
+      const [response]=await Promise.all([page.waitForResponse(r=>isCreate(r.request())),save.press('Enter')]);
+      assert.equal(response.status(),415);
+      await page.waitForFunction(()=>document.getElementById('cardFormStatus').textContent.includes('не поддерживается'));
+      assert.ok(await dialog.isVisible());
+    }
+    await choose(pngName,'image/png',png);await pendingThumb();
+    let lost=false;
+    await page.route('**/api/lists/*/cards',async route=>{
+      if(!isCreate(route.request())||lost)return route.continue();
+      lost=true;
+      const result=await route.fetch();
+      assert.equal(result.status(),201,'server created both before response was lost');
+      return route.abort('failed');
+    });
+    await save.evaluate(el=>{el.click();el.click()});
+    await page.waitForFunction(()=>document.getElementById('cardFormStatus').textContent.includes('Повтор'));
+    assert.ok(await title.evaluate(el=>!!el.closest('[inert]')));
+    const [replay]=await Promise.all([page.waitForResponse(r=>isCreate(r.request())&&r.status()===204),save.press('Enter')]);
+    assert.equal(replay.headers()['idempotency-replayed'],'true');
+    assert.equal(keys.at(-1),keys.at(-2));assert.ok(keys.at(-1));
+    assert.equal(keys.length,width===1280?3:2,'double click must not post twice');
+    await dialog.waitFor({state:'hidden'});
+    await go();const created=$('.card > .title').filter({hasText:cardTitle});
+    await created.waitFor();assert.equal(await created.count(),1);
+    await created.press('Enter');await $('#dlgCardView[open]').waitFor();
+    const file=$('#cvFiles').getByRole('link',{name:pngName,exact:true});await file.waitFor();
+    assert.deepEqual(await (await page.request.get(new URL(await file.getAttribute('href'),base).href)).body(),png);
+    assert.deepEqual(errors,[]);
+    console.log('PASS new card attachment',width,'local thumbnail, removal/cancel, confirm-safe retry and private file read-back');
+  }finally{await page.close();}
+}
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN,args:['--disable-dev-shm-usage']});
+try{for(const width of [320,390,1280])await run(browser,width);}finally{await browser.close();}})().catch(err=>{console.error(err);process.exitCode=1;});

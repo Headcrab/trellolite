@@ -112,6 +112,7 @@ async function test(browser,width,height,lang,glass,touch){
     await twice(B+' .ico');
     await $('#dlgColor[open]').waitFor();
     await click('.swatch[data-color="#ef4444"]');
+    await click('#formColor [value=ok]');
     await page.waitForFunction(s=>document.querySelector(s)?.style.getPropertyValue('--clr')==='#ef4444',B);
     assert.equal(await $('#boardTitle').textContent(),a.title);
     const boardOrder=async (from,to,part,down)=>{
@@ -162,6 +163,7 @@ async function test(browser,width,height,lang,glass,touch){
     await twice(Q+' .list-dot');
     await $('#dlgColor[open]').waitFor();
     await click('.swatch[data-color="#ef4444"]');
+    await click('#formColor [value=ok]');
     await page.waitForFunction(s=>document.querySelector(s)?.style.getPropertyValue('--clr')==='#ef4444',Q);
     await renamedColumn.waitForElementState('hidden');
     await settle();

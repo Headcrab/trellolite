@@ -428,6 +428,15 @@ func (s *Store) createCard(ctx context.Context, listID int64, title, description
 		return Card{}, err
 	}
 	defer tx.Rollback()
+	out, err := createCardTx(ctx, tx, listID, title, description, isMD, parentID, bid, input, due)
+	if err != nil {
+		return out, err
+	}
+	return out, tx.Commit()
+}
+
+func createCardTx(ctx context.Context, tx *sql.Tx, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time) (Card, error) {
+	var err error
 	if err = setHumanHistory(ctx, tx); err != nil {
 		return Card{}, err
 	}
@@ -451,7 +460,7 @@ func (s *Store) createCard(ctx context.Context, listID int64, title, description
 			return Card{}, err
 		}
 	}
-	return out, tx.Commit()
+	return out, nil
 }
 
 func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64, due *time.Time) (Card, error) {
