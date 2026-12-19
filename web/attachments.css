@@ -9,3 +9,17 @@
 .attachment-row img,.attachment-row video {display:block;max-width:100%;max-height:45vh;object-fit:contain;margin-top:.4rem;}
 .attachment-row audio {display:block;width:min(100%,25rem);}
 #cvFileStatus:empty {display:none;}
+
+.add-comment { display:grid; gap:.3rem; min-width:0; }
+.add-comment textarea { width:100%; min-height:44px; }
+.add-comment .comment-tools { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.35rem; min-width:0; }
+.comment-tools #btnAddComment { grid-column:3; justify-self:end; }
+.comment-tools .btn.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; }
+.comment-tools .btn.icon:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.attachment-chip { display:flex; align-items:center; gap:.3rem; min-width:0; }
+.attachment-chip bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.attachment-chip img { width:28px; height:28px; object-fit:cover; border-radius:4px; flex:none; }
+.comment-tools [hidden] { display:none; }
+.comment-file-status { display:block; color:var(--muted); margin-top:.2rem; }
+.comment-file-status:empty { display:none; }
+.comment-file-status.file-error { color:var(--danger); }
