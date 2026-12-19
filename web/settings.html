@@ -9,7 +9,7 @@
   <script src="/web/material.js?v=2"></script>
   <script src="/web/settings.js?v=1"></script>
   <link rel="stylesheet" href="/web/styles.css">
-  <link rel="stylesheet" href="/web/settings.css?v=1">
+  <link rel="stylesheet" href="/web/settings.css?v=2">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
@@ -25,7 +25,8 @@
     <p id="settingsStatus" class="muted" role="status" data-t="settings.loading">Загрузка…</p>
     <a id="settingsRetry" href="/web/settings.html" class="btn" data-t="agents.retry" hidden>Обновить</a>
     <div id="settingsContent" hidden>
-      <nav class="panel" aria-labelledby="pageTitle">
+      <nav class="panel" aria-labelledby="settingsSections">
+        <h2 id="settingsSections" data-t="profile.sections">Разделы</h2>
         <a id="miProfile" href="/web/profile.html">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
           <span data-t="app.menu.profile">Профиль</span>
@@ -39,7 +40,8 @@
           <span data-t="app.menu.admin">Администрирование</span>
         </a>
       </nav>
-      <div id="settingsForm" class="form panel">
+      <section id="settingsForm" class="form panel" aria-labelledby="settingsAppearance">
+        <h2 id="settingsAppearance" data-t="profile.interface">Параметры интерфейса</h2>
         <div class="field">
           <label for="themeSelect" data-t="settings.theme.title">Тема</label>
           <div class="theme-controls">
@@ -75,7 +77,7 @@
           </select>
           <small id="languageError" role="alert" hidden></small>
         </div>
-      </div>
+      </section>
     </div>
   </main>
 </body>

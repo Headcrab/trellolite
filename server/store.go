@@ -844,7 +844,12 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
 	expires := time.Now().Add(ttl)
-	_, err := s.db.ExecContext(ctx, `insert into sessions(user_id, token, expires_at) values($1,$2,$3)`, userID, token, expires)
+	// All human sign-ins (password, GitHub and Google) issue a session here.
+	// Write both records atomically, preserving the newest concurrent login.
+	_, err := s.db.ExecContext(ctx, `with issued as (
+		insert into sessions(user_id, token, expires_at) values($1,$2,$3) returning user_id, created_at
+	) update users u set last_login_at=greatest(u.last_login_at, issued.created_at)
+	  from issued where u.id=issued.user_id`, userID, token, expires)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -1694,6 +1699,8 @@ create table if not exists users(
 alter table users add column if not exists email_verified boolean not null default false;
 -- ensure per-user language exists
 alter table users add column if not exists lang text;
+-- Unknown for accounts without a recorded successful login.
+alter table users add column if not exists last_login_at timestamptz;
 
 create table if not exists oauth_accounts(
 		id bigserial primary key,

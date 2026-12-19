@@ -522,6 +522,8 @@
     }
   },
   "profile": {
+    "account": "Account", "font_size": "Size", "font": "Font", "system_font": "System default",
+    "back_settings": "Back to settings", "back_admin": "Back to administration", "sections": "Sections", "interface": "Interface preferences",
     "card_title_appearance": "Card title style",
     "card_title_appearance_hint": "Size and font are saved in this browser.",
     "title": "Profile",
@@ -618,7 +620,8 @@
       "manage": "User management",
       "search": "Search by email or name...",
       "create": "Create user",
-      "table": {"id": "ID", "name": "Name", "email": "Email", "created": "Created", "admin": "Admin", "emailv": "Email", "actions": "Actions"},
+      "unknown_login": "No data",
+      "table": {"last_login": "Last login", "id": "ID", "name": "Name", "email": "Email", "created": "Created", "admin": "Admin", "emailv": "Email", "actions": "Actions"},
       "loading": "Loading...",
       "not_found": "No users found",
       "yes": "Yes", "no": "No", "verified": "Verified", "not_verified": "Not verified",

@@ -504,6 +504,8 @@
     }
   },
   "profile": {
+    "account": "Учётная запись", "font_size": "Размер", "font": "Шрифт", "system_font": "Системный",
+    "back_settings": "К настройкам", "back_admin": "В администрирование", "sections": "Разделы", "interface": "Параметры интерфейса",
     "card_title_appearance": "Вид заголовка карточки",
     "card_title_appearance_hint": "Размер и шрифт сохраняются в этом браузере.",
     "title": "Профиль",
@@ -590,7 +592,8 @@
       "manage": "Управление пользователями",
       "search": "Поиск по email или имени...",
       "create": "Создать пользователя",
-      "table": {"id": "ID", "name": "Имя", "email": "Email", "created": "Создан", "admin": "Админ", "emailv": "Почта", "actions": "Действия"},
+      "unknown_login": "Нет данных",
+      "table": {"last_login": "Последний вход", "id": "ID", "name": "Имя", "email": "Email", "created": "Создан", "admin": "Админ", "emailv": "Почта", "actions": "Действия"},
       "loading": "Загрузка...",
       "not_found": "Пользователи не найдены",
       "yes": "Да", "no": "Нет", "verified": "Подтв.", "not_verified": "Не подтв.",

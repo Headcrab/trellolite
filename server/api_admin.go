@@ -114,7 +114,17 @@ func (a *api) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
-	items, err := a.store.ListUsers(r.Context(), q, limit)
+	field, dir := r.URL.Query().Get("sort"), r.URL.Query().Get("direction")
+	// Preserve the alphabetical lookup for clients without sorting controls.
+	if field == "" && dir == "" && strings.TrimSpace(q) != "" {
+		field, dir = "email", "asc"
+	}
+	order, ok := adminUserOrder(field, dir)
+	if !ok {
+		writeError(w, 400, "invalid sort")
+		return
+	}
+	items, err := a.store.listAdminUsers(r.Context(), q, limit, order)
 	if err != nil {
 		a.log.Error("admin list users", "err", err)
 		writeError(w, 500, "internal error")

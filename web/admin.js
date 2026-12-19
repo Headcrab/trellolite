@@ -1,9 +1,10 @@
 // Admin Panel JavaScript
 const adminApi = {
   // Users
-  async listUsers(q, limit) {
+  async listUsers(q, limit, sort, direction) {
     const p = new URLSearchParams();
     if (q) p.set('q', q);
+    if (sort) { p.set('sort',sort); p.set('direction',direction); }
     if (limit) p.set('limit', String(limit));
     return fetchJSON(`/api/admin/users${p.toString() ? ('?' + p.toString()) : ''}`);
   },
@@ -82,6 +83,7 @@ async function fetchJSON(url, opts = {}) {
 // Global state
 const adminState = {
   user: null,
+  sort: 'id', direction: 'desc', usersRequest: 0,
   users: [],
   groups: [],
   managedGroups: new Set(),
@@ -150,6 +152,7 @@ function switchTab(tabName) {
   $(`${tabName}Tab`).classList.add('active');
   
   adminState.currentTab = tabName;
+  $('adminUserName').href = '/web/profile.html?from=admin&tab=' + tabName;
   
   // Load data for the tab
   switch (tabName) {
@@ -166,24 +169,31 @@ function switchTab(tabName) {
 }
 
 // Users management
-async function loadUsers(query = '') {
+async function loadUsers() {
+  const request = ++adminState.usersRequest;
   try {
-    const users = await adminApi.listUsers(query, 100);
-    console.log('API response for users:', users);
-    adminState.users = Array.isArray(users) ? users : (users.users || []);
-    console.log('Parsed users:', adminState.users);
+    const users = await adminApi.listUsers($('userSearch').value.trim(), 100, adminState.sort, adminState.direction);
+    if (request !== adminState.usersRequest) return;
+    adminState.users = Array.isArray(users) ? users : [];
     renderUsers();
   } catch (err) {
-    console.error('Failed to load users:', err);
-  const txt = (window.t ? t('app.board.load_error') : 'Ошибка загрузки') + ': ' + err.message;
-  $('usersTableBody').innerHTML = `<tr><td colspan="7" class="loading">${txt}</td></tr>`;
+    if (request !== adminState.usersRequest) return;
+    adminState.users = [];
+    const txt = (window.t ? t('app.board.load_error') : 'Ошибка загрузки') + ': ' + err.message;
+    $('usersTableBody').innerHTML = `<tr><td colspan="8" class="loading">${escapeHtml(txt)}</td></tr>`;
   }
+}
+
+function formatLogin(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return t('admin.users.unknown_login');
+  return date.toLocaleString(i18n.lang, {dateStyle:'medium', timeStyle:'medium'});
 }
 
 function renderUsers() {
   const tbody = $('usersTableBody');
   if (!adminState.users.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="loading">${window.t ? t('admin.users.not_found') : 'Пользователи не найдены'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="loading">${window.t ? t('admin.users.not_found') : 'Пользователи не найдены'}</td></tr>`;
     return;
   }
   
@@ -193,6 +203,7 @@ function renderUsers() {
       <td>${escapeHtml(user.name)}</td>
       <td>${escapeHtml(user.email)}</td>
       <td>${formatDate(user.created_at)}</td>
+      <td>${formatLogin(user.last_login_at)}</td>
   <td><span class="status ${user.is_admin ? 'active' : 'inactive'}">${user.is_admin ? (window.t ? t('admin.users.yes') : 'Да') : (window.t ? t('admin.users.no') : 'Нет')}</span></td>
   <td><span class="status ${user.email_verified ? 'active' : 'inactive'}">${user.email_verified ? (window.t ? t('admin.users.verified') : 'Подтв.') : (window.t ? t('admin.users.not_verified') : 'Не подтв.')}</span></td>
       <td>
@@ -515,10 +526,11 @@ async function loadSettings() {
 // Search functionality
 let searchTimeout;
 function setupSearch() {
-  $('userSearch').addEventListener('input', (e) => {
+  $('userSearch').addEventListener('input', () => {
+    ++adminState.usersRequest;
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(() => {
-      loadUsers(e.target.value);
+      loadUsers();
     }, 300);
   });
   
@@ -545,11 +557,18 @@ function setupEventListeners() {
     });
   });
   
-  // Navigation
-  $('btnBackToApp').addEventListener('click', () => {
-    location.href = '/';
-  });
-  
+  $$('.user-sort').forEach(button => button.addEventListener('click', () => {
+    const field = button.dataset.sort;
+    adminState.direction = field === adminState.sort
+      ? (adminState.direction === 'asc' ? 'desc' : 'asc')
+      : (['last_login_at','created_at'].includes(field) ? 'desc' : 'asc');
+    adminState.sort = field;
+    $$('#usersTable th[aria-sort]').forEach(th => th.removeAttribute('aria-sort'));
+    button.closest('th').setAttribute('aria-sort', adminState.direction === 'asc' ? 'ascending' : 'descending');
+    clearTimeout(searchTimeout);
+    loadUsers();
+  }));
+
   $('btnAdminLogout').addEventListener('click', async () => {
     try {
       await adminApi.logout();
@@ -624,8 +643,9 @@ async function initAdmin() {
     // Setup event listeners
     setupEventListeners();
     
-    // Load initial data
-    switchTab('users');
+    await new Promise(resolve => i18n.onReady(resolve));
+    const tab = location.hash.slice(1);
+    switchTab(['users','groups','settings'].includes(tab) ? tab : 'users');
     
   } catch (err) {
     console.error('Admin init failed:', err);
@@ -637,3 +657,7 @@ async function initAdmin() {
 
 // Start the admin panel
 document.addEventListener('DOMContentLoaded', initAdmin);
+
+// Recheck the session before restoring cached administrator data.
+addEventListener('pagehide', e => { if (e.persisted) document.body.style.visibility = 'hidden'; });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
