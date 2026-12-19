@@ -130,7 +130,7 @@ html[data-material="glass"] body {
   background-size: 100% 100dvh;
   background-repeat: no-repeat;
 }
-html[data-material="glass"] :is(.topbar, .mast, .agent-bar) {
+html[data-material="glass"] :is(.topbar, .mast) {
   background: color-mix(in srgb, var(--panel) 31%, transparent);
   border-color: color-mix(in srgb, var(--glass-edge) 16%, transparent);
 }
@@ -274,7 +274,7 @@ html[data-material="glass"] :is(button, a, input, select, textarea, summary, lab
   html[data-material="glass"] .card { background: var(--card) }
 }
 @media (forced-colors: active) {
-  html[data-material="glass"] :is(.topbar, .mast, .agent-bar, .sidebar, .board-header, .list, .card, .panel, dialog, .btn) { border-color: ButtonText; box-shadow: none }
+  html[data-material="glass"] :is(.topbar, .mast, .sidebar, .board-header, .list, .card, .panel, dialog, .btn) { border-color: ButtonText; box-shadow: none }
   html[data-material="glass"] :is(#boards .active, .scope-toggle .btn[aria-pressed="true"]) { outline: 1px solid Highlight; outline-offset: -1px }
   html[data-material="glass"] :is(button, a, input, select, textarea, summary, label, [tabindex]):focus-visible { outline-color: Highlight }
 }
