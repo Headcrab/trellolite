@@ -1,0 +1,17 @@
+#cardSuggestions {
+  position: absolute; inset: calc(100% + 5px) 0 auto; margin: 0; padding: 4px;
+  max-height: min(56vh, 380px); overflow: auto; overscroll-behavior: contain;
+  list-style: none; background: var(--panel); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 5px 18px #0002;
+}
+#cardSuggestions[hidden] { display: none }
+#cardSuggestions [role=option] { display: grid; gap: 2px; padding: 8px; cursor: pointer; overflow-wrap: anywhere }
+#cardSuggestions [aria-selected=true],#cardSuggestions [role=option]:hover { background: var(--hover); outline: 1px solid var(--accent); outline-offset: -1px }
+#cardSuggestions small { color: var(--muted); white-space: pre-line }
+.search-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+#cardSearchStatus.empty-preview {
+  position: absolute; inset: calc(100% + 5px) 0 auto; height: auto; width: auto; padding: 8px;
+  clip-path: none; white-space: normal; color: var(--muted); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 8px;
+}

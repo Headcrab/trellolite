@@ -30,7 +30,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema+reviewSchema)
 	return err
 }
 
@@ -62,16 +62,7 @@ func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]
 					   where bg.board_id = b.id and ug.user_id = $1
 				   ) as via_group
 			from boards b
-			where b.created_by = $1
-			   or exists (
-				   select 1 from board_groups bg
-				   join user_groups ug on ug.group_id = bg.group_id
-				   where bg.board_id = b.id and ug.user_id = $1
-			   )
-			   or exists (
-				   select 1 from projects p left join project_members pm on pm.project_id = p.id and pm.user_id = $1
-				   where p.id = b.project_id and (p.owner_user_id = $1 or pm.user_id is not null)
-			   )
+			where `+workspaceBoardACL+`
 			order by b.pos, b.id`, userID)
 	default: // "mine"
 		rows, err = db.QueryContext(ctx, `
@@ -409,7 +400,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.pos,c.due_at,
         c.assignee_user_id,c.created_at,coalesce(c.description_is_md,false),c.code,
-        c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,''),c.is_completed,c.completed_at
+        c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,''),c.is_completed,c.completed_at,coalesce((select v.reviewer_name from card_review_requests v where v.card_id=c.id and v.closed_at is null),'')
         from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id
         where c.list_id=$1 order by c.pos,c.id`, listID)
 	if err != nil {
@@ -419,7 +410,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt, &c.Reviewer); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -844,7 +835,12 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
 	expires := time.Now().Add(ttl)
-	_, err := s.db.ExecContext(ctx, `insert into sessions(user_id, token, expires_at) values($1,$2,$3)`, userID, token, expires)
+	// All human sign-ins (password, GitHub and Google) issue a session here.
+	// Write both records atomically, preserving the newest concurrent login.
+	_, err := s.db.ExecContext(ctx, `with issued as (
+		insert into sessions(user_id, token, expires_at) values($1,$2,$3) returning user_id, created_at
+	) update users u set last_login_at=greatest(u.last_login_at, issued.created_at)
+	  from issued where u.id=issued.user_id`, userID, token, expires)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -1667,6 +1663,12 @@ create table if not exists comments(
     body text not null check (length(body) > 0),
     created_at timestamptz not null default now()
 );
+create index if not exists comments_card_order_idx on comments(card_id,id);
+-- Some clusters use the C locale, where lower() leaves Cyrillic unchanged.
+create or replace function card_search_fold(v text) returns text
+language sql immutable parallel safe strict as $$ select lower(translate(v,
+    'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ',
+    'абвгдеёжзийклмнопрстуфхцчшщъыьэюя')); $$;
 -- upcoming: author of comment
 alter table comments add column if not exists user_id bigint;
 
@@ -1694,6 +1696,8 @@ create table if not exists users(
 alter table users add column if not exists email_verified boolean not null default false;
 -- ensure per-user language exists
 alter table users add column if not exists lang text;
+-- Unknown for accounts without a recorded successful login.
+alter table users add column if not exists last_login_at timestamptz;
 
 create table if not exists oauth_accounts(
 		id bigserial primary key,

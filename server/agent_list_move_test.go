@@ -192,4 +192,66 @@ func TestAgentListMove(t *testing.T) {
 	req(second, "POST", path, "lost-access", `{"new_index":0}`, 403)
 	req(writer, "POST", path, "append-col", `{"new_index":999}`, 200)
 	assertOrder(session, "/api/boards/"+agentNumber(board.ID)+"/full", []int64{ids[0], ids[2], ids[3], ids[1]})
+
+	t.Run("agent card arrivals lead manual order", func(t *testing.T) {
+		// The independent writer is another active key. Placement is read through
+		// the card store, in the same pos,id order as the board snapshot.
+		two := issue(session, "Second writer", true)
+		src, dst := ids[2], ids[3]
+		card := func(list int64, name string) int64 {
+			t.Helper()
+			c, e := s.CreateCard(ctx, list, name, "", false)
+			check(e)
+			return c.ID
+		}
+		a, b := card(src, "A"), card(src, "B")
+		first, last := card(dst, "First"), card(dst, "Last")
+		exec("update cards set pos=1 where id=$1", first) // force top-gap renumbering
+		movePath := func(id int64) string { return "/api/v1/cards/" + agentNumber(id) + "/move" }
+		cross := fmt.Sprintf(`{"target_list_id":%d,"expected_list_id":%d}`, dst, src)
+		res := make(chan int, 2)
+		go func() { res <- send(writer, "POST", movePath(a), "arrival-one", cross).Code }()
+		go func() { res <- send(two, "POST", movePath(b), "arrival-two", cross).Code }()
+		for range 2 {
+			if n := <-res; n != 200 {
+				t.Fatalf("parallel transfer: %d", n)
+			}
+		}
+		order := func() []int64 {
+			cards, err := s.CardsByList(ctx, dst)
+			check(err)
+			result := make([]int64, 0, len(cards))
+			var prev int64
+			for _, c := range cards {
+				if c.Pos <= prev {
+					t.Fatalf("duplicate positions: %+v", cards)
+				}
+				result = append(result, c.ID)
+				prev = c.Pos
+			}
+			return result
+		}
+		got := order()
+		if !slices.Equal(got, []int64{a, b, first, last}) && !slices.Equal(got, []int64{b, a, first, last}) {
+			t.Fatalf("cross-column order %v", got)
+		}
+		repeated := req(writer, "POST", movePath(a), "arrival-one", cross, 200)
+		if repeated.Header().Get("Idempotency-Replayed") != "true" || !slices.Equal(got, order()) {
+			t.Fatal("replay changed order")
+		}
+		req(writer, "POST", movePath(a), "stale-move", cross, 409)
+		c := card(src, "C")
+		req(writer, "POST", movePath(c), "explicit-index", fmt.Sprintf(`{"target_list_id":%d,"new_index":1}`, dst), 200)
+		if !slices.Equal(order(), []int64{got[0], c, got[1], first, last}) {
+			t.Fatal("explicit cross-list index ignored")
+		}
+		req(writer, "POST", movePath(c), "same-list-append", fmt.Sprintf(`{"target_list_id":%d}`, dst), 200)
+		if order()[4] != c {
+			t.Fatal("same-list append changed")
+		}
+		req(session, "POST", "/api/cards/"+agentNumber(c)+"/move", "", fmt.Sprintf(`{"target_list_id":%d,"new_index":0}`, dst), 200)
+		if order()[0] != c {
+			t.Fatal("human explicit reorder changed")
+		}
+	})
 }

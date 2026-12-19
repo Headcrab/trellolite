@@ -43,6 +43,7 @@ async function run(browser, width, height, lang, glass, touch){
     if(req.method()==='GET'){
       if(p.endsWith('/events')) return route.fulfill({status:204});
       if(/^\/api\/cards\/[0-9]+\/attachments$/.test(p)) return route.fulfill({json:[]});
+      if(/^\/api\/cards\/[0-9]+\/review$/.test(p)) return route.fulfill({json:{can_request:false}});
       if(p in json) return route.fulfill({json:json[p]});
     }
     if(req.method()==='PATCH' && p.startsWith('/api/cards/')){

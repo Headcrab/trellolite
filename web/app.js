@@ -283,36 +283,17 @@ async function init(){
   loadScope();
   const btnGroupsPanel = document.getElementById('btnGroupsPanel');
   if(btnGroupsPanel){ btnGroupsPanel.addEventListener('click', openGroupsPanel); }
-  // Board titles filter locally. Only a submitted exact code performs a lookup.
-  const q = document.getElementById('q');
-  if(q){
-    const apply = () => {
-      state.searchQuery = q.value.trim().toLowerCase();
-      el('openByCode').hidden = !cardRefs.normalize(q.value);
+  // Keep the board filter local; card previews are scoped by the server.
+  cardSearch.bind(el('q'), {
+    filter(value){
+      state.searchQuery = value.trim().toLowerCase();
+      el('openByCode').hidden = !cardRefs.normalize(value);
       renderBoardsList();
-    };
-    let timer;
-    q.addEventListener('click', () => applySidebarState(false));
-    q.addEventListener('input', () => {
-      applySidebarState(false);
-      clearTimeout(timer); timer = setTimeout(apply, 150);
-    });
-    q.form.addEventListener('submit', e => {
-      e.preventDefault();
-      clearTimeout(timer);
-      const code = cardRefs.normalize(q.value);
-      if(code){ location.assign(cardRefs.path(code)); return; }
-      applySidebarState(false);
-      apply();
-      els.boards.querySelector('.t')?.focus();
-    });
-    q.addEventListener('keydown', e => {
-      if(e.key !== 'Escape') return;
-      e.preventDefault(); clearTimeout(timer);
-      if(q.value){ q.value=''; apply(); }
-      else closeBoardPicker();
-    });
-  }
+    },
+    showBoards: () => applySidebarState(false),
+    focusBoard(){ const row = els.boards.querySelector('.t'); row?.focus(); return !!row; },
+    closeBoards: closeBoardPicker,
+  });
 
   // Try to fetch current user; if not authorized, redirect to login (no anonymous access)
   try {
@@ -336,10 +317,7 @@ async function init(){
   const pending = cardRefs.consumeLogin();
   const requestedCode = cardRefs.normalize(params.get('card')) || (!location.search ? pending : '');
   let targetBoard = Number(params.get('board')), ref;
-  const unavailable = () => {
-    el('cardRefError').hidden = false;
-    el('cardRefError').textContent = t('app.refs.unavailable');
-  };
+  const unavailable = () => cardSearch.notice(t('app.refs.unavailable'));
   if(requestedCode){
     try {
       ref = await fetchJSON('/api/card-refs/' + encodeURIComponent(requestedCode));
@@ -1155,7 +1133,8 @@ function renderContextMenu(items, x, y, trigger){
     }
     const li = document.createElement('li');
     li.textContent = it.label;
-    li.setAttribute('role', 'menuitem');
+    li.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemradio');
+    if(it.checked !== undefined) li.setAttribute('aria-checked', String(it.checked));
     if(it.danger) li.classList.add('danger');
     if(it.disabled){ li.classList.add('disabled'); }
     else if(typeof it.action === 'function'){
@@ -1177,6 +1156,19 @@ function renderContextMenu(items, x, y, trigger){
   // focus first actionable item
   const first = ctxMenuEl.querySelector('li[role="menuitem"]:not(.disabled):not(.sep)');
   if(first) first.focus();
+}
+
+// Display only: no sorting writes or preferences shared with other users.
+const listViewSort = new Map();
+function listSortItems(id){
+  const active = listViewSort.get(id) || 'manual';
+  return ['manual','title','newest'].map(mode => ({
+    label:t('app.ctx.sort_'+mode), checked:active === mode,
+    action(){
+      if(mode === 'manual') listViewSort.delete(id); else listViewSort.set(id,mode);
+      redrawCardList(id);
+    }
+  }));
 }
 
 function buildContextMenuItems(e){
@@ -1216,6 +1208,7 @@ function buildContextMenuItems(e){
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: () => editListColor(l, targetList) },
+      {label:'---'}, ...listSortItems(listId),
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список'), danger: true, action: async () => {
           const ok = await confirmDialog(t('app.ctx.confirm_delete_list')); if(!ok) return;
@@ -1654,7 +1647,7 @@ function buildListColumn(l){
   col.innerHTML = `
     <header>
       <button type="button" class="list-dot color-trigger" data-t-aria-label="app.ctx.list_color"></button>
-      <h3 tabindex="0" aria-keyshortcuts="F2 Enter Alt+ArrowLeft Alt+ArrowRight">${escapeHTML(l.title)}</h3>
+      <h3 id="column-title-${l.id}" tabindex="0" aria-keyshortcuts="F2 Enter Alt+ArrowLeft Alt+ArrowRight">${escapeHTML(l.title)}</h3>
       <button type="button" class="btn icon btn-list-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.list_menu">
         <svg aria-hidden="true"><use href="#i-more"></use></svg>
       </button>
@@ -1662,7 +1655,8 @@ function buildListColumn(l){
         <svg aria-hidden="true"><use href="#i-plus"></use></svg>
       </button>
     </header>
-    <div class="cards" data-list-id="${l.id}" data-parent-id="0"></div>`;
+    <button type="button" class="list-sort-reset" hidden></button>
+    <div class="cards" role="region" aria-labelledby="column-title-${l.id}" tabindex="0" data-list-id="${l.id}" data-parent-id="0"></div>`;
   i18n.apply(col);
 
   const titleEl = col.querySelector('h3');
@@ -1677,6 +1671,11 @@ function buildListColumn(l){
   if(l.color) col.style.setProperty('--clr', l.color);
   bindColorTrigger(col.querySelector('.list-dot'), () => editListColor(l, col));
 
+  col.querySelector('.list-sort-reset').addEventListener('click', () => {
+    listViewSort.delete(l.id);
+    redrawCardList(l.id);
+    col.querySelector('.btn-list-menu').focus({preventScroll:true});
+  });
   const cardsEl = col.querySelector('.cards');
   // Render nested cards tree for this list
   renderListCardsTree(cardsEl, l.id);
@@ -1685,10 +1684,18 @@ function buildListColumn(l){
 }
 
 function renderLists(){
+  // SSE replaces columns. Restore independent offsets by ID, not display index.
+  const offsets = new Map([...els.lists.querySelectorAll('.list > .cards')].map(n=>[Number(n.dataset.listId),n.scrollTop]));
+  const left = els.lists.scrollLeft;
+  const same = els.lists.dataset.renderedBoard === String(state.currentBoardId);
+  els.lists.dataset.renderedBoard = state.currentBoardId;
   els.lists.innerHTML = '';
   for(const l of state.lists){
-    els.lists.appendChild(buildListColumn(l));
+    const column = buildListColumn(l);
+    els.lists.appendChild(column);
+    if(same && offsets.get(l.id)) column.querySelector('.cards').scrollTop = offsets.get(l.id);
   }
+  els.lists.scrollLeft = same ? left : 0;
   ensureCardDnDInitialized();
   ensureTouchColumnDnD();
 }
@@ -1773,6 +1780,7 @@ async function openCard(c){
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
+  cardReview.open(c.id, () => renderBoard(state.currentBoardId, {preserveOnError:true}));
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
     await loadComments(c.id);
@@ -1837,9 +1845,14 @@ function assigneeLabel(c){
 }
 
 function renderTaskMeta(card, c){
-  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
+  if(!c.reviewer && !c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
   const row = document.createElement('div');
   row.className = 'task-meta';
+  if(c.reviewer){
+    const badge = document.createElement('span');
+    badge.textContent = t('cardReview.pending',{name:c.reviewer});
+    row.append(badge);
+  }
   if(c.assignee_id || c.assignee_agent_id){
     const badge = document.createElement('span');
     badge.className = c.assignee_agent_id ? 'assignee agent' : 'assignee';
@@ -2703,20 +2716,22 @@ function ensureCardDnDInitialized(){
     const id = Number(card.dataset.id);
     if(!root.contains(card) || pendingCardMoves.has(id)) return false;
     const source = findCardInState(id);
-    if(!source) return false;
+    if(!source || listViewSort.has(source.listId)) return false;
     active = {card, id, listId: source.listId, boardId: state.currentBoardId};
     root.classList.add('card-dragging');
     card.classList.add('dragging');
     return true;
   };
   const isActive = () => active?.card.isConnected && active.boardId === state.currentBoardId;
-  const targetAt = (x,y) => {
-    const node = active?.shield
+  const hitNode = (x,y) => active?.shield
       ? document.elementsFromPoint(x,y).find(el => el !== active.shield)
       : document.elementFromPoint(x,y);
+  const targetAt = (x,y) => {
+    const node = hitNode(x,y);
     const list = node?.closest('section.list');
     if(!list || !root.contains(list)) return null;
     const listId = Number(list.dataset.id);
+    if(listViewSort.has(listId)) return null; // visual position is not a manual index
     const card = node.closest('.card');
     if(card && !active?.card.contains(card)){
       const box = card.getBoundingClientRect();
@@ -2748,22 +2763,36 @@ function ensureCardDnDInitialized(){
     if(rightDepth > 0 && root.scrollLeft < root.scrollWidth - root.clientWidth) return 120 + 720 * rightDepth/edge;
     return 0;
   };
+  const verticalEdge = () => {
+    if(!point || !isActive()) return null;
+    const zone = hitNode(point.x,point.y)?.closest('.cards');
+    if(!zone || !root.contains(zone) || listViewSort.has(Number(zone.dataset.listId)) ||
+       zone.scrollHeight <= zone.clientHeight) return null;
+    const box = zone.getBoundingClientRect(), edge = Math.min(56, zone.clientHeight/4);
+    const top = point.y - box.top, bottom = box.bottom - point.y;
+    if(top >= 0 && top < edge && zone.scrollTop > 0)
+      return {zone, vy: -(120 + 720 * (1-top/edge))};
+    if(bottom >= 0 && bottom < edge && zone.scrollTop + zone.clientHeight < zone.scrollHeight - 1)
+      return {zone, vy: 120 + 720 * (1-bottom/edge)};
+    return null;
+  };
   const scroll = now => {
     frame = 0;
-    const vx = speed();
-    if(!vx){ stopScroll(); return; }
+    const vx = speed(), vertical = verticalEdge();
+    if(!vx && !vertical){ stopScroll(); return; }
     const dt = lastFrame ? Math.min(32, now-lastFrame) : 16;
     lastFrame = now;
     // Native dragover events may arrive only every few hundred milliseconds.
     // Hit-test using the new geometry even when the pointer is stationary.
-    root.scrollLeft += vx * dt / 1000;
+    if(vx) root.scrollLeft += vx * dt / 1000;
+    if(vertical) vertical.zone.scrollTop += vertical.vy * dt / 1000;
     preview();
     frame = requestAnimationFrame(scroll);
   };
   const move = (x,y) => {
     point = {x,y};
     preview();
-    if(!speed()) stopScroll();
+    if(!speed() && !verticalEdge()) stopScroll();
     else if(!frame) frame = requestAnimationFrame(scroll);
   };
   const drop = (id,target) => {
@@ -2858,7 +2887,7 @@ function ensureCardDnDInitialized(){
   root.addEventListener('pointerdown', e => {
     const card = e.target.closest('.card > .card-dot')?.closest('.card');
     if(e.pointerType === 'mouse' || !e.isPrimary || !card || active || gesture) return;
-    if(pendingCardMoves.has(Number(card.dataset.id))) return;
+    if(pendingCardMoves.has(Number(card.dataset.id)) || card.closest('.view-sorted')) return;
     gesture = {id:e.pointerId, x:e.clientX, y:e.clientY, card};
   });
   root.addEventListener('pointermove', e => {
@@ -2981,6 +3010,26 @@ async function moveDroppedCard(cardId, listId, parentId, beforeId){
 function renderListCardsTree(container, listId){
   if(!container || !listId) return;
   const items = (state.cards.get(listId) || []).slice();
+  const mode = listViewSort.get(listId);
+  // Keep shared/manual order intact and sort within the existing parent tree.
+  if(mode === 'title'){
+    const cmp = new Intl.Collator(document.documentElement.lang || undefined, {numeric:true,sensitivity:'base'});
+    items.sort((a,b)=>cmp.compare(a.title,b.title));
+  } else if(mode === 'newest'){
+    items.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || b.id-a.id);
+  }
+  const list = container.closest('.list');
+  if(list){
+    list.classList.toggle('view-sorted',!!mode);
+    const reset = list.querySelector('.list-sort-reset');
+    const caption = mode ? t('app.ctx.sort_hint',{order:t('app.ctx.sort_'+mode)}) : t('app.ctx.list_menu');
+    reset.hidden = !mode;
+    if(mode){ reset.textContent = t('app.ctx.sort_reset',{order:t('app.ctx.sort_'+mode)}); reset.title = caption; }
+    const button = list.querySelector('.btn-list-menu');
+    button.title = caption;
+    button.setAttribute('aria-label',caption);
+  }
+  const offset = container.scrollTop;
   // Build children map by parent_id keeping original order
   const byParent = new Map();
   for(const c of items){
@@ -2994,12 +3043,14 @@ function renderListCardsTree(container, listId){
     const kids = byParent.get(Number(parentId)||0) || [];
     for(const ch of kids){
       const node = renderCard(ch);
+      if(mode) node.draggable = false;
       parentEl.appendChild(node);
       const chWrap = node.querySelector('.children');
       if(chWrap) appendChildren(ch.id, chWrap);
     }
   };
   appendChildren(0, container);
+  if(offset) container.scrollTop = offset;
 }
 
 // Create/get a share link for a card and copy it to clipboard with feedback
