@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=19">
+  <link rel="stylesheet" href="/web/styles.css?v=20">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/attachments.css?v=3">
@@ -203,7 +203,7 @@
     <div class="dialog-body">
       <div class="ref-heading">
         <div class="card-title-line">
-          <h3 id="dlgCardViewHeading"></h3>
+          <h3 id="dlgCardViewHeading" data-t-title="app.dialogs.card.rename"></h3>
           <button type="button" id="btnEditCardTitle" class="btn icon" aria-expanded="false" aria-controls="cvTitle" data-t-title="app.dialogs.card.rename" data-t-aria-label="app.dialogs.card.rename"><svg aria-hidden="true"><use href="#i-edit"></use></svg></button>
         </div>
         <div class="ref-controls" id="cvRefs" hidden></div>
@@ -407,25 +407,25 @@
     <form id="formColor" method="dialog">
       <h3 id="dlgColorHeading" data-t="app.dialogs.color.title">Цвет</h3>
       <div class="color-grid">
-        <button type="button" class="swatch" data-color="" title="" data-t-title="app.dialogs.color.none"></button>
-        <button type="button" class="swatch" data-color="#ef4444" style="--c:#ef4444" title="" data-t-title="app.dialogs.color.red"></button>
-        <button type="button" class="swatch" data-color="#f59e0b" style="--c:#f59e0b" title="" data-t-title="app.dialogs.color.orange"></button>
-        <button type="button" class="swatch" data-color="#10b981" style="--c:#10b981" title="" data-t-title="app.dialogs.color.green"></button>
-        <button type="button" class="swatch" data-color="#3b82f6" style="--c:#3b82f6" title="" data-t-title="app.dialogs.color.blue"></button>
-        <button type="button" class="swatch" data-color="#8b5cf6" style="--c:#8b5cf6" title="" data-t-title="app.dialogs.color.violet"></button>
-        <button type="button" class="swatch" data-color="#ec4899" style="--c:#ec4899" title="" data-t-title="app.dialogs.color.pink"></button>
-        <button type="button" class="swatch" data-color="#14b8a6" style="--c:#14b8a6" title="" data-t-title="app.dialogs.color.teal"></button>
-        <button type="button" class="swatch" data-color="#f43f5e" style="--c:#f43f5e" title="" data-t-title="app.dialogs.color.crimson"></button>
+        <button type="button" class="swatch" data-color="#ef4444" style="--c:#ef4444" title="" data-t-title="app.dialogs.color.red" data-t-aria-label="app.dialogs.color.red" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#f59e0b" style="--c:#f59e0b" title="" data-t-title="app.dialogs.color.orange" data-t-aria-label="app.dialogs.color.orange" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#10b981" style="--c:#10b981" title="" data-t-title="app.dialogs.color.green" data-t-aria-label="app.dialogs.color.green" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#3b82f6" style="--c:#3b82f6" title="" data-t-title="app.dialogs.color.blue" data-t-aria-label="app.dialogs.color.blue" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#8b5cf6" style="--c:#8b5cf6" title="" data-t-title="app.dialogs.color.violet" data-t-aria-label="app.dialogs.color.violet" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#ec4899" style="--c:#ec4899" title="" data-t-title="app.dialogs.color.pink" data-t-aria-label="app.dialogs.color.pink" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#14b8a6" style="--c:#14b8a6" title="" data-t-title="app.dialogs.color.teal" data-t-aria-label="app.dialogs.color.teal" aria-pressed="false"></button>
+        <button type="button" class="swatch" data-color="#f43f5e" style="--c:#f43f5e" title="" data-t-title="app.dialogs.color.crimson" data-t-aria-label="app.dialogs.color.crimson" aria-pressed="false"></button>
       </div>
       <label for="colorCustom" data-t="app.dialogs.color.custom">Произвольный цвет</label>
       <div class="popup-color">
-        <input id="colorCustom" type="text" maxlength="7" autocomplete="off" autocapitalize="none" spellcheck="false" value="#3b82f6" placeholder="#RRGGBB" aria-describedby="colorCustomError">
+        <input id="colorCustom" type="text" maxlength="7" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="#RRGGBB" aria-describedby="colorCustomError">
         <span id="colorCustomPreview" aria-hidden="true"></span>
       </div>
       <p id="colorCustomError" class="popup-field-error" role="alert"></p>
+      <button id="colorNone" type="button" value="clear" class="btn" aria-pressed="false" data-t="app.dialogs.color.none">Без цвета</button>
       <menu>
-        <button type="button" value="clear" class="btn" data-t="app.dialogs.datetime.clear">Сбросить</button>
-        <button value="ok" class="btn primary" data-t="app.dialogs.apply">Применить</button>
+        <button id="colorCancel" type="button" value="cancel" class="btn" data-t="app.dialogs.cancel">Отмена</button>
+        <button type="submit" value="ok" class="btn primary" data-t="app.dialogs.ok">ОК</button>
       </menu>
     </form>
   </dialog>
@@ -524,6 +524,6 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=29" defer></script>
+  <script src="/web/app.js?v=30" defer></script>
 </body>
 </html>

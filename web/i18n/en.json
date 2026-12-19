@@ -478,7 +478,7 @@
       }
     },
     "ctx": {
-      "open_edit": "Open/Edit",
+      "open_card": "Open card",
       "move_card": "Move card",
       "move_board": "Destination board",
       "move_column": "Destination column on {board}",
