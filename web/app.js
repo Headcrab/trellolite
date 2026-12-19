@@ -2731,12 +2731,21 @@ function ensureCardDnDInitialized(){
   const root = els.lists;
   if(root.dataset.cardDnd) return;
   root.dataset.cardDnd = '1';
-  let active, gesture, point, frame, lastFrame, nestTarget;
+  let active, gesture, point, frame, lastFrame, nestTarget, boardTarget;
   const setNestTarget = card => {
     if(card === nestTarget) return;
     nestTarget?.classList.remove('nest-target');
     nestTarget = card;
     nestTarget?.classList.add('nest-target');
+  };
+  const boardRow = node => node?.closest?.('#boards .board-item');
+  const setBoardTarget = node => {
+    const row = boardRow(node);
+    const target = row && isActive() && Number(row.dataset.id) !== active.boardId ? row : null;
+    if(target === boardTarget) return;
+    boardTarget?.classList.remove('card-drop-target');
+    boardTarget = target;
+    boardTarget?.classList.add('card-drop-target');
   };
   const stopScroll = () => {
     cancelAnimationFrame(frame);
@@ -2748,6 +2757,7 @@ function ensureCardDnDInitialized(){
     active = gesture = point = null;
     stopScroll();
     setNestTarget(null);
+    setBoardTarget(null);
     root.classList.remove('card-dragging');
     old?.shield?.remove();
     if(pointerId != null && root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
@@ -2913,8 +2923,13 @@ function ensureCardDnDInitialized(){
     if(!local && active) finish();
     drop(id,targetAt(e.clientX,e.clientY));
   }, true);
+  document.addEventListener('dragenter', e => setBoardTarget(e.target), true);
   document.addEventListener('dragover', e => {
+    setBoardTarget(e.target);
     if(!root.contains(e.target)){ point = null; stopScroll(); setNestTarget(null); }
+  }, true);
+  els.boards.addEventListener('dragleave', e => {
+    if(boardTarget?.contains(e.target) && !boardTarget.contains(e.relatedTarget)) setBoardTarget(null);
   }, true);
   root.addEventListener('dragleave', e => {
     const box = root.getBoundingClientRect();
@@ -2933,7 +2948,7 @@ function ensureCardDnDInitialized(){
   };
   document.addEventListener('drop', e => {
     if(root.contains(e.target)) return;
-    if(dropOnBoard(e.target.closest?.('.board-item'))){
+    if(dropOnBoard(boardRow(e.target))){
       e.preventDefault(); e.stopPropagation();
     }else if(active || nestTarget) finish();
   }, true);
@@ -2952,12 +2967,13 @@ function ensureCardDnDInitialized(){
       blockDragClick();
       if(!start(gesture.card)){ finish(); return; }
     }
+    setBoardTarget(hitNode(e.clientX,e.clientY));
     move(e.clientX,e.clientY);
   });
   root.addEventListener('pointerup', e => {
     if(gesture?.id !== e.pointerId) return;
     if(!isActive()){ finish(); return; }
-    if(!dropOnBoard(hitNode(e.clientX,e.clientY)?.closest('.board-item')))
+    if(!dropOnBoard(boardRow(hitNode(e.clientX,e.clientY))))
       drop(active.id,targetAt(e.clientX,e.clientY));
   });
   for(const type of ['pointercancel','lostpointercapture']){
