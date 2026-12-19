@@ -35,8 +35,10 @@
     root.dataset.glassOptics = 'true';
   }
 
-  // These three views do not initialize the account-independent color preference.
-  const syncColor = ['/web/analytics.html', '/web/archive.html', '/web/admin.html'].includes(location.pathname);
+  // Settings pages use the stored color in both materials. The standalone
+  // archive/analytics views keep their existing glass-only behavior.
+  const settingsColor = ['/web/settings.html','/web/interface.html','/web/profile.html','/web/agents.html','/web/admin.html'].includes(location.pathname);
+  const syncColor = settingsColor || ['/web/analytics.html','/web/archive.html'].includes(location.pathname);
   function apply(enabled) {
     glass = enabled;
     if (glass) root.dataset.material = 'glass';
@@ -45,7 +47,7 @@
     updateOptics();
     if (syncColor) {
       let color;
-      if (glass) {
+      if (settingsColor || glass) {
         try { color = localStorage.getItem('theme'); } catch {}
       }
       if (color === 'light' || color === 'dark') root.dataset.theme = color;

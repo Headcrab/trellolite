@@ -20,11 +20,6 @@
   let busy = false;
   let unverified = false;
 
-  try {
-    const theme = localStorage.getItem('theme');
-    if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-  } catch {}
-
   function node(tag, text, cls) {
     const el = document.createElement(tag);
     if (text != null) el.textContent = text;
