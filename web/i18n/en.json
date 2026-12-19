@@ -1,4 +1,5 @@
 {
+  "attachments": {"title": "Attachments", "add": "Attach a file to this card", "comment": "Attach a file to this comment", "hint": "Up to 8 MiB per file", "preview": "Preview or play", "failed": "Could not access the attachment", "limit": "Choose a non-empty file up to 8 MiB.", "type": "Unsupported file type or filename.", "quota": "Attachment storage limit reached.", "uploading": "Uploading…", "caption": "Add a comment to accompany the file."},
   "archive": {
     "title": "Archive",
     "page": "Board archive · Trellolite",

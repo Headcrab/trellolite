@@ -136,3 +136,5 @@ node --test integrations/agent/test.mjs
 ## 许可证
 
 MIT。
+
+[卡片和评论附件：使用方法、访问权限及限制](docs/card-attachments.md)

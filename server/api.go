@@ -11,6 +11,7 @@ import (
 
 func (a *api) routes(mux *http.ServeMux) {
 	a.agentRoutes(mux)
+	a.attachmentRoutes(mux)
 	mux.HandleFunc("GET /api/boards/{id}/agents", a.withBoardAccess(boardResourceID, a.handleBoardAgents))
 	for _, route := range []string{"GET /api/me/agent-profiles", "POST /api/me/agent-profiles", "PATCH /api/me/agent-profiles/{id}", "POST /api/me/assignment-import"} {
 		mux.HandleFunc(route, a.manageProfiles)

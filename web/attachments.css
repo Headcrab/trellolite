@@ -1,0 +1,11 @@
+.attachment-block, .attachment-items { display:grid; gap:.45rem; min-width:0; }
+.attachment-picker { display:grid; gap:.3rem; }
+.attachment-picker input { width:100%; max-width:100%; min-width:0; font:inherit; }
+.attachment-block h4 { margin:.7rem 0 .2rem; }
+.attachment-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:.2rem .65rem; }
+.attachment-row a {overflow-wrap:anywhere;}
+.attachment-row small {opacity:.75;}
+.attachment-row details {grid-column:1 / -1;}
+.attachment-row img,.attachment-row video {display:block;max-width:100%;max-height:45vh;object-fit:contain;margin-top:.4rem;}
+.attachment-row audio {display:block;width:min(100%,25rem);}
+#cvFileStatus:empty {display:none;}

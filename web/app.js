@@ -582,7 +582,9 @@ function bindUI(){
       window.cardHistory.show(el('historyActive'), state.currentCard.id);
     else window.cardHistory.clear(el('historyActive'));
   });
+  cardFiles.bind();
   els.dlgCardView.addEventListener('close', () => {
+    cardFiles.close();
     if(new URLSearchParams(location.search).has('card')){
       history.replaceState(null, '', '/?board=' + state.currentBoardId);
     }
@@ -612,9 +614,16 @@ function bindUI(){
   });
   els.btnAddComment.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
-    const body = els.cvCommentText.value.trim(); if(!body) return;
-    try { await api.addComment(c.id, body); els.cvCommentText.value=''; await loadComments(c.id); }
+    const body = els.cvCommentText.value.trim(), input = el('cvCommentFile'), file = input.files[0];
+    if(!body){ if(file){popupUI.error(t('attachments.caption'));els.cvCommentText.focus();} return; }
+    if(els.btnAddComment.disabled) return;
+    els.btnAddComment.disabled = true;
+    try {
+      if(file) await cardFiles.upload(c.id,file,body); else await api.addComment(c.id,body);
+      if(state.currentCard?.id===c.id){ els.cvCommentText.value='';input.value='';await loadComments(c.id); }
+    }
   catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить комментарий: ' + err.message)); }
+    finally { els.btnAddComment.disabled=false; }
   });
 
   // Color dialog interactions
@@ -1612,6 +1621,9 @@ function onEvent(ev){
       } else if(!state.duplicationInProgress){ renderBoard(state.currentBoardId); }
       break;
     }
+    case 'attachment.created':
+      if(els.dlgCardView.open && state.currentCard?.id===ev.payload?.card_id) cardFiles.refresh(ev.payload.card_id);
+      break;
     case 'comment.updated':
     case 'comment.created': {
       if(els.dlgCardView.open && state.currentCard?.id === ev.payload?.card_id){
@@ -1735,6 +1747,7 @@ function renderCard(c){
 
 async function openCard(c){
   state.currentCard = c;
+  cardFiles.open(c.id);
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
   populateAssigneeSelect(els.cvAssignee, c);
@@ -2174,6 +2187,7 @@ async function loadComments(cardId){
     }
     showComment(li, cm);
   }
+  await cardFiles.refresh(cardId);
 }
 
 function toLocalTextAndISO(iso){

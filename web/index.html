@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=17">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
+  <link rel="stylesheet" href="/web/attachments.css?v=1">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -229,11 +230,23 @@
         </button>
         <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
       </div>
+      <section class="attachment-block" aria-labelledby="cvFilesTitle">
+        <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
+        <label class="attachment-picker"><span data-t="attachments.add">Прикрепить файл к карточке</span>
+          <input type="file" id="cvCardFile" aria-describedby="cvFileLimit">
+        </label>
+        <small id="cvFileLimit" data-t="attachments.hint">До 8 МиБ на файл</small>
+        <div id="cvFiles" class="attachment-items"></div>
+        <small id="cvFileStatus" role="status"></small>
+      </section>
       <section>
         <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
         <ul id="cvComments"></ul>
         <div class="add-comment">
           <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
+          <label class="attachment-picker"><span data-t="attachments.comment">Файл к комментарию</span>
+            <input type="file" id="cvCommentFile" aria-describedby="cvFileLimit">
+          </label>
           <button id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
         </div>
       </section>
@@ -476,10 +489,11 @@
     </symbol>
   </svg>
 
+  <script src="/web/attachments.js?v=1" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=23" defer></script>
+  <script src="/web/app.js?v=23-files1" defer></script>
 </body>
 </html>

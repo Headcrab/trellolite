@@ -136,3 +136,5 @@ node --test integrations/agent/test.mjs
 ## Лицензия
 
 MIT.
+
+[Вложения в карточки и комментарии: использование, права и лимиты](docs/card-attachments.md)
