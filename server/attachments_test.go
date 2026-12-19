@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -68,12 +69,13 @@ func TestFileUploadBoundaries(t *testing.T) {
 	good := fileFixture{"a.txt", []byte("ok")}
 	blank := " "
 	long := strings.Repeat("a", 4097)
+	multibyte := strings.Repeat("Я", 2100)
 	for _, c := range []struct {
 		name    string
 		files   []fileFixture
 		caption *string
 		status  int
-	}{{"missing", nil, nil, 400}, {"double", []fileFixture{good, good}, nil, 400}, {"empty comment", []fileFixture{good}, &blank, 400}, {"long comment", []fileFixture{good}, &long, 400}, {"limit", []fileFixture{{"a.txt", bytes.Repeat([]byte("x"), attachmentMax)}}, nil, 0}, {"oversize", []fileFixture{{"a.txt", bytes.Repeat([]byte("x"), attachmentMax+1)}}, nil, 413}} {
+	}{{"missing", nil, nil, 400}, {"double", []fileFixture{good, good}, nil, 400}, {"empty comment", []fileFixture{good}, &blank, 400}, {"long comment", []fileFixture{good}, &long, 400}, {"valid multibyte comment", []fileFixture{good}, &multibyte, 0}, {"limit", []fileFixture{{"a.txt", bytes.Repeat([]byte("x"), attachmentMax)}}, nil, 0}, {"oversize", []fileFixture{{"a.txt", bytes.Repeat([]byte("x"), attachmentMax+1)}}, nil, 413}} {
 		t.Run(c.name, func(t *testing.T) {
 			_, got, _ := readFileUpload(httptest.NewRecorder(), attachmentRequest(t, "/x", c.files, c.caption))
 			if got != c.status {
@@ -137,12 +139,21 @@ func TestAttachmentContracts(t *testing.T) {
 		mx.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "../web/index.html") })
 		ts := httptest.NewServer(withBrowserSecurity(mx))
 		defer ts.Close()
-		cmd := exec.Command("node", "../scripts/attachments.browser.cjs", ts.URL, bc.Code)
+		browserCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(browserCtx, "node", "../scripts/attachments.browser.cjs", ts.URL, bc.Code)
 		cmd.Env = append(os.Environ(), "TL_FILE_FIXTURE_SESSION="+A)
 		if b, e := cmd.CombinedOutput(); e != nil {
 			t.Fatalf("browser: %v: %s", e, b)
 		} else {
 			t.Log(string(b))
+		}
+		// pagehide uses keepalive. The response can be invisible to the navigating page;
+		// check the persisted outcome, not Playwright's response stream.
+		var leftovers int
+		check(db.QueryRow("select count(*) from card_attachments where card_id=$1 and draft_expires_at is not null", bc.ID).Scan(&leftovers))
+		if leftovers != 0 {
+			t.Fatalf("browser left %d staged files after close/reload", leftovers)
 		}
 	}
 	_, target, other := makeCard(bob.ID)

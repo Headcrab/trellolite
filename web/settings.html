@@ -7,9 +7,9 @@
   <title data-t="settings.title">Настройки</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <script src="/web/settings.js?v=1"></script>
+  <script src="/web/settings.js?v=2"></script>
   <link rel="stylesheet" href="/web/styles.css">
-  <link rel="stylesheet" href="/web/settings.css?v=2">
+  <link rel="stylesheet" href="/web/settings.css?v=3">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
@@ -41,7 +41,7 @@
         </a>
       </nav>
       <section id="settingsForm" class="form panel" aria-labelledby="settingsAppearance">
-        <h2 id="settingsAppearance" data-t="profile.interface">Параметры интерфейса</h2>
+        <h2 id="settingsAppearance" data-t="settings.interface">Параметры интерфейса</h2>
         <div class="field">
           <label for="themeSelect" data-t="settings.theme.title">Тема</label>
           <div class="theme-controls">
@@ -77,6 +77,28 @@
           </select>
           <small id="languageError" role="alert" hidden></small>
         </div>
+
+        <section class="appearance-card-title" aria-labelledby="cardTitleHeading" aria-describedby="cardTitleStyleHint">
+          <h3 id="cardTitleHeading" data-t="settings.card_title.title">Вид заголовка карточки</h3>
+          <p class="muted" id="cardTitleStyleHint" data-t="settings.card_title.hint">Размер и шрифт сохраняются в этом браузере.</p>
+          <div class="appearance-card-title-fields">
+            <div class="field"><label for="cardTitleSize" data-t="settings.card_title.size">Размер</label>
+              <select id="cardTitleSize">
+                <option value="11px">11 px</option><option value="12px">12 px</option>
+                <option value="13px">13 px</option><option value="14px">14 px</option><option value="15px">15 px</option>
+              </select>
+            </div>
+            <div class="field"><label for="cardTitleFont" data-t="settings.card_title.font">Шрифт</label>
+              <select id="cardTitleFont">
+                <option value="inherit" data-t-option="settings.card_title.system_font">Системный</option>
+                <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter</option>
+                <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
+                <option value="Roboto, Arial, sans-serif">Roboto</option><option value="Arial, sans-serif">Arial</option>
+              </select>
+            </div>
+          </div>
+          <div class="appearance-card-title-actions"><button id="applyCardTitleStyle" type="button" data-t="app.dialogs.apply" class="btn">Применить</button><span id="cardTitleStyleStatus" role="status"></span></div>
+        </section>
       </section>
     </div>
   </main>

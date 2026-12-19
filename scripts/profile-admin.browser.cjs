@@ -50,9 +50,12 @@ async function run(browser,width,lang){
     assert.equal(await $('#profileBack').getAttribute('href'),'/web/admin.html#groups');await noOverflow();
     await $('#inpName').fill('Renamed');await $('#inpName').press('Enter');await page.waitForFunction(()=>document.getElementById('formMsg').textContent.trim());
     assert.deepEqual(writes,[{name:'Renamed'}]);
-    await $('#pfCardTitleFontPopup').press('Enter');await page.getByRole('option',{name:'Arial',exact:true}).press('Enter');await $('#pfApplyTitleStyle').press('Enter');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('pref_card_title_font')),'Arial, sans-serif');
+    assert.equal(await $('#appearanceHeading,#pfCardTitleFont').count(),0);
     await $('#profileBack').press('Enter');await $('#groupsTab.active').waitFor();await $('#btnBackToApp').press('Enter');await $('#settingsForm').waitFor();
+    await $('#cardTitleFontPopup').press('Enter');
+    await page.getByRole('option',{name:'Arial',exact:true}).press('Enter');
+    await $('#applyCardTitleStyle').press('Enter');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('pref_card_title_font')),'Arial, sans-serif');
     await $('#miProfile').press('Enter');await $('#profileForm').waitFor();assert.equal(await $('#profileBack').getAttribute('href'),'/web/settings.html');
     await $('#profileBack').press('Enter');await $('#settingsForm').waitFor();admin=false;
     await page.goto('/web/profile.html?from=admin&tab=groups');await $('#profileForm').waitFor();assert.equal(await $('#profileBack').getAttribute('href'),'/web/settings.html');

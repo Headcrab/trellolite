@@ -591,17 +591,26 @@ function bindUI(){
     finally { els.btnSaveCardView.disabled = false; }
   });
   els.btnAddComment.addEventListener('click', async () => {
-    const c = state.currentCard; if(!c) return;
-    const body = els.cvCommentText.value.trim(), input = el('cvCommentFile'), file = input.files[0];
-    if(!body){ if(file){popupUI.error(t('attachments.caption'));els.cvCommentText.focus();} return; }
-    if(els.btnAddComment.disabled) return;
-    els.btnAddComment.disabled = true;
-    try {
-      if(file) await cardFiles.upload(c.id,file,body); else await api.addComment(c.id,body);
-      if(state.currentCard?.id===c.id){ els.cvCommentText.value='';input.value='';await loadComments(c.id); }
+    const c = state.currentCard, composer = cardFiles.composer();
+    if(!c || !composer || !els.dlgCardView.open || els.btnAddComment.disabled) return;
+    const body = els.cvCommentText.value.trim();
+    if(!body){
+      if(composer.draft){cardFiles.commentError(t('attachments.caption'));els.cvCommentText.focus();}
+      return;
     }
-  catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось добавить комментарий: ' + err.message)); }
-    finally { els.btnAddComment.disabled=false; }
+    cardFiles.sending(composer, true);
+    try {
+      if(composer.draft) await cardFiles.commit(composer,body);
+      else await api.addComment(c.id,body);
+      if(cardFiles.composer()===composer && els.dlgCardView.open){
+        els.cvCommentText.value='';
+        cardFiles.committed(composer);
+        await loadComments(c.id);
+      }
+    } catch(err){
+      if(cardFiles.composer()===composer) cardFiles.commentError(err.message);
+      else cardFiles.discard(composer.draft);
+    } finally {cardFiles.sending(composer,false);}
   });
 
   // Color dialog interactions

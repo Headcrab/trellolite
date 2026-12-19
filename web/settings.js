@@ -39,6 +39,30 @@
     }
   }
 
+  function setupCardTitleStyle() {
+    // Keep the keys used by the board renderer and by earlier Profile screens.
+    const selectors = [
+      [$('cardTitleSize'), 'pref_card_title_size', '12px'],
+      [$('cardTitleFont'), 'pref_card_title_font', 'inherit']
+    ];
+    for (const [control, key, fallback] of selectors) {
+      const value = saved(key);
+      control.value = Array.from(control.options).some(option => option.value === value) ? value : fallback;
+      window.popupUI?.sync(control);
+    }
+    const status = $('cardTitleStyleStatus');
+    $('applyCardTitleStyle').addEventListener('click', () => {
+      let key = 'profile.saved';
+      try {
+        for (const [control, preference] of selectors) localStorage.setItem(preference, control.value);
+      } catch {
+        key = 'app.errors.failed';
+      }
+      status.dataset.t = key;
+      status.textContent = t(key);
+    });
+  }
+
   async function request(path, options) {
     const response = await fetch(path, {
       mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store', ...options
@@ -85,6 +109,7 @@
       $('btnTheme').addEventListener('click', () => {
         saveTheme(theme.options[(theme.selectedIndex + 1) % theme.length].value);
       });
+      setupCardTitleStyle();
       $('btnAdmin').hidden = user.is_admin !== true;
       $('settingsStatus').hidden = true;
       $('settingsContent').hidden = false;
