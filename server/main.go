@@ -124,6 +124,7 @@ func main() {
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go api.assignmentWorker(workerCtx)
+	go api.attachmentDraftWorker(workerCtx)
 
 	srv := &http.Server{Addr: addr, Handler: withLogging(log, withBrowserSecurity(mux)),
 		ReadTimeout: 15 * time.Second, ReadHeaderTimeout: 10 * time.Second,

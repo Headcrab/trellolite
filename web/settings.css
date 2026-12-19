@@ -46,7 +46,7 @@ svg {
 }
 nav svg { width: 20px; height: 20px; flex: none; color: var(--accent) }
 #settingsForm .field { margin: 0 }
-#settingsForm .field + .field { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px }
+#settingsForm > .field + .field { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px }
 #settingsForm .field label { font-weight: 650 }
 #settingsForm :is(select, .popup-select-trigger) { min-width: 0; min-height: 44px; font-size: 16px }
 #settingsForm select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
@@ -57,15 +57,20 @@ html:not([data-theme="light"]) .theme-light,
 html:not([data-theme="dark"]) .theme-dark { display: none }
 .material-toggle label { flex: 1 }
 #languageError { color: var(--danger) }
+.appearance-card-title { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px }
+.appearance-card-title h3 { margin: 0 0 4px; font-size: 15px }
+.appearance-card-title p { margin: 0 0 12px; font-size: 13px }
+.appearance-card-title-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px }
+.appearance-card-title-actions .btn { min-height: 44px }
 
 .panel h2 { margin: 0 0 10px; font-size: 18px; letter-spacing: -.02em }
 nav.panel h2 { margin-top: 8px }
-.profile-facts, .profile-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); gap: 6px 18px }
+.profile-facts, .appearance-card-title-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(190px,100%),1fr)); gap: 6px 18px }
 .profile-facts { padding-block: 12px; border-block: 1px solid var(--border) }
 .profile-facts dt { font-size: 13px; color: var(--muted) }
 .profile-facts dd { margin: 0; font-weight: 600 }
 #profileContent .field { min-width: 0 }
-#profileContent :is(input,select,.popup-select-trigger) { width: 100%; box-sizing: border-box; min-height: 44px }
+#profileContent input { width: 100%; box-sizing: border-box; min-height: 44px }
 #profileContent .field small { display: block; margin-top: 4px }
 .profile-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px }
 .profile-footer .btn { min-height: 44px }

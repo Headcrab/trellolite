@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=19">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=1">
+  <link rel="stylesheet" href="/web/attachments.css?v=2">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -243,10 +243,19 @@
         <ul id="cvComments"></ul>
         <div class="add-comment">
           <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
-          <label class="attachment-picker"><span data-t="attachments.comment">Файл к комментарию</span>
-            <input type="file" id="cvCommentFile" aria-describedby="cvFileLimit">
-          </label>
-          <button id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
+          <div class="comment-tools">
+            <input type="file" id="cvCommentFile" hidden>
+            <button type="button" id="btnCommentFile" class="btn icon" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m7 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-5 12 7-7"/></svg>
+            </button>
+            <div id="cvCommentChip" class="attachment-chip" hidden>
+              <img id="cvCommentThumb" alt="" hidden>
+              <bdi id="cvCommentFilename"></bdi>
+              <button type="button" id="btnRemoveCommentFile" class="btn icon" data-t-title="attachments.remove" data-t-aria-label="attachments.remove" aria-label="Убрать файл">×</button>
+            </div>
+            <button type="button" id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
+          </div>
+          <small id="cvCommentFileStatus" class="comment-file-status" role="status"></small>
         </div>
       </section>
       <details id="activeCardHistory">
@@ -498,11 +507,11 @@
   </svg>
 
   <script src="/web/card-review.js?v=1" defer></script>
-  <script src="/web/attachments.js?v=1" defer></script>
+  <script src="/web/attachments.js?v=2" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=27" defer></script>
+  <script src="/web/app.js?v=28" defer></script>
 </body>
 </html>

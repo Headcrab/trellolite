@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -31,6 +32,10 @@ create table if not exists card_attachments (
     created_at timestamptz not null default now()
 );
 create index if not exists card_attachments_card_idx on card_attachments(card_id,id);
+alter table card_attachments add column if not exists draft_user_id bigint references users(id) on delete set null;
+alter table card_attachments add column if not exists draft_expires_at timestamptz;
+create index if not exists card_attachments_draft_expiry_idx on card_attachments(draft_expires_at)
+    where draft_expires_at is not null;
 `
 
 type attachment struct {
@@ -84,10 +89,14 @@ func (a *api) attachmentRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET "+base, a.withBoardAccess(cardResourceID, a.attachmentsList))
 	m.HandleFunc("GET "+base+"/{fileID}", a.withBoardAccess(cardResourceID, a.attachmentDownload))
 	m.HandleFunc("POST "+base, a.withBoardAccess(cardResourceID, a.attachmentUpload))
+	const drafts = "/api/cards/{id}/attachment-drafts"
+	m.HandleFunc("POST "+drafts, a.withBoardAccess(cardResourceID, a.attachmentStage))
+	m.HandleFunc("DELETE "+drafts+"/{fileID}", a.withBoardAccess(cardResourceID, a.attachmentDiscard))
+	m.HandleFunc("POST "+drafts+"/{fileID}/commit", a.withBoardAccess(cardResourceID, a.attachmentCommit))
 }
 
 const attachmentColumns = "f.id,f.card_id,f.comment_id,f.filename,f.media_type,f.size_bytes"
-const attachmentScope = ` from card_attachments f join cards c on c.id=f.card_id join lists l on l.id=c.list_id where f.card_id=$1 and l.board_id=$2`
+const attachmentScope = ` from card_attachments f join cards c on c.id=f.card_id join lists l on l.id=c.list_id where f.card_id=$1 and l.board_id=$2 and f.draft_expires_at is null`
 
 func (a *api) attachmentsList(w http.ResponseWriter, r *http.Request, s boardScope) {
 	rows, e := a.store.db.QueryContext(r.Context(), "select "+attachmentColumns+attachmentScope+" order by f.id", s.id, s.boardID)
@@ -197,13 +206,19 @@ func readFileUpload(w http.ResponseWriter, r *http.Request) (fileUpload, int, st
 				return f, 400, "one comment per upload"
 			}
 			f.hasComment = true
-			b, e := io.ReadAll(io.LimitReader(p, 4097))
-			if e != nil || len(b) > 4096 || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
+			// The browser's maxlength is UTF-16 units, not UTF-8 bytes.
+			// Three bytes per code unit is enough for every valid caption.
+			const maxCaptionBytes = 4096 * 3
+			b, e := io.ReadAll(io.LimitReader(p, maxCaptionBytes+1))
+			if e != nil || len(b) > maxCaptionBytes || !utf8.Valid(b) {
 				return f, 400, "invalid comment"
 			}
 			f.comment = strings.TrimSpace(string(b))
 			if f.comment == "" {
 				return f, 400, "comment text required"
+			}
+			if !validAttachmentCaption(f.comment) {
+				return f, 400, "invalid comment"
 			}
 		default:
 			return f, 400, "unexpected form field"
@@ -216,6 +231,29 @@ func readFileUpload(w http.ResponseWriter, r *http.Request) (fileUpload, int, st
 }
 
 func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardScope) {
+	a.receiveAttachment(w, r, s, false)
+}
+
+func (a *api) attachmentStage(w http.ResponseWriter, r *http.Request, s boardScope) {
+	a.receiveAttachment(w, r, s, true)
+}
+
+// Recheck board access in the transaction and serialize attachment quota changes.
+func (a *api) lockAttachmentCard(ctx context.Context, tx *sql.Tx, s boardScope) (int64, error) {
+	var listID int64
+	err := tx.QueryRowContext(ctx, `select l.id from cards c join lists l on l.id=c.list_id join boards b on b.id=l.board_id
+		where c.id=$1 and b.id=$2 for update of b,c for share of l`, s.id, s.boardID).Scan(&listID)
+	if err != nil {
+		return 0, err
+	}
+	ok, err := canAccessBoard(ctx, tx, s.user.ID, s.boardID)
+	if err == nil && !ok {
+		return 0, sql.ErrNoRows
+	}
+	return listID, err
+}
+
+func (a *api) receiveAttachment(w http.ResponseWriter, r *http.Request, s boardScope, staged bool) {
 	if !a.allow(fmt.Sprint(s.user.ID), "attachment-user", 30, time.Minute) {
 		writeError(w, 429, "too many uploads")
 		return
@@ -225,6 +263,10 @@ func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardSc
 		writeError(w, status, msg)
 		return
 	}
+	if staged && f.hasComment {
+		writeError(w, 400, "unexpected form field")
+		return
+	}
 	ctx := r.Context()
 	tx, e := a.store.db.BeginTx(ctx, nil)
 	if e != nil {
@@ -232,9 +274,7 @@ func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardSc
 		return
 	}
 	defer tx.Rollback()
-	var boardID int64
-	// Serialize budget checks on the board and prevent card/list relocation while writing.
-	e = tx.QueryRowContext(ctx, `select b.id from cards c join lists l on l.id=c.list_id join boards b on b.id=l.board_id where c.id=$1 and b.id=$2 for update of b,c for share of l`, s.id, s.boardID).Scan(&boardID)
+	listID, e := a.lockAttachmentCard(ctx, tx, s)
 	if errors.Is(e, sql.ErrNoRows) {
 		writeError(w, 403, "forbidden")
 		return
@@ -243,20 +283,12 @@ func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardSc
 		writeError(w, 500, "upload failed")
 		return
 	}
-	ok, e := canAccessBoard(ctx, tx, s.user.ID, boardID)
-	if e != nil {
-		writeError(w, 500, "upload failed")
-		return
-	}
-	if !ok {
-		writeError(w, 403, "forbidden")
-		return
-	}
+	boardID := s.boardID
 	var count int
 	var sum, boardSum int64
 	// Archived cards still count towards their current board's storage limit.
 	e = tx.QueryRowContext(ctx, `select count(*) filter(where f.card_id=$1),coalesce(sum(f.size_bytes) filter(where f.card_id=$1),0),coalesce(sum(f.size_bytes),0)
-    from card_attachments f join cards c on c.id=f.card_id left join lists l on l.id=c.list_id where coalesce(l.board_id,c.archived_board_id)=$2`, s.id, boardID).Scan(&count, &sum, &boardSum)
+    from card_attachments f join cards c on c.id=f.card_id left join lists l on l.id=c.list_id where coalesce(l.board_id,c.archived_board_id)=$2 and (f.draft_expires_at is null or f.draft_expires_at>now())`, s.id, boardID).Scan(&count, &sum, &boardSum)
 	if e != nil {
 		writeError(w, 500, "upload failed")
 		return
@@ -275,7 +307,14 @@ func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardSc
 		}
 		out.CommentID = &cm.ID
 	}
-	e = tx.QueryRowContext(ctx, `insert into card_attachments(card_id,comment_id,filename,media_type,size_bytes,payload) values($1,$2,$3,$4,$5,$6) returning id`, s.id, out.CommentID, f.name, f.kind, out.Size, f.data).Scan(&out.ID)
+	if staged {
+		e = tx.QueryRowContext(ctx, `insert into card_attachments(card_id,filename,media_type,size_bytes,payload,draft_user_id,draft_expires_at)
+			values($1,$2,$3,$4,$5,$6,now()+($7::int*interval '1 second')) returning id`,
+			s.id, f.name, f.kind, out.Size, f.data, s.user.ID, int(attachmentDraftTTL/time.Second)).Scan(&out.ID)
+	} else {
+		e = tx.QueryRowContext(ctx, `insert into card_attachments(card_id,comment_id,filename,media_type,size_bytes,payload)
+			values($1,$2,$3,$4,$5,$6) returning id`, s.id, out.CommentID, f.name, f.kind, out.Size, f.data).Scan(&out.ID)
+	}
 	if e != nil {
 		writeError(w, 500, "upload failed")
 		return
@@ -285,7 +324,10 @@ func (a *api) attachmentUpload(w http.ResponseWriter, r *http.Request, s boardSc
 		return
 	}
 	writeJSON(w, 201, out)
-	event := Event{Type: "attachment.created", Entity: "attachment", BoardID: boardID, ListID: &s.listID, Payload: map[string]int64{"card_id": s.id}}
+	if staged {
+		return
+	}
+	event := Event{Type: "attachment.created", Entity: "attachment", BoardID: boardID, ListID: &listID, Payload: map[string]int64{"card_id": s.id}}
 	if f.hasComment {
 		event.Type = "comment.created"
 		event.Entity = "comment"
