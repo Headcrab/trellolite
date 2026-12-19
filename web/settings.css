@@ -3,7 +3,6 @@
   justify-content: space-between;
   padding-inline: max(14px, (100% - 1060px) / 2);
 }
-.interface-navigation { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
 a { text-decoration: none; color: var(--ink) }
 main { width: min(100% - 28px, 600px); margin: clamp(18px, 3vw, 36px) auto }
 h1 { font-size: clamp(24px, 3vw, 30px); letter-spacing: -.035em; margin: 0 0 16px }
