@@ -146,38 +146,30 @@ func (a *api) handleDeleteCard(w http.ResponseWriter, r *http.Request, s boardSc
 	a.bus.Publish(Event{Type: "card.deleted", Entity: "card", BoardID: s.boardID, Payload: map[string]any{"id": id}})
 }
 
+type cardMoveInput struct {
+	TargetListID int64 `json:"target_list_id"`
+	NewIndex     int   `json:"new_index"`
+	ExpectedList int64 `json:"expected_list_id"`
+	TargetBoard  int64 `json:"target_board_id"`
+}
+
 func (a *api) handleMoveCard(w http.ResponseWriter, r *http.Request, s boardScope) {
-	id := s.id
-	var req struct {
-		TargetListID int64 `json:"target_list_id"`
-		NewIndex     int   `json:"new_index"`
-	}
+	var req cardMoveInput
 	if err := readJSON(w, r, &req); err != nil {
 		writeError(w, 400, "invalid payload")
 		return
 	}
-	dst, err := a.store.BoardIDByList(r.Context(), req.TargetListID)
-	if err != nil || (dst != s.boardID && !a.hasBoardAccess(r, s.user.ID, dst)) {
-		writeError(w, 403, "forbidden")
-		return
-	}
-	if err := a.store.MoveCard(humanActor(r.Context(), s.user), id, req.TargetListID, req.NewIndex); err != nil {
-		if errors.Is(err, ineligibleAssignee) {
-			agentFailure(w, err)
-			return
-		}
-		if errors.Is(err, ErrNotFound) {
-			writeError(w, 404, "not found")
-			return
-		}
-		a.log.Error("move card", "err", err)
-		writeError(w, 500, "internal error")
+	dst, err := a.store.moveSessionCard(humanActor(r.Context(), s.user), s, req)
+	if err != nil {
+		agentFailure(w, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-	if bid, _, e := a.store.BoardAndListByCard(r.Context(), id); e == nil {
-		a.bus.Publish(Event{Type: "card.moved", Entity: "card", BoardID: bid, Payload: map[string]any{"id": id, "target_list_id": req.TargetListID, "new_index": req.NewIndex}})
+	if dst != s.boardID {
+		// Source subscribers should remove the subtree, not see where it went.
+		a.bus.Publish(Event{Type: "card.moved", Entity: "card", BoardID: s.boardID})
 	}
+	a.bus.Publish(Event{Type: "card.moved", Entity: "card", BoardID: dst, Payload: map[string]any{"id": s.id, "target_list_id": req.TargetListID, "new_index": req.NewIndex}})
 }
 
 // handleCreateOrGetShare creates or returns existing share token for a card the user can access.

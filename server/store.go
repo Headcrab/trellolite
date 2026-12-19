@@ -1220,26 +1220,49 @@ func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error
 	return c, nil
 }
 
-func (s *Store) MoveCard(ctx context.Context, cardID int64, targetList int64, newIndex int) error {
+func (s *Store) moveSessionCard(ctx context.Context, scope boardScope, req cardMoveInput) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
-	if err = setHumanHistory(ctx, tx); err != nil {
-		return err
+	// Lock the actual placement while checking BOTH board permissions. Client
+	// expectations detect stale selections; they never confer authorization.
+	var list, src, dst int64
+	err = tx.QueryRowContext(ctx, `select c.list_id,a.board_id,b.board_id
+		from cards c join lists a on a.id=c.list_id join lists b on b.id=$2
+		where c.id=$1 for update of c for share of a,b`, scope.id, req.TargetListID).Scan(&list, &src, &dst)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, forbidden
 	}
-	var listID int64
-	if err = tx.QueryRowContext(ctx, "select list_id from cards where id=$1 and list_id is not null for update", cardID).Scan(&listID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
+	if err != nil {
+		return 0, err
+	}
+	if src != scope.boardID {
+		return 0, forbidden
+	}
+	for _, board := range []int64{src, dst} {
+		ok, e := canAccessBoard(ctx, tx, scope.user.ID, board)
+		if e != nil {
+			return 0, e
 		}
-		return err
+		if !ok {
+			return 0, forbidden
+		}
+		if src == dst {
+			break
+		}
 	}
-	if err = moveCardTx(ctx, tx, cardID, listID, targetList, newIndex); err != nil {
-		return err
+	if (req.ExpectedList != 0 && req.ExpectedList != list) || (req.TargetBoard != 0 && req.TargetBoard != dst) {
+		return 0, problem(409, "stale_move", "The card or column moved. Refresh and choose the destination again.")
 	}
-	return tx.Commit()
+	if err = setHumanHistory(ctx, tx); err != nil {
+		return 0, err
+	}
+	if err = moveCardTx(ctx, tx, scope.id, list, req.TargetListID, req.NewIndex); err != nil {
+		return 0, err
+	}
+	return dst, tx.Commit()
 }
 
 // moveCardTx never commits. Subtree changes, ordering (including gap

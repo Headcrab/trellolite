@@ -153,7 +153,7 @@ func TestTaskCreatorAndReview(t *testing.T) {
 	if len(bcards) != 1 || bcards[0].Reviewer != "Author" {
 		t.Fatal(bcards)
 	}
-	check(s.MoveCard(ctx, cc.ID, work.ID, 0))
+	request(A, "POST", fmt.Sprintf("cards/%d/move", cc.ID), fmt.Sprintf(`{"target_list_id":%d}`, work.ID), "", 200)
 	if v := info(token, cc); v.Reviewer != "" || !v.CanRequest {
 		t.Fatal(v)
 	}
@@ -182,7 +182,7 @@ func TestTaskCreatorAndReview(t *testing.T) {
 	if v := info(token, cc); v.Creator != "Author" || !v.CanRequest {
 		t.Fatal(v)
 	}
-	check(s.MoveCard(ctx, ca.ID, work.ID, 0))
+	request(A, "POST", fmt.Sprintf("cards/%d/move", ca.ID), fmt.Sprintf(`{"target_list_id":%d}`, work.ID), "", 200)
 	if v := info(B, ca); v.Creator != "Agent key" || v.CanRequest {
 		t.Fatal(v)
 	}
@@ -198,7 +198,7 @@ func TestTaskCreatorAndReview(t *testing.T) {
 	l, e := s.CreateList(ctx, target.ID, "Work")
 	check(e)
 	own := card(A, `{"title":"Moved task"}`)
-	check(s.MoveCard(ctx, own.ID, l.ID, 0))
+	request(B, "POST", fmt.Sprintf("cards/%d/move", own.ID), fmt.Sprintf(`{"target_list_id":%d}`, l.ID), "", 200)
 	runSQL("delete from user_groups where user_id=$1 and group_id=$2", usr.ID, group.ID)
 	if v := info(B, own); v.Creator != "" || v.CreatorKind != "" {
 		t.Fatal("leaked origin", v)

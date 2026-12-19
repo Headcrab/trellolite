@@ -10,6 +10,7 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 
 - Organize boards by project and grant groups access. Use **Mine** and **Groups** to filter boards.
 - Add lists, nested cards, assignees, deadlines, colors, and comments. Drag cards between columns, lists between boards, and boards within the sidebar. Changes reach other open clients through Server-Sent Events (SSE).
+- To move a card to another board, drop it on the board name in the sidebar and choose a destination column. On touch screens or with a keyboard, use the card menu **⋯ → Move…**. The card and its subtasks keep their IDs. Existing private links work for people who can access the destination.
 - On an active card, select **Edit** next to your comment or one posted by your agent. Only the author or, for agent comments, the owner of the original key can edit the text while they have board access. The original author stays visible alongside an **edited** label.
 - Comments support Markdown on the web and Android. To edit on Android, enable **Edit my comments and those of my agents** under **Agent access** for a private phone key with write access.
 - Drag a board or column by its colored dot or heading. In a scrollable sidebar, hold the title briefly before dragging, or use the dot immediately. Double-click or double-tap the dot for color, or the title to rename. Keyboard: focus a title and press **F2** to rename, **Alt + ↑/↓** to move a board or **Alt + ←/→** to move a column. Only board owners can rename, recolor or reorder their own boards.

@@ -479,6 +479,11 @@
     },
     "ctx": {
       "open_edit": "Open/Edit",
+      "move_card": "Move card",
+      "move_board": "Destination board",
+      "move_column": "Destination column on {board}",
+      "move_empty": "This board has no columns. Create a column before moving the card.",
+      "move_stale": "The card or column moved. Refresh and choose the destination again.",
       "duplicate_card": "Duplicate card",
       "move": "Move…",
   "share": "Share",

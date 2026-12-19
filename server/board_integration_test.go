@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,7 +149,26 @@ func TestBoardContracts(t *testing.T) {
 	if child.ParentID == nil || *child.ParentID != card.ID {
 		t.Fatal("missing parent")
 	}
+	// Board/list choices are expectations, never grants. A stale selection
+	// must not move the card or publish a move to either board.
+	sourceEvents, doneSource := a.bus.Subscribe(b.ID)
+	destEvents, doneDest := a.bus.Subscribe(other.ID)
+	defer doneSource()
+	defer doneDest()
+	run(member, "POST", item+"/move", fmt.Sprintf(`{"target_list_id":%d,"target_board_id":%d}`, target.ID, b.ID), 409)
+	run(member, "POST", item+"/move", fmt.Sprintf(`{"target_list_id":%d,"expected_list_id":%d}`, target.ID, target.ID), 409)
+	if len(sourceEvents) != 0 || len(destEvents) != 0 {
+		t.Fatal("stale selection published a move")
+	}
 	run(member, "POST", item+"/move", fmt.Sprintf(`{"target_list_id":%d}`, target.ID), 200)
+	var notification Event
+	if len(sourceEvents) != 1 || len(destEvents) != 1 {
+		t.Fatal("missing source/destination refresh")
+	}
+	check(json.Unmarshal(<-sourceEvents, &notification))
+	if notification.BoardID != b.ID || notification.Type != "card.moved" || notification.ListID != nil || notification.Payload != nil {
+		t.Fatalf("source event must not expose destination: %+v", notification)
+	}
 	cb, cl, e := s.BoardAndListByCard(ctx, child.ID)
 	check(e)
 	if cb != other.ID || cl != target.ID {
@@ -160,6 +180,21 @@ func TestBoardContracts(t *testing.T) {
 	check(json.Unmarshal([]byte(run(member, "GET", refPath, "", 200)), &ref))
 	if ref.Code != card.Code || ref.BoardID != other.ID || ref.ListID != target.ID || ref.Archived {
 		t.Fatal("code did not follow cross-board move")
+	}
+	if os.Getenv("TRELLOLITE_MOVE_BROWSER") == "1" {
+		mux := http.NewServeMux()
+		a.routes(mux)
+		mux.Handle("GET /web/", http.StripPrefix("/web/", http.FileServer(http.Dir("../web"))))
+		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "../web/index.html") })
+		web := httptest.NewServer(withBrowserSecurity(mux))
+		defer web.Close()
+		cmd := exec.CommandContext(ctx, "node", "../scripts/cross-board-card.browser.cjs", web.URL, agentNumber(b.ID), agentNumber(other.ID), agentNumber(target.ID), agentNumber(alice.ID), agentNumber(bob.ID))
+		cmd.Env = append(os.Environ(), "TL_MOVE_FIXTURE_SESSION="+member)
+		out, e := cmd.CombinedOutput()
+		if e != nil {
+			t.Fatalf("cross-board browser: %v: %s", e, out)
+		}
+		t.Log(string(out))
 	}
 	run(member, "PATCH", fmt.Sprintf("/api/cards/%d", child.ID), `{"parent_id":0}`, 200)
 	run(member, "POST", list+"/move", fmt.Sprintf(`{"target_board_id":%d}`, other.ID), 200)
