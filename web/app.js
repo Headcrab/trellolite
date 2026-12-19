@@ -1355,7 +1355,7 @@ function buildContextMenuItems(e){
     ];
   }
 
-  const targetBoardLi = e.target.closest('#boards li');
+  const targetBoardLi = e.target.closest('#boards li.board-item');
   if(targetBoardLi){
     const boardId = parseInt(targetBoardLi.dataset.id, 10);
     const b = state.boards.find(x => x.id === boardId);
@@ -1627,7 +1627,7 @@ function renderBoardsList(){
     const li = document.createElement('li');
     li.dataset.id = b.id;
     const isOwner = !!(state.user && b.created_by && state.user.id === b.created_by);
-    li.classList.toggle('can-reorder', isOwner);
+    li.classList.toggle('can-reorder', isOwner && !boardFolders.visible());
     li.innerHTML = (isOwner
       ? '<button type="button" class="ico color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.board_color"></button>'
       : '<span class="ico" aria-hidden="true"></span>') +
@@ -1637,10 +1637,10 @@ function renderBoardsList(){
     title.title = title.textContent = b.title;
     const select = () => { closeBoardPicker(); openBoard(b.id); };
     if(isOwner){
-      title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
-      title.setAttribute('aria-keyshortcuts', 'F2 Alt+ArrowUp Alt+ArrowDown');
+      if(!boardFolders.visible()) title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
+      title.setAttribute('aria-keyshortcuts', boardFolders.visible()?'F2':'F2 Alt+ArrowUp Alt+ArrowDown');
       bindTitle(title, () => renameBoard(b, title), select);
-      bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
+      if(!boardFolders.visible()) bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
     } else title.addEventListener('click', select);
     li.addEventListener('click', e => {
       if(e.target === li || e.target.matches('span.ico')) select();
@@ -1655,6 +1655,7 @@ function renderBoardsList(){
     if(li.dataset.id === focused) title.focus({preventScroll:true});
   }
   enableBoardsDnD();
+  boardFolders.draw();
   updateBoardHeaderActions();
 }
 
@@ -1693,7 +1694,7 @@ async function openBoard(id){
   }
   state.currentBoardId = id;
   updateBoardHeaderActions();
-  for(const li of els.boards.children){
+  for(const li of els.boards.querySelectorAll(':scope > .board-item')){
     const active = Number(li.dataset.id) === id;
     li.classList.toggle('active', active);
     li.querySelector('.t').setAttribute('aria-current', String(active));
@@ -2866,7 +2867,7 @@ function enableBoardsDnD(){
     e.preventDefault(); e.stopPropagation();
     const board = container.querySelector('.board-item.dragging');
     if(board){ board.dataset.dropped = 'yes'; return; }
-    const li = e.target.closest('li'); if(!li) return;
+    const li = e.target.closest('li.board-item'); if(!li) return;
     const targetBoardId = parseInt(li.dataset.id, 10);
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){

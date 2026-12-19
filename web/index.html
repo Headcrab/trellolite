@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/web/card-search.css?v=1">
   <script src="/web/card-search.js?v=1" defer></script>
   <script src="/web/card-refs.js?v=2" defer></script>
+  <link rel="stylesheet" href="/web/board-folders.css?v=1">
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
@@ -74,6 +75,9 @@
           </button>
         </div>
         <div class="spacer"></div>
+        <button id="btnBoardFolders" type="button" class="btn icon toggle" aria-pressed="false" data-t-title="folders.view" data-t-aria-label="folders.view">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>
+        </button>
         <a id="btnAllAnalytics" class="btn icon" href="/web/analytics.html?board=all" data-t-aria-label="report.allLink" aria-label="Аналитика по всем доскам">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
         </a>
@@ -81,6 +85,7 @@
           <svg aria-hidden="true"><use href="#i-plus"></use></svg>
         </button>
       </div>
+  <p id="folderHelp" class="muted" data-t="folders.help" hidden></p>
   <p id="boardNotice" class="muted" role="status" hidden></p>
       <ul id="boards" class="boards"></ul>
     </aside>
@@ -548,6 +553,7 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=36" defer></script>
+  <script src="/web/board-folders.js?v=1" defer></script>
+  <script src="/web/app.js?v=37" defer></script>
 </body>
 </html>
