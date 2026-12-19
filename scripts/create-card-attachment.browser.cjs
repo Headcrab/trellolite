@@ -59,12 +59,17 @@ async function run(browser,width){
     }
     await choose(pngName,'image/png',png);await pendingThumb();
     if(width===390)await title.press('Escape');else await $('#btnCancelCardDialog').press('Enter');
-    await dialog.waitFor({state:'hidden'});assert.equal(keys.length,0,'cancel must not create a file or card');
+    await dialog.waitFor({state:'hidden'});
+    // The close event runs asynchronously and clears dataset.listId. Wait for
+    // teardown before reopening, or that handler can clear the new form.
+    await page.waitForFunction(()=>!document.querySelector('#formCard').dataset.listId);
+    assert.equal(keys.length,0,'cancel must not create a file or card');
     assert.equal(await page.getByText('Не создавать '+width,{exact:true}).count(),0);
     await open();assert.ok(await $('#newCardFileChip').isHidden());
     await title.fill(cardTitle);
     if(width===1280){
       await choose('bad.png','image/png',Buffer.from('not an image'));
+      await page.waitForFunction(()=>document.querySelector('#newCardFilename').textContent==='bad.png');
       const [response]=await Promise.all([page.waitForResponse(r=>isCreate(r.request())),save.press('Enter')]);
       assert.equal(response.status(),415);
       await page.waitForFunction(()=>document.getElementById('cardFormStatus').textContent.includes('не поддерживается'));
