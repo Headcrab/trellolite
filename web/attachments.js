@@ -220,6 +220,41 @@ window.cardFiles = (() => {
     err.rejected=res.status>=400&&res.status<500;
     throw err;
   }
+  async function attachToCard(file){
+    const c=current;
+    if(!c||!file||c.cardUpload?.pending)return;
+    const state={name:file.name,pending:true};
+    c.cardUpload=state;renderCardPicker();
+    try{
+      state.uploaded=await upload(c.id,file);
+      if(current===c)await refresh(c.id);
+    }catch(e){state.error=e.message;}
+    finally{
+      state.pending=false;
+      if(current===c)renderCardPicker();
+    }
+  }
+  const clipboardExtensions={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'};
+  function pasteImage(event){
+    const dialog=byId('dlgCardView'), target=event.target, c=current, data=event.clipboardData;
+    // Use only data delivered by this paste gesture. Text and HTML without
+    // an image File, other dialogs and existing comment editors are untouched.
+    if(event.defaultPrevented||!dialog.open||!c||!data||target.closest?.('dialog')!==dialog||target.closest('#cvComments'))return;
+    const comment=!!target.closest('.add-comment');
+    if(comment?c.sending:c.cardUpload?.pending)return;
+    let file=Array.from(data.files||[]).find(item=>item.type.startsWith('image/'));
+    if(!file){
+      file=Array.from(data.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
+    }
+    if(!file)return;
+    event.preventDefault();
+    // Clipboard names are frequently blank or have no extension. Normalize
+    // them without changing the bytes or trusting the declared media type.
+    const ext=clipboardExtensions[file.type]||'unsupported';
+    const named=new File([file],'screenshot-'+Date.now()+'.'+ext,{type:file.type});
+    if(comment)void stage(named);
+    else void attachToCard(named);
+  }
   function bind(){
     bindNewFile();
     const picker=byId('cvCommentFile');
@@ -237,20 +272,11 @@ window.cardFiles = (() => {
     });
     const input=byId('cvCardFile');
     byId('btnCardFile').addEventListener('click',()=>input.click());
-    input.addEventListener('change',async()=>{
-      const c=current,file=input.files[0];input.value='';
-      if(!c||!file||c.cardUpload?.pending)return;
-      const state={name:file.name,pending:true};
-      c.cardUpload=state;renderCardPicker();
-      try{
-        state.uploaded=await upload(c.id,file);
-        if(current===c)await refresh(c.id);
-      }catch(e){state.error=e.message;}
-      finally{
-        state.pending=false;
-        if(current===c)renderCardPicker();
-      }
+    input.addEventListener('change',()=>{
+      const file=input.files[0];input.value='';
+      void attachToCard(file);
     });
+    byId('dlgCardView').addEventListener('paste',pasteImage);
   }
   return {open,close,bind,refresh,composer,commit,committed,commentError,sending,discard,newFileSelection,createWithFile,clearNewFile};
 })();
