@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=26">
+  <link rel="stylesheet" href="/web/styles.css?v=27">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/attachments.css?v=6">
@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/web/card-search.css?v=1">
   <script src="/web/card-search.js?v=1" defer></script>
   <script src="/web/card-refs.js?v=2" defer></script>
+  <link rel="stylesheet" href="/web/board-folders.css?v=1">
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
@@ -74,6 +75,9 @@
           </button>
         </div>
         <div class="spacer"></div>
+        <button id="btnBoardFolders" type="button" class="btn icon toggle" aria-pressed="false" data-t-title="folders.view" data-t-aria-label="folders.view">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>
+        </button>
         <a id="btnAllAnalytics" class="btn icon" href="/web/analytics.html?board=all" data-t-aria-label="report.allLink" aria-label="Аналитика по всем доскам">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
         </a>
@@ -81,6 +85,7 @@
           <svg aria-hidden="true"><use href="#i-plus"></use></svg>
         </button>
       </div>
+  <p id="folderHelp" class="muted" data-t="folders.help" hidden></p>
   <p id="boardNotice" class="muted" role="status" hidden></p>
       <ul id="boards" class="boards"></ul>
     </aside>
@@ -474,6 +479,9 @@
     <symbol id="i-card" viewBox="0 0 24 24" fill="currentColor">
       <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 4v10h14V8H5Zm2 2h8a1 1 0 1 1 0 2H7a1 1 0 1 1 0-2Z"/>
     </symbol>
+    <symbol id="i-sort-manual" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16m-3-3 3 3 3-3M11 6h9m-9 6h7m-7 6h5"/></symbol>
+    <symbol id="i-sort-title" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l3-7 3 7M4 9h4m4 4h6l-6 7h6m3-16v6m-2-2 2 2 2-2"/></symbol>
+    <symbol id="i-sort-newest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor">
       <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
     </symbol>
@@ -548,6 +556,7 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=36" defer></script>
+  <script src="/web/board-folders.js?v=1" defer></script>
+  <script src="/web/app.js?v=38" defer></script>
 </body>
 </html>

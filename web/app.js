@@ -1233,12 +1233,16 @@ function setupContextMenu(){
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeContextMenu(true); });
   // Keyboard navigation inside menu
   ctxMenuEl.addEventListener('keydown', (e) => {
-    const items = [...ctxMenuEl.querySelectorAll('li:not(.disabled):not(.sep)')];
+    const items = [...ctxMenuEl.querySelectorAll('li[role^=menuitem]:not(.disabled)')];
     if(items.length === 0) return;
     const active = document.activeElement && document.activeElement.closest('.ctx-menu li');
     let idx = items.indexOf(active);
     if(e.key === 'Tab'){ closeContextMenu(true); return; }
-    if(e.key === 'ArrowDown'){
+    if(active?.dataset.sortMode && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')){
+      const modes = items.filter(el => el.dataset.sortMode);
+      const step = e.key === 'ArrowRight' ? 1 : -1;
+      e.preventDefault(); modes[(modes.indexOf(active)+step+modes.length)%modes.length].focus();
+    } else if(e.key === 'ArrowDown'){
       e.preventDefault();
       idx = (idx + 1) % items.length; items[idx].focus();
     } else if(e.key === 'ArrowUp'){
@@ -1273,7 +1277,19 @@ function renderContextMenu(items, x, y, trigger){
       const hr = document.createElement('li'); hr.className = 'sep'; ul.appendChild(hr); continue;
     }
     const li = document.createElement('li');
-    li.textContent = it.label;
+    if(it.sortMode){
+      if(!ul.classList.contains('has-sort')){
+        ul.classList.add('has-sort');
+        const caption = document.createElement('li');
+        caption.className = 'sort-caption'; caption.setAttribute('role','presentation');
+        caption.textContent = t('app.ctx.sort_heading'); ul.append(caption);
+      }
+      li.dataset.sortMode = it.sortMode;
+      li.title = it.label; li.setAttribute('aria-label',it.label);
+      // sortMode comes only from the fixed modes below.
+      li.innerHTML = `<svg aria-hidden="true"><use href="#i-sort-${it.sortMode}"></use></svg>`;
+      li.append(document.createTextNode(t('app.ctx.sort_short_'+it.sortMode)));
+    } else li.textContent = it.label;
     li.setAttribute('role', it.checked === undefined ? 'menuitem' : 'menuitemradio');
     if(it.checked !== undefined) li.setAttribute('aria-checked', String(it.checked));
     if(it.danger) li.classList.add('danger');
@@ -1299,16 +1315,38 @@ function renderContextMenu(items, x, y, trigger){
   if(first) first.focus();
 }
 
-// Display only: no sorting writes or preferences shared with other users.
-const listViewSort = new Map();
+// Display preference only; never change shared card positions. Store one enum per
+// authenticated user, board and list. Memory fallback keeps controls usable when
+// the browser blocks storage. Never read a previous user's key on account switch.
+const sortModes = ['manual','title','newest'];
+const listSortCache = new Map();
+function listSortKey(id){
+  const parts = [state.user?.id, state.currentBoardId, id];
+  return parts.every(n=>Number.isSafeInteger(n) && n>0) ? 'trellolite.list-sort.v1:'+parts.join(':') : null;
+}
+function listSortMode(id){
+  const key = listSortKey(id);
+  if(!key) return null;
+  if(!listSortCache.has(key)){
+    let mode;
+    try{ mode = localStorage.getItem(key); }catch{}
+    listSortCache.set(key, mode === 'title' || mode === 'newest' ? mode : null);
+  }
+  return listSortCache.get(key);
+}
+function setListSortMode(id, mode){
+  const key = listSortKey(id);
+  if(!key || !sortModes.includes(mode)) return;
+  listSortCache.set(key, mode === 'manual' ? null : mode);
+  try{ if(mode === 'manual') localStorage.removeItem(key); else localStorage.setItem(key,mode); }catch{}
+  redrawCardList(id);
+}
 function listSortItems(id){
-  const active = listViewSort.get(id) || 'manual';
-  return ['manual','title','newest'].map(mode => ({
+  const active = listSortMode(id) || 'manual';
+  return sortModes.map(mode => ({
+    sortMode:mode,
     label:t('app.ctx.sort_'+mode), checked:active === mode,
-    action(){
-      if(mode === 'manual') listViewSort.delete(id); else listViewSort.set(id,mode);
-      redrawCardList(id);
-    }
+    action(){ setListSortMode(id,mode); }
   }));
 }
 
@@ -1355,7 +1393,7 @@ function buildContextMenuItems(e){
     ];
   }
 
-  const targetBoardLi = e.target.closest('#boards li');
+  const targetBoardLi = e.target.closest('#boards li.board-item');
   if(targetBoardLi){
     const boardId = parseInt(targetBoardLi.dataset.id, 10);
     const b = state.boards.find(x => x.id === boardId);
@@ -1627,7 +1665,7 @@ function renderBoardsList(){
     const li = document.createElement('li');
     li.dataset.id = b.id;
     const isOwner = !!(state.user && b.created_by && state.user.id === b.created_by);
-    li.classList.toggle('can-reorder', isOwner);
+    li.classList.toggle('can-reorder', isOwner && !boardFolders.visible());
     li.innerHTML = (isOwner
       ? '<button type="button" class="ico color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.board_color"></button>'
       : '<span class="ico" aria-hidden="true"></span>') +
@@ -1637,10 +1675,10 @@ function renderBoardsList(){
     title.title = title.textContent = b.title;
     const select = () => { closeBoardPicker(); openBoard(b.id); };
     if(isOwner){
-      title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
-      title.setAttribute('aria-keyshortcuts', 'F2 Alt+ArrowUp Alt+ArrowDown');
+      if(!boardFolders.visible()) title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
+      title.setAttribute('aria-keyshortcuts', boardFolders.visible()?'F2':'F2 Alt+ArrowUp Alt+ArrowDown');
       bindTitle(title, () => renameBoard(b, title), select);
-      bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
+      if(!boardFolders.visible()) bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
     } else title.addEventListener('click', select);
     li.addEventListener('click', e => {
       if(e.target === li || e.target.matches('span.ico')) select();
@@ -1655,6 +1693,7 @@ function renderBoardsList(){
     if(li.dataset.id === focused) title.focus({preventScroll:true});
   }
   enableBoardsDnD();
+  boardFolders.draw();
   updateBoardHeaderActions();
 }
 
@@ -1693,7 +1732,7 @@ async function openBoard(id){
   }
   state.currentBoardId = id;
   updateBoardHeaderActions();
-  for(const li of els.boards.children){
+  for(const li of els.boards.querySelectorAll(':scope > .board-item')){
     const active = Number(li.dataset.id) === id;
     li.classList.toggle('active', active);
     li.querySelector('.t').setAttribute('aria-current', String(active));
@@ -1842,8 +1881,7 @@ function buildListColumn(l){
   bindColorTrigger(col.querySelector('.list-dot'), () => editListColor(l, col));
 
   col.querySelector('.list-sort-reset').addEventListener('click', () => {
-    listViewSort.delete(l.id);
-    redrawCardList(l.id);
+    setListSortMode(l.id,'manual');
     col.querySelector('.btn-list-menu').focus({preventScroll:true});
   });
   const cardsEl = col.querySelector('.cards');
@@ -2866,7 +2904,7 @@ function enableBoardsDnD(){
     e.preventDefault(); e.stopPropagation();
     const board = container.querySelector('.board-item.dragging');
     if(board){ board.dataset.dropped = 'yes'; return; }
-    const li = e.target.closest('li'); if(!li) return;
+    const li = e.target.closest('li.board-item'); if(!li) return;
     const targetBoardId = parseInt(li.dataset.id, 10);
     const draggingList = document.querySelector('.lists .list.dragging');
     if(draggingList){
@@ -2948,7 +2986,7 @@ function ensureCardDnDInitialized(){
     const id = Number(card.dataset.id);
     if(!root.contains(card) || pendingCardMoves.has(id)) return false;
     const source = findCardInState(id);
-    if(!source || listViewSort.has(source.listId)) return false;
+    if(!source || listSortMode(source.listId)) return false;
     active = {card, id, listId: source.listId, boardId: state.currentBoardId};
     root.classList.add('card-dragging');
     card.classList.add('dragging');
@@ -2963,7 +3001,7 @@ function ensureCardDnDInitialized(){
     const list = node?.closest('section.list');
     if(!list || !root.contains(list)) return null;
     const listId = Number(list.dataset.id);
-    if(listViewSort.has(listId)) return null; // visual position is not a manual index
+    if(listSortMode(listId)) return null; // visual position is not a manual index
     const card = node.closest('.card');
     if(card && !active?.card.contains(card)){
       const box = card.getBoundingClientRect();
@@ -2998,7 +3036,7 @@ function ensureCardDnDInitialized(){
   const verticalEdge = () => {
     if(!point || !isActive()) return null;
     const zone = hitNode(point.x,point.y)?.closest('.cards');
-    if(!zone || !root.contains(zone) || listViewSort.has(Number(zone.dataset.listId)) ||
+    if(!zone || !root.contains(zone) || listSortMode(Number(zone.dataset.listId)) ||
        zone.scrollHeight <= zone.clientHeight) return null;
     const box = zone.getBoundingClientRect(), edge = Math.min(56, zone.clientHeight/4);
     const top = point.y - box.top, bottom = box.bottom - point.y;
@@ -3259,7 +3297,7 @@ async function moveDroppedCard(cardId, listId, parentId, beforeId){
 function renderListCardsTree(container, listId){
   if(!container || !listId) return;
   const items = (state.cards.get(listId) || []).slice();
-  const mode = listViewSort.get(listId);
+  const mode = listSortMode(listId);
   // Keep shared/manual order intact and sort within the existing parent tree.
   if(mode === 'title'){
     const cmp = new Intl.Collator(document.documentElement.lang || undefined, {numeric:true,sensitivity:'base'});
@@ -3273,7 +3311,11 @@ function renderListCardsTree(container, listId){
     const reset = list.querySelector('.list-sort-reset');
     const caption = mode ? t('app.ctx.sort_hint',{order:t('app.ctx.sort_'+mode)}) : t('app.ctx.list_menu');
     reset.hidden = !mode;
-    if(mode){ reset.textContent = t('app.ctx.sort_reset',{order:t('app.ctx.sort_'+mode)}); reset.title = caption; }
+    if(mode){
+      reset.textContent = t('app.ctx.sort_'+mode) + ' ×';
+      reset.setAttribute('aria-label',t('app.ctx.sort_reset',{order:t('app.ctx.sort_'+mode)}));
+      reset.title = caption;
+    }
     const button = list.querySelector('.btn-list-menu');
     button.title = caption;
     button.setAttribute('aria-label',caption);

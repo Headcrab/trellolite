@@ -1,6 +1,7 @@
 {
   "cardReview": {"creator": "Created by", "unknown": "Unknown", "unavailable": "Unavailable", "request": "Send to creator for review", "agent": "Agent: {name}", "pending": "Reviewer: {name}", "hint": "Moves this card and its subtasks to the review column. The assignee stays the same.", "review_no_recipient": "The creator is unknown or no longer eligible on this board.", "review_column": "Exactly one review column is needed for this action.", "failed": "Could not request review. Refresh the card."},
   "attachments": {"nativePasteHint": "Tap “Paste image” or choose the saved image using the paperclip.", "fromClipboard": "Paste image", "pasteCard": "Paste image into card", "pasteComment": "Paste image into comment", "clipboardDenied": "Clipboard unavailable. Choose the saved image using the paperclip.", "clipboardNoImage": "No supported image in the clipboard. You can choose a file using the paperclip.", "title": "Attachments", "add": "Attach a file to this card", "comment": "Attach a file to this comment", "hint": "Up to 8 MiB per file", "preview": "Preview or play", "failed": "Could not access the attachment", "limit": "Choose a non-empty file up to 8 MiB.", "type": "Unsupported file type or filename.", "quota": "Attachment storage limit reached.", "uploading": "Uploading…", "caption": "Add a comment to accompany the file.", "remove": "Remove file", "ready": "File checked", "uploadError": "Could not upload the file. Try again.", "permission": "You do not have access to this attachment.", "expired": "The upload expired. Choose the file again.", "invalidCaption": "Enter a comment of up to 4096 characters.", "rate": "Too many uploads. Wait a minute.", "createRetry": "Retry save", "createInvalid": "Check the new card fields and attachment.", "createConflict": "This save request was already used.", "createUnknown": "Could not confirm the save. Retrying will not create a duplicate.", "createCloseUnknown": "The save could not be confirmed. The card may already exist. Close without retrying?"},
+  "folders": {"view": "Personal board folders", "help": "Drag the folder icon onto another board or folder heading. Access is unchanged.", "loose": "No folder", "new": "New folder", "name": "Folder name", "move": "Move to folder", "destination": "Destination", "handle": "Move {board} to a folder", "invalid": "Enter a name of 1–80 characters", "unavailable": "Could not load folders"},
   "archive": {
     "title": "Archive",
     "page": "Board archive · Trellolite",
@@ -492,6 +493,10 @@
       "delete_card": "Delete card",
       "card_menu": "Card menu",
       "card_color": "Card color",
+      "sort_heading": "Sort cards",
+      "sort_short_manual": "Manual",
+      "sort_short_title": "A–Z",
+      "sort_short_newest": "Newest",
       "sort_manual": "Board order",
       "sort_title": "Sort by title",
       "sort_newest": "Newest first",
