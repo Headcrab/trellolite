@@ -32,7 +32,7 @@
         <div class="admin-user-info">
           <a id="adminUserName" href="/web/profile.html?from=admin"></a>
           <div class="spacer"></div>
-          <a id="btnBackToApp" href="/web/settings.html" class="btn"><span aria-hidden="true">← </span><span data-t="profile.back_settings">К настройкам</span></a>
+          <a id="btnBackToApp" data-settings-link href="/web/settings.html" class="btn"><span aria-hidden="true">← </span><span data-t="profile.back_settings">К настройкам</span></a>
           <button id="btnAdminLogout" class="btn" data-t="admin.logout" data-t-title="admin.logout">Выйти</button>
         </div>
       </div>
@@ -268,7 +268,8 @@
   </dialog>
 
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/settings-nav.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
-  <script src="/web/admin.js?v=4" defer></script>
+  <script src="/web/admin.js?v=5" defer></script>
 </body>
 </html>

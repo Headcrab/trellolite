@@ -219,6 +219,34 @@ function bindListScrollCues(){
   schedule();
 }
 
+const settingsBoardView = 'trellolite.settings.board-view';
+function rememberBoardView(){
+  const {currentBoardId, user} = state;
+  if(!user || els.lists.dataset.renderedBoard !== String(currentBoardId)) return;
+  try{
+    const columns = [...els.lists.querySelectorAll('.list > .cards')].slice(0,100)
+      .map(node=>[node.dataset.listId,node.scrollTop]);
+    sessionStorage.setItem(settingsBoardView, JSON.stringify({
+      board:currentBoardId, user:user.id, left:els.lists.scrollLeft, columns
+    }));
+  }catch{}
+}
+function restoreBoardView(requested){
+  try{
+    const saved = sessionStorage.getItem(settingsBoardView);
+    sessionStorage.removeItem(settingsBoardView);
+    if(!saved || !requested || requested !== state.currentBoardId) return;
+    const view = JSON.parse(saved);
+    if(view.user !== state.user.id || view.board !== requested) return;
+    const offsets = new Map(view.columns);
+    for(const node of els.lists.querySelectorAll('.list > .cards')){
+      const top = offsets.get(node.dataset.listId);
+      if(Number.isFinite(top)) node.scrollTop = top;
+    }
+    if(Number.isFinite(view.left)) els.lists.scrollLeft = view.left;
+  }catch{}
+}
+
 async function init(){
   function applyPreferences(){
     setTheme(getPreferredTheme());
@@ -316,7 +344,7 @@ async function init(){
   const params = new URLSearchParams(location.search);
   const pending = cardRefs.consumeLogin();
   const requestedCode = cardRefs.normalize(params.get('card')) || (!location.search ? pending : '');
-  let targetBoard = Number(params.get('board')), ref;
+  let targetBoard = Number(settingsNav.board(params.get('board'))), ref;
   const unavailable = () => cardSearch.notice(t('app.refs.unavailable'));
   if(requestedCode){
     try {
@@ -340,7 +368,9 @@ async function init(){
     scopeMineBtn.setAttribute('aria-pressed', 'true');
     scopeGroupsBtn.setAttribute('aria-pressed', 'true');
   }
-  await refreshBoards(targetBoard); bindUI(); setupContextMenu();
+  await refreshBoards(targetBoard);
+  restoreBoardView(requestedCode || params.has('card') ? 0 : targetBoard);
+  bindUI(); setupContextMenu();
   if(ref){
     const card = findCardInState(ref.id)?.card;
     if(targetBoard === state.currentBoardId && card?.code === requestedCode){
@@ -357,6 +387,7 @@ async function init(){
 
 function bindUI(){
   setupActionHints();
+  el('miSettings').addEventListener('click', rememberBoardView);
   const btnLogout = document.getElementById('btnLogout');
   if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ popupUI.error((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
   
@@ -1435,6 +1466,7 @@ function pickColor(current){
 }
 
 function updateBoardHeaderActions(){
+  el('miSettings').setAttribute('href', settingsNav.link('/web/settings.html', state.currentBoardId));
   const enabled = !!state.currentBoardId;
   el('emptyBoard').hidden = enabled;
   el('boardHeader').hidden = !enabled;
