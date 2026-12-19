@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=21">
+  <link rel="stylesheet" href="/web/styles.css?v=22">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/attachments.css?v=4">
@@ -212,86 +212,90 @@
 
   <dialog aria-labelledby="dlgCardViewHeading" id="dlgCardView">
     <div class="dialog-body">
-      <div class="ref-heading">
-        <div class="card-title-line">
-          <h3 id="dlgCardViewHeading" data-t-title="app.dialogs.card.rename"></h3>
-          <button type="button" id="btnEditCardTitle" class="btn icon" aria-expanded="false" aria-controls="cvTitle" data-t-title="app.dialogs.card.rename" data-t-aria-label="app.dialogs.card.rename"><svg aria-hidden="true"><use href="#i-edit"></use></svg></button>
-        </div>
-        <div class="ref-controls" id="cvRefs" hidden></div>
-      </div>
-      <label class="field-name-hidden" for="cvTitle" data-t="app.dialogs.card.title">Заголовок</label>
-      <input id="cvTitle" maxlength="200" data-t-placeholder="app.dialogs.card.placeholder_title" hidden>
-      <div class="md-field">
-        <div class="md-bar">
-          <label for="cvDescription" data-t="app.dialogs.card.description">Описание</label>
-        </div>
-        <textarea id="cvDescription" rows="6" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
-        <div class="md-preview" id="cvDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
-      </div>
-      <div class="card-properties">
-        <label><span data-t="app.dialogs.card.due">Срок</span>
-          <input id="cvDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
-        </label>
-        <div id="assigneeField" class="assignee-field">
-          <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
-          <select id="cvAssignee" hidden></select>
-          <button id="cvAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cvAssigneeLabel cvAssigneeValue" aria-describedby="cvAssigneeHint" disabled>
-            <bdi id="cvAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
-          </button>
-          <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
-        </div>
-      </div>
-      <section class="attachment-block" aria-labelledby="cvFilesTitle">
-        <div class="card-attachment-picker">
-          <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
-          <input type="file" id="cvCardFile" hidden>
-          <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
-            <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
-          </button>
-          <div id="cvCardFileChip" class="attachment-chip" hidden>
-            <img id="cvCardFileThumb" alt="" hidden>
-            <bdi id="cvCardFilename"></bdi>
+      <div class="card-view-heading">
+        <div class="ref-heading">
+          <div class="card-title-line">
+            <h3 id="dlgCardViewHeading" data-t-title="app.dialogs.card.rename"></h3>
+            <button type="button" id="btnEditCardTitle" class="btn icon" aria-expanded="false" aria-controls="cvTitle" data-t-title="app.dialogs.card.rename" data-t-aria-label="app.dialogs.card.rename"><svg aria-hidden="true"><use href="#i-edit"></use></svg></button>
           </div>
-          <small id="cvFileLimit" class="field-name-hidden" data-t="attachments.hint">До 8 МиБ на файл</small>
+          <div class="ref-controls" id="cvRefs" hidden></div>
         </div>
-        <small id="cvCardFileStatus" class="attachment-status" role="status"></small>
-        <div id="cvFiles" class="attachment-items"></div>
-        <small id="cvFileStatus" role="status"></small>
-      </section>
-      <section>
-        <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
-        <ul id="cvComments"></ul>
-        <div class="add-comment">
-          <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
-          <div class="comment-tools">
-            <input type="file" id="cvCommentFile" hidden>
-            <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
+        <label class="field-name-hidden" for="cvTitle" data-t="app.dialogs.card.title">Заголовок</label>
+        <input id="cvTitle" maxlength="200" data-t-placeholder="app.dialogs.card.placeholder_title" hidden>
+      </div>
+      <div class="card-view-scroll" id="cvCardBody" role="region" aria-labelledby="dlgCardViewHeading">
+        <div class="md-field">
+          <div class="md-bar">
+            <label for="cvDescription" data-t="app.dialogs.card.description">Описание</label>
+          </div>
+          <textarea id="cvDescription" rows="6" data-t-placeholder="app.dialogs.card.placeholder_desc"></textarea>
+          <div class="md-preview" id="cvDescriptionPreview" role="region" data-t-aria-label="app.dialogs.card.description" tabindex="0" hidden></div>
+        </div>
+        <div class="card-properties">
+          <label><span data-t="app.dialogs.card.due">Срок</span>
+            <input id="cvDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
+          </label>
+          <div id="assigneeField" class="assignee-field">
+            <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
+            <select id="cvAssignee" hidden></select>
+            <button id="cvAssigneeTrigger" class="assignee-trigger" type="button" aria-haspopup="dialog" aria-controls="dlgAssignee" aria-labelledby="cvAssigneeLabel cvAssigneeValue" aria-describedby="cvAssigneeHint" disabled>
+              <bdi id="cvAssigneeValue" data-t="app.dialogs.card.not_assigned">Не назначен</bdi>
+            </button>
+            <small id="cvAssigneeHint" class="assignment-hint" role="status"></small>
+          </div>
+        </div>
+        <section class="attachment-block" aria-labelledby="cvFilesTitle">
+          <div class="card-attachment-picker">
+            <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
+            <input type="file" id="cvCardFile" hidden>
+            <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
               <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
             </button>
-            <div id="cvCommentChip" class="attachment-chip" hidden>
-              <img id="cvCommentThumb" alt="" hidden>
-              <bdi id="cvCommentFilename"></bdi>
-              <button type="button" id="btnRemoveCommentFile" class="btn icon" data-t-title="attachments.remove" data-t-aria-label="attachments.remove" aria-label="Убрать файл">×</button>
+            <div id="cvCardFileChip" class="attachment-chip" hidden>
+              <img id="cvCardFileThumb" alt="" hidden>
+              <bdi id="cvCardFilename"></bdi>
             </div>
-            <button type="button" id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
+            <small id="cvFileLimit" class="field-name-hidden" data-t="attachments.hint">До 8 МиБ на файл</small>
           </div>
-          <small id="cvCommentFileStatus" class="attachment-status" role="status"></small>
+          <small id="cvCardFileStatus" class="attachment-status" role="status"></small>
+          <div id="cvFiles" class="attachment-items"></div>
+          <small id="cvFileStatus" role="status"></small>
+        </section>
+        <section>
+          <h4 data-t="app.dialogs.card.comments">Комментарии</h4>
+          <ul id="cvComments"></ul>
+          <div class="add-comment">
+            <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
+            <div class="comment-tools">
+              <input type="file" id="cvCommentFile" hidden>
+              <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
+                <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
+              </button>
+              <div id="cvCommentChip" class="attachment-chip" hidden>
+                <img id="cvCommentThumb" alt="" hidden>
+                <bdi id="cvCommentFilename"></bdi>
+                <button type="button" id="btnRemoveCommentFile" class="btn icon" data-t-title="attachments.remove" data-t-aria-label="attachments.remove" aria-label="Убрать файл">×</button>
+              </div>
+              <button type="button" id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
+            </div>
+            <small id="cvCommentFileStatus" class="attachment-status" role="status"></small>
+          </div>
+        </section>
+        <details id="activeCardHistory">
+          <summary data-t="archive.history">Журнал</summary>
+          <div id="historyActive"></div>
+        </details>
+        <div class="card-review">
+          <span data-t="cardReview.creator">Создал</span>: <bdi id="cardCreator"></bdi>
+          <button type="button" class="btn" id="requestCardReview" hidden data-t="cardReview.request" data-t-title="cardReview.hint">Отправить автору на проверку</button>
+          <small role="status" id="reviewStatus"></small>
         </div>
-      </section>
-      <details id="activeCardHistory">
-        <summary data-t="archive.history">Журнал</summary>
-        <div id="historyActive"></div>
-      </details>
-      <div class="card-review">
-        <span data-t="cardReview.creator">Создал</span>: <bdi id="cardCreator"></bdi>
-        <button type="button" class="btn" id="requestCardReview" hidden data-t="cardReview.request" data-t-title="cardReview.hint">Отправить автору на проверку</button>
-        <small role="status" id="reviewStatus"></small>
+        <div class="card-stamps">
+          <span hidden><span data-t="app.dialogs.card.created">Создана</span>: <time id="cvCreatedAt"></time></span>
+          <span hidden><span data-t="app.dialogs.card.requested">Поставлена</span>: <time id="cvRequestedTime"></time></span>
+        </div>
       </div>
-      <div class="card-stamps">
-        <span hidden><span data-t="app.dialogs.card.created">Создана</span>: <time id="cvCreatedAt"></time></span>
-        <span hidden><span data-t="app.dialogs.card.requested">Поставлена</span>: <time id="cvRequestedTime"></time></span>
-      </div>
-      <menu>
+      <menu class="card-view-actions">
         <button id="archiveCard" class="btn" data-t="archive.archiveCard">В архив</button>
         <button id="btnCloseCardView" class="btn" data-t="app.dialogs.close">Закрыть</button>
         <button id="btnSaveCardView" class="btn primary" data-t="app.dialogs.card.save">Сохранить</button>
@@ -535,6 +539,6 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=31" defer></script>
+  <script src="/web/app.js?v=32" defer></script>
 </body>
 </html>
