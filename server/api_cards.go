@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"mime"
 	"net/http"
 	"time"
 )
@@ -18,16 +19,34 @@ func (a *api) handleCardsByList(w http.ResponseWriter, r *http.Request, s boardS
 	writeJSON(w, 200, items)
 }
 
-func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardScope) {
-	id := s.id
-	var req struct {
-		Title           string `json:"title"`
-		Description     string `json:"description"`
-		DescriptionIsMD bool   `json:"description_is_md"`
-		ParentID        *int64 `json:"parent_id"`
-		DueAt           string `json:"due_at"`
-		assignmentInput
+type createCardInput struct {
+	Title           string `json:"title"`
+	Description     string `json:"description"`
+	DescriptionIsMD bool   `json:"description_is_md"`
+	ParentID        *int64 `json:"parent_id"`
+	DueAt           string `json:"due_at"`
+	assignmentInput
+}
+
+func (req createCardInput) dueDate() (*time.Time, bool) {
+	if req.DueAt == "" {
+		return nil, true
 	}
+	stamp, err := time.Parse(time.RFC3339, req.DueAt)
+	if err != nil || stamp.UTC().Year() < 1 || stamp.UTC().Year() > 9999 {
+		return nil, false
+	}
+	return &stamp, true
+}
+
+func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardScope) {
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if kind == "multipart/form-data" {
+		a.createAttachedCard(w, r, s)
+		return
+	}
+	id := s.id
+	var req createCardInput
 	if err := readJSON(w, r, &req); err != nil || len(req.Title) == 0 {
 		if err != nil {
 			a.log.Error("decode create card", "err", err)
@@ -42,14 +61,10 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 			return
 		}
 	}
-	var due *time.Time
-	if req.DueAt != "" {
-		stamp, err := time.Parse(time.RFC3339, req.DueAt)
-		if err != nil || stamp.UTC().Year() < 1 || stamp.UTC().Year() > 9999 {
-			writeError(w, 400, "invalid due date")
-			return
-		}
-		due = &stamp
+	due, valid := req.dueDate()
+	if !valid {
+		writeError(w, 400, "invalid due date")
+		return
 	}
 	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, s.boardID, req.assignmentInput, due)
 	if err != nil {

@@ -449,48 +449,64 @@ function bindUI(){
   });
   els.dlgList.querySelector('button[value="cancel"][type="button"]').addEventListener('click', () => { els.formList.reset(); els.dlgList.close('cancel'); });
 
-  // Card dialog event handlers
-  const btnCloseCardDialog = document.getElementById('btnCloseCardDialog');
-  const btnCancelCardDialog = document.getElementById('btnCancelCardDialog');
-  
-  if (btnCloseCardDialog) {
-    btnCloseCardDialog.addEventListener('click', () => {
-      els.formCard.reset(); 
-      delete els.formCard.dataset.listId; 
-      els.dlgCard.close();
-    });
-  }
-  
-  if (btnCancelCardDialog) {
-    btnCancelCardDialog.addEventListener('click', () => {
-      els.formCard.reset(); 
-      delete els.formCard.dataset.listId; 
-      els.dlgCard.close();
-    });
-  }
-  
-  els.formCard.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(els.formCard);
-    const title = fd.get('title').trim();
-    const description = fd.get('description') || '';
-    const listId = parseInt(els.formCard.dataset.listId, 10);
-    const submit = els.formCard.querySelector('button[type="submit"]');
-    if(!title || !listId || submit.disabled) return;
-    const fields = { ...assignmentChanges(els.cardAssignee), ...dueDateChange(els.cardDueAt) };
-    const board = state.currentBoardId;
-    submit.disabled = true;
-    try {
-      await api.createCardAdvanced(listId, { title, description, description_is_md: true, ...fields });
-      els.formCard.reset();
-      delete els.formCard.dataset.listId;
-      els.dlgCard.close();
-      if(state.currentBoardId === board) await renderBoard(board);
-    } catch(err){
-      popupUI.error(t('app.errors.cant_save',{msg: err.message}));
-    } finally {
-      submit.disabled = false;
+  // A failed response may not mean the create was rolled back. Keep the
+  // original request and retry with the same key, never with a second card.
+  const cardForm=els.formCard, createStatus=el('cardFormStatus');
+  const createButton=cardForm.querySelector('button[type="submit"]');
+  const closeButtons=[el('btnCloseCardDialog'),el('btnCancelCardDialog')];
+  let createAttempt, creating=false, uncertain=false;
+  function updateCreateState(){
+    for(const child of cardForm.children){
+      if(!child.matches('.form-actions,[role="status"]'))child.inert=creating||uncertain;
     }
+    for(const control of closeButtons)control.disabled=creating;
+    createButton.disabled=creating;
+    createButton.textContent=uncertain?t('attachments.createRetry'):t('app.dialogs.card.create');
+  }
+  async function cancelCreate(event){
+    event?.preventDefault();
+    if(creating)return;
+    if(uncertain && !await confirmDialog(t('attachments.createCloseUnknown')))return;
+    els.dlgCard.close();
+  }
+  for(const control of closeButtons)control.addEventListener('click',cancelCreate);
+  els.dlgCard.addEventListener('cancel',cancelCreate);
+  els.dlgCard.addEventListener('close',()=>{
+    cardForm.reset();
+    delete cardForm.dataset.listId;
+    createAttempt=undefined;uncertain=false;
+    createStatus.textContent='';
+    updateCreateState();
+  });
+  cardForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(creating||!els.dlgCard.open)return;
+    if(!createAttempt){
+      const fd=new FormData(cardForm), title=fd.get('title').trim();
+      const listId=Number(cardForm.dataset.listId);
+      const selected=cardFiles.newFileSelection();
+      if(!title||!listId||selected.invalid)return;
+      const fields={...assignmentChanges(els.cardAssignee),...dueDateChange(els.cardDueAt)};
+      createAttempt={listId,file:selected.file,key:selected.file?crypto.randomUUID():null,
+        payload:{title,description:fd.get('description')||'',description_is_md:true,...fields}};
+    }
+    const attempt=createAttempt, board=state.currentBoardId;
+    creating=true;createStatus.textContent='';updateCreateState();
+    try{
+      if(attempt.file)await cardFiles.createWithFile(attempt);
+      else await api.createCardAdvanced(attempt.listId,attempt.payload);
+    }catch(err){
+      if(attempt.file && (uncertain||!err.rejected)){
+        uncertain=true;createStatus.textContent=t('attachments.createUnknown');
+      }else{
+        createAttempt=undefined;
+        createStatus.textContent=err.message;
+      }
+      creating=false;updateCreateState();return;
+    }
+    creating=false;
+    els.dlgCard.close();
+    if(state.currentBoardId===board)await renderBoard(board);
   });
 
   bindTitle(els.boardTitle, () => {

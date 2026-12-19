@@ -24,3 +24,8 @@
 .attachment-status { display:block; color:var(--muted); margin-top:.2rem; }
 .attachment-status:empty { display:none; }
 .attachment-status.file-error { color:var(--danger); }
+
+
+.new-card-attachment { display:flex; align-items:center; gap:.35rem; min-width:0; }
+.new-card-attachment .btn.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; flex:none; }
+.new-card-attachment [hidden] { display:none; }

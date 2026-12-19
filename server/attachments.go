@@ -36,6 +36,13 @@ alter table card_attachments add column if not exists draft_user_id bigint refer
 alter table card_attachments add column if not exists draft_expires_at timestamptz;
 create index if not exists card_attachments_draft_expiry_idx on card_attachments(draft_expires_at)
     where draft_expires_at is not null;
+create table if not exists attached_card_requests (
+    user_id bigint not null references users(id) on delete cascade,
+    list_id bigint not null references lists(id) on delete cascade,
+    request_key text not null,
+    request_digest bytea not null,
+    primary key(user_id,list_id,request_key)
+);
 `
 
 type attachment struct {
@@ -154,15 +161,25 @@ func (a *api) attachmentDownload(w http.ResponseWriter, r *http.Request, s board
 
 type fileUpload struct {
 	name, kind, comment string
-	data                []byte
+	data, cardJSON      []byte
 	hasComment          bool
 }
 
 // Streaming multipart: never spill untrusted payloads to server files. A comment
 // and its one file commit together; no client-supplied existing comment ID.
 func readFileUpload(w http.ResponseWriter, r *http.Request) (fileUpload, int, string) {
+	return readAttachmentForm(w, r, false)
+}
+
+const attachmentCardJSONMax = 1 << 20
+
+func readAttachmentForm(w http.ResponseWriter, r *http.Request, cardCreate bool) (fileUpload, int, string) {
 	var f fileUpload
-	r.Body = http.MaxBytesReader(w, r.Body, attachmentMax+(32<<10))
+	max := int64(attachmentMax + (32 << 10))
+	if cardCreate {
+		max += attachmentCardJSONMax
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, max)
 	mr, e := r.MultipartReader()
 	if e != nil {
 		return f, 415, "multipart/form-data required"
@@ -201,7 +218,21 @@ func readFileUpload(w http.ResponseWriter, r *http.Request) (fileUpload, int, st
 			if !ok {
 				return f, 415, "empty file, unsafe name or unsupported file type"
 			}
+		case "card":
+			if !cardCreate || f.cardJSON != nil {
+				return f, 400, "unexpected form field"
+			}
+			f.cardJSON, e = io.ReadAll(io.LimitReader(p, attachmentCardJSONMax+1))
+			if e != nil || len(f.cardJSON) == 0 {
+				return f, 400, "invalid card"
+			}
+			if len(f.cardJSON) > attachmentCardJSONMax {
+				return f, 413, "card is too large"
+			}
 		case "comment":
+			if cardCreate {
+				return f, 400, "unexpected form field"
+			}
 			if f.hasComment {
 				return f, 400, "one comment per upload"
 			}
