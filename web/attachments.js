@@ -179,7 +179,7 @@ window.cardFiles = (() => {
     if(c.draft?.preview)URL.revokeObjectURL(c.draft.preview);
     c.draft=null;renderDraft();
   }
-  let newFile, newPreview, newError='';
+  let newFile, newPreview, newRead, newError='';
   function renderNewFile(){
     const thumb=byId('newCardFileThumb'), filename=byId('newCardFilename');
     byId('newCardFileChip').hidden=!newFile;
@@ -189,22 +189,53 @@ window.cardFiles = (() => {
     const status=byId('newCardFileStatus');
     status.classList.toggle('file-error',!!newError);status.textContent=newError;
   }
+  function cancelNewRead(){
+    if(newRead)byId('formCard').querySelector('[type=submit]').disabled=false;
+    newRead=null;byId('btnNewCardPaste').disabled=false;
+    byId('newCardPasteHint').textContent='';
+  }
   function clearNewFile(){
+    cancelNewRead();
     if(newPreview)URL.revokeObjectURL(newPreview);
     newFile=newPreview=undefined;newError='';
     byId('newCardFile').value='';renderNewFile();
   }
-  const newFileSelection=()=>({file:newFile,invalid:!!newError});
+  const newFileSelection=()=>({file:newFile,invalid:!!newError||!!newRead});
+  function chooseNewFile(file){
+    if(!file)return;
+    clearNewFile();newFile=file;
+    if(file.size===0||file.size>max)newError=t('attachments.limit');
+    else if(Object.prototype.hasOwnProperty.call(clipboardExtensions,file.type))newPreview=URL.createObjectURL(file);
+    renderNewFile();
+  }
   function bindNewFile(){
-    const input=byId('newCardFile');
-    byId('btnNewCardFile').addEventListener('click',()=>input.click());
-    input.addEventListener('change',()=>{
-      const file=input.files[0];input.value='';
-      if(!file)return;
-      clearNewFile();newFile=file;
-      if(file.size===0||file.size>max)newError=t('attachments.limit');
-      else if(['image/png','image/jpeg','image/gif','image/webp'].includes(file.type))newPreview=URL.createObjectURL(file);
-      renderNewFile();
+    const input=byId('newCardFile'), dialog=byId('dlgCard'), button=byId('btnNewCardPaste'), hint=byId('newCardPasteHint');
+    byId('btnNewCardFile').addEventListener('click',()=>{cancelNewRead();input.click();});
+    input.addEventListener('change',()=>chooseNewFile(input.files[0]));
+    button.addEventListener('click',async event=>{
+      if(!event.isTrusted||!dialog.open||button.closest('[inert]')||newRead)return;
+      const submit=byId('formCard').querySelector('[type=submit]'),token=newRead={};
+      button.disabled=submit.disabled=true;hint.textContent='';
+      const live=()=>newRead===token&&dialog.open;
+      try{
+        const file=await readClipboardImage(live);
+        if(!live())return;
+        if(file)chooseNewFile(namedImage(file));else hint.textContent=t('attachments.clipboardNoImage');
+      }catch{if(live())hint.textContent=t('attachments.clipboardDenied');}
+      finally{if(live()){newRead=null;button.disabled=submit.disabled=false;}}
+    });
+    for(const type of ['paste','beforeinput'])dialog.addEventListener(type,event=>{
+      if(event.defaultPrevented||!dialog.open||event.target.closest?.('dialog')!==dialog||event.target.closest('[inert]')||
+         (event.type==='beforeinput'&&event.inputType!=='insertFromPaste'))return;
+      const data=event.clipboardData||event.dataTransfer;
+      if(!data)return;
+      const file=imageFromPaste(data);
+      if(!file){
+        if(Array.from(data.items||[]).some(item=>item.type.startsWith('image/')))hint.textContent=t('attachments.nativePasteHint');
+        return;
+      }
+      event.preventDefault();
+      if(!newRead)chooseNewFile(namedImage(file));
     });
     byId('btnRemoveNewCardFile').addEventListener('click',()=>{
       clearNewFile();byId('btnNewCardFile').focus();
@@ -239,10 +270,26 @@ window.cardFiles = (() => {
     }
   }
   const clipboardExtensions={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'};
-  function useImage(file,comment){
+  function namedImage(file){
     const ext=clipboardExtensions[file.type]||'unsupported';
-    const named=new File([file],'screenshot-'+Date.now()+'.'+ext,{type:file.type});
+    return new File([file],'screenshot-'+Date.now()+'.'+ext,{type:file.type});
+  }
+  function useImage(file,comment){
+    const named=namedImage(file);
     if(comment)void stage(named);else void attachToCard(named);
+  }
+  async function readClipboardImage(live){
+    if(typeof navigator.clipboard?.read!=='function')throw Error('unavailable');
+    const items=await navigator.clipboard.read(); // invoke synchronously in the trusted click
+    if(!live())return;
+    for(const item of items){
+      const type=item.types.find(type=>Object.prototype.hasOwnProperty.call(clipboardExtensions,type));
+      if(type)return item.getType(type);
+    }
+  }
+  function imageFromPaste(data){
+    return Array.from(data.files||[]).find(item=>item.type.startsWith('image/'))||
+      Array.from(data.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
   }
   // An explicit, trusted tap is a separate path for mobile browsers/IMEs
   // that never expose an image File on a native paste into a textarea.
@@ -264,17 +311,9 @@ window.cardFiles = (() => {
       c[key]=token;hint.textContent='';render();
       const live=()=>current===c && c[key]===token && dialog.open;
       try{
-        if(typeof navigator.clipboard?.read!=='function')throw Error('unavailable');
-        const items=await navigator.clipboard.read(); // call while the tap is active
+        const file=await readClipboardImage(live);
         if(!live())return;
-        for(const item of items){
-          const type=item.types.find(type=>Object.prototype.hasOwnProperty.call(clipboardExtensions,type));
-          if(!type)continue;
-          const file=await item.getType(type);
-          if(live())useImage(file,comment);
-          return;
-        }
-        hint.textContent=t('attachments.clipboardNoImage');
+        if(file)useImage(file,comment);else hint.textContent=t('attachments.clipboardNoImage');
       }catch{
         if(live())hint.textContent=t('attachments.clipboardDenied');
       }finally{
@@ -290,10 +329,7 @@ window.cardFiles = (() => {
     if(event.defaultPrevented||!dialog.open||!c||!data||target.closest?.('dialog')!==dialog||target.closest('#cvComments'))return;
     const comment=!!target.closest('.add-comment');
     if(comment?c.sending:c.cardUpload?.pending)return;
-    let file=Array.from(data.files||[]).find(item=>item.type.startsWith('image/'));
-    if(!file){
-      file=Array.from(data.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
-    }
+    const file=imageFromPaste(data);
     if(!file){
       // Some native paste menus announce a bitmap but withhold its bytes.
       if(Array.from(data.items||[]).some(item=>item.type.startsWith('image/'))){
