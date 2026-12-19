@@ -34,6 +34,8 @@ type Card struct {
 	DescriptionIsMD bool       `json:"description_is_md"`
 	Color           string     `json:"color,omitempty"`
 	Pos             int64      `json:"pos"`
+	IsCompleted     bool       `json:"is_completed"`
+	CompletedAt     *time.Time `json:"completed_at,omitempty"`
 	DueAt           *time.Time `json:"due_at,omitempty"`
 	AssigneeUserID  *int64     `json:"assignee_id,omitempty"`
 	Assignee        string     `json:"assignee,omitempty"`

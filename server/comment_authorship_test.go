@@ -73,7 +73,9 @@ func TestAgentCommentAuthorship(t *testing.T) {
 		t.Helper()
 		list, e := s.CreateList(ctx, board.ID, "Work")
 		must(e)
-		c, e := s.CreateCard(ctx, list.ID, title, "", false)
+		// Seed against the legacy schema; current CreateCard reads newer fields.
+		var c Card
+		e = db.QueryRowContext(ctx, "insert into cards(list_id,title) values($1,$2) returning id", list.ID, title).Scan(&c.ID)
 		must(e)
 		return c
 	}

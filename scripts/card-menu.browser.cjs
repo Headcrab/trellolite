@@ -23,7 +23,7 @@ async function run(browser, width, height, lang, glass, touch){
   const cards=[
     {id:7,list_id:3,code:'WEB-7',title:'Настроить оповещения',color:'#10b981',assignee_id:2,assignee:'Sam'},
     {id:8,list_id:3,code:'WEB-8',title:'Подзадача с очень длинным заголовком: '+ 'X'.repeat(90),parent_id:7},
-    {id:9,list_id:3,code:'WEB-9',title:'Политика доступа',color:'#14b8a6'}
+    {id:9,list_id:3,code:'WEB-9',title:'Политика доступа',is_completed:true,completed_at:'2026-12-19T06:12:34Z',color:'#14b8a6'}
   ];
   const json={
     '/api/auth/me':{user:{id:2,lang}}, '/api/boards':[board], '/api/boards/1/members':[],
@@ -42,6 +42,7 @@ async function run(browser, width, height, lang, glass, touch){
     }
     if(req.method()==='GET'){
       if(p.endsWith('/events')) return route.fulfill({status:204});
+      if(/^\/api\/cards\/[0-9]+\/attachments$/.test(p)) return route.fulfill({json:[]});
       if(p in json) return route.fulfill({json:json[p]});
     }
     if(req.method()==='PATCH' && p.startsWith('/api/cards/')){
@@ -81,6 +82,10 @@ async function run(browser, width, height, lang, glass, touch){
     await activate(parent+' .btn-collapse:visible');
     await $(child+' > .title').waitFor();
     await page.mouse.move(0,0);
+    const completed=$('.card .task-meta time[datetime="2026-12-19T06:12:34Z"]');
+    assert.equal(await completed.count(),1);
+    assert.ok((await completed.textContent()).startsWith(lang==='ru'?'Выполнена: ':'Completed: '));
+    assert.match(await completed.getAttribute('title'),/\d+:\d+/);
     await shot('cards');
     assert.equal(await $('.card .btn-share,.card .btn-color').count(),0);
     assert.equal(await $('.card > .card-dot + .title').count(),3);

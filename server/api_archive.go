@@ -61,7 +61,7 @@ func (a *api) withArchiveRead(next boardAction) http.HandlerFunc {
 func fetchArchived(ctx context.Context, db queryer, bid int64, full bool) ([]archivedCard, error) {
 	rows, err := db.QueryContext(ctx, `select c.code,c.id,c.title,c.archived_list_id,c.archived_list_title,c.archived_parent_id,c.archived_at,
         coalesce(c.archived_by,''),c.description,c.description_is_md,c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,
-        c.due_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.created_at,c.pos,coalesce(c.color,'')
+        c.due_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.created_at,c.pos,coalesce(c.color,''),c.is_completed,c.completed_at
         from cards c left join users u on u.id=c.assignee_user_id
         left join agent_profiles ap on ap.id=c.assignee_agent_id
         where c.archived_board_id=$1 order by c.archived_at desc,c.archive_root_id,c.pos,c.id`, bid)
@@ -72,7 +72,7 @@ func fetchArchived(ctx context.Context, db queryer, bid int64, full bool) ([]arc
 	out := []archivedCard{}
 	for rows.Next() {
 		var c archivedCard
-		if err = rows.Scan(&c.Code, &c.ID, &c.Title, &c.ListID, &c.ListTitle, &c.ParentID, &c.ArchivedAt, &c.ArchivedBy, &c.Description, &c.DescriptionIsMD, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.DueAt, &c.StartDate, &c.CreatedAt, &c.Pos, &c.Color); err != nil {
+		if err = rows.Scan(&c.Code, &c.ID, &c.Title, &c.ListID, &c.ListTitle, &c.ParentID, &c.ArchivedAt, &c.ArchivedBy, &c.Description, &c.DescriptionIsMD, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.DueAt, &c.StartDate, &c.CreatedAt, &c.Pos, &c.Color, &c.IsCompleted, &c.CompletedAt); err != nil {
 			return nil, err
 		}
 		if !full {

@@ -395,6 +395,8 @@
           "description_is_md": {"type":"boolean"},
           "color": {"type":"string"},
           "parent_id": {"type":"integer","format":"int64","minimum":1},
+          "is_completed": {"type":"boolean","readOnly":true,"description":"Server-owned workflow state; independent of report filters."},
+          "completed_at": {"type":"string","format":"date-time","readOnly":true,"description":"Time of entry into the current completed state. Absent for open cards and legacy cards without sufficient history."},
           "due_at": {"type":"string","format":"date-time"},
           "requested_at": {"type":"string","format":"date-time","description":"Original time the task was requested; distinct from creation and deadline."},
           "assignee_agent_id": {"type":"integer","format":"int64","minimum":1,"description":"Stable agent profile ID."},
@@ -403,7 +405,7 @@
           "pos": {"type":"integer","format":"int64"},
           "created_at": {"type":"string","format":"date-time"}
         },
-        "required": ["id","code","list_id","title","description","description_is_md","pos","created_at"]
+        "required": ["id","code","list_id","title","description","description_is_md","pos","created_at","is_completed"]
       },
       "Comment": {
         "type": "object",

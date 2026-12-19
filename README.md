@@ -136,3 +136,5 @@ For database integration tests, set `TRELLOLITE_TEST_PORT` to an isolated dispos
 ## License
 
 MIT.
+
+[Card and comment attachments: usage, access and limits](docs/card-attachments.md)
