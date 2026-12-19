@@ -25,7 +25,15 @@
 .attachment-status:empty { display:none; }
 .attachment-status.file-error { color:var(--danger); }
 
+.new-card-attachment { margin-block-start:.75rem; }
+.new-card-attachment .attachment-label { font-weight:600; }
+.new-card-attachment .attachment-chip .btn.icon { flex:none; }
 
-.new-card-attachment { display:flex; align-items:center; gap:.35rem; min-width:0; }
-.new-card-attachment .btn.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; flex:none; }
-.new-card-attachment [hidden] { display:none; }
+.existing-file-actions { display:inline-flex; align-items:center; gap:.25rem; }
+.existing-file-actions .paste-image { min-height:36px; padding:.2rem .45rem; white-space:nowrap; }
+@media (max-width:520px) {
+  .card-attachment-picker:not(.new-card-attachment), .add-comment .comment-tools { grid-template-columns:minmax(0,1fr) auto; }
+  .card-attachment-picker .existing-file-actions { justify-self:end; }
+  .comment-tools #btnAddComment { grid-column:2; grid-row:1; }
+  #cvCardFileChip, #cvCommentChip { grid-column:1 / -1; grid-row:2; }
+}
