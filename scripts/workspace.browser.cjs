@@ -103,6 +103,15 @@ async function test(browser,width,height,lang,glass,touch){
     await click('#btnNewBoard');
     await $('#dlgBoard[open]').waitFor();
     await close();
+    // Neither board menu offers a redundant rename action. The sidebar title
+    // and the current board heading retain their own in-place entry points.
+    const noRename = async selector => {
+      await $(selector).click({button:'right'});
+      await $('.ctx-menu [role=menu]').waitFor();
+      assert.equal(await page.getByRole('menuitem',{name:/Rename|Переименовать/i}).count(),0);
+      await page.keyboard.press('Escape');
+    };
+    await noRename(B+' .t');
     await change(B+' .t', token+' Design');
     assert.equal(await $('#boardTitle').textContent(),a.title);
     await $(B+' .t').press('F2');
@@ -143,7 +152,15 @@ async function test(browser,width,height,lang,glass,touch){
     await sidebar(true);
     await click(A+' .t');
     await $(C).waitFor();
+    await noRename('#boardTitle');
     await change('#boardTitle',token+' Updated');
+    await $('#boardTitle').press('Enter');
+    const boardInput = $('#boardHeader .title-editor');
+    assert.equal(await boardInput.inputValue(),token+' Updated');
+    const beforeBoardCancel=writes.length;
+    await boardInput.fill('Do not save the board');await boardInput.press('Escape');
+    assert.equal(writes.length,beforeBoardCancel);
+    await wait('#boardTitle',token+' Updated');
     await $(Q+' header h3').waitFor();
     await click('#btnNewList');
     await $('#dlgList[open]').waitFor();
@@ -154,10 +171,37 @@ async function test(browser,width,height,lang,glass,touch){
     await click(Q+' h3');
     await page.waitForTimeout(460);
     assert.equal(await $('.title-editor').count(),0);
+    const inline = $(Q+' > header > input.title-editor');
+    const descriptor = () => inline.evaluate(el=>[el.tagName,el.type,el.getAttribute('aria-label'),el.previousElementSibling.id]);
+    await twice(Q+' h3');
+    const titleEditor = await descriptor();
+    assert.equal(await inline.inputValue(),'Queue');
+    const beginMenuRename = async () => {
+      await click(Q+' .btn-list-menu');
+      await page.getByRole('menuitem',{name:titleEditor[2],exact:true}).click();
+      assert.equal(await $('dialog[open]').count(),0,'Column menu must not open a separate rename dialog');
+      assert.deepEqual(await descriptor(),titleEditor);
+      assert.equal(await inline.evaluate(el=>el===document.activeElement),true);
+    };
+    const beforeColumnCancel=writes.length;
+    await inline.press('Escape');
+    await beginMenuRename();
+    await inline.fill('Discard from the menu');await inline.press('Escape');
+    assert.equal(writes.length,beforeColumnCancel);
+    await wait(Q+' h3','Queue');
+    await $(Q+' h3').press('Enter');
+    assert.deepEqual(await descriptor(),titleEditor);
+    await inline.fill('  ');await inline.press('Enter');
+    assert.equal(writes.length,beforeColumnCancel);
+    const fromTitle = await $(Q).elementHandle();
+    await change(Q+' h3','Title route','F2');
+    // Wait for the real server's SSE reconciliation before opening another editor.
+    await fromTitle.waitForElementState('hidden');
     const initialColumn = await $(Q).elementHandle();
-    await change(Q+' h3','Backlog');
-    // On this real server the SSE echo rebuilds the column after each PATCH.
-    // Wait for that replacement before starting a second gesture.
+    await beginMenuRename();
+    await inline.fill('Backlog');await inline.press('Enter');
+    await wait(Q+' h3','Backlog');
+    assert.deepEqual(writes.slice(beforeColumnCancel),Array(2).fill('/api/lists/'+q.id));
     await initialColumn.waitForElementState('hidden');
     const renamedColumn = await $(Q).elementHandle();
     await twice(Q+' .list-dot');
@@ -211,7 +255,7 @@ async function test(browser,width,height,lang,glass,touch){
     assert.ok((await $('#breakdown').innerText()).includes(token+' Updated'));
     assert.ok((await $('#breakdown').innerText()).includes(token+' Design'));
     assert.deepEqual(errors,[]);
-    console.log('PASS gestures, controls, persistence, all boards entry',width,lang,touch?'touch':'mouse');
+    console.log('PASS shared column/menu title editor, board title entry points, gestures, persistence, all boards entry',width,lang,touch?'touch':'mouse');
   }catch(err){await shot('error');console.error(width,errors,writes);throw err;}
   finally{await page.close();}
 }

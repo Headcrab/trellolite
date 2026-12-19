@@ -1086,6 +1086,14 @@ function renameBoard(board, node){
   });
 }
 
+function renameList(list, node){
+  if(!list || !node) return;
+  editTitle(node, t('app.ctx.rename_list'), list.title, async name => {
+    await api.updateList(list.id, {title:name});
+    list.title = node.textContent = name;
+  });
+}
+
 async function editCardColor(card){
   const color = await pickColor(card.color || '');
   if(color === undefined) return;
@@ -1265,12 +1273,7 @@ function buildContextMenuItems(e){
     const l = state.lists.find(x => x.id === listId);
     return [
       { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { openNewCard(listId); } },
-    { label: (typeof t==='function'? t('app.ctx.rename_list') : 'Переименовать список'), action: async () => {
-      const current = l?.title || targetList.querySelector('h3')?.textContent?.trim() || '';
-      const name = await inputDialog({ title:'Переименование списка', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
-          try { await api.updateList(listId, { title: name.trim() }); if(l){ l.title = name.trim(); } const h3 = targetList.querySelector('h3'); if(h3) h3.textContent = name.trim(); }
-          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
-        } },
+      { label: t('app.ctx.rename_list'), action: () => renameList(l, targetList.querySelector(':scope > header h3')) },
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: () => editListColor(l, targetList) },
@@ -1763,10 +1766,7 @@ function buildListColumn(l){
 
   const titleEl = col.querySelector('h3');
   titleEl.setAttribute('aria-description', t('app.sidebar.column_shortcuts'));
-  bindTitle(titleEl, () => editTitle(titleEl, t('app.ctx.rename_list'), l.title, async name => {
-    await api.updateList(l.id, {title:name});
-    l.title = titleEl.textContent = name;
-  }));
+  bindTitle(titleEl, () => renameList(l, titleEl));
   bindReorderKeys(col, titleEl, 'ArrowLeft', 'ArrowRight', saveColumnOrder);
 
   col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
