@@ -36,6 +36,8 @@ func (a *api) routes(mux *http.ServeMux) {
 
 	// Profile / self-update
 	mux.HandleFunc("PATCH /api/me", a.requireAuth(a.handleUpdateMe))
+	mux.HandleFunc("GET /api/me/board-folders", a.requireAuth(a.boardFolders))
+	mux.HandleFunc("POST /api/me/board-folders", a.requireAuth(a.boardFolders))
 
 	// Account email links
 	mux.HandleFunc("POST /api/auth/reset", a.withRateLimit("auth_reset", 10, time.Minute, a.handleResetRequest))
