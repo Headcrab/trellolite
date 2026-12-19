@@ -348,6 +348,7 @@
       "stale": "Some profiles may have changed. Reload membership, then select again."
     },
     "groups_panel": {
+      "new_title": "New group",
       "name_placeholder": "Group name",
       "create": "Create group",
       "hint": "Create your own groups. Creator is the administrator.",
