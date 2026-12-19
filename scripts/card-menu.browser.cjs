@@ -120,6 +120,7 @@ async function run(browser, width, height, lang, glass, touch){
     assert.equal(await $('#colorCustom').inputValue(),'#10b981');
     assert.equal(await $('#dlgCardView').isVisible(),false);
     await activate('.swatch[data-color="#ef4444"]');
+    await activate('#formColor [value=ok]');
     await waitColor(parent,'#ef4444');
     assert.equal(await fill(parent),'rgb(239, 68, 68)');
     assert.deepEqual(writes,[['/api/cards/7',{color:'#ef4444'}]]);
@@ -138,6 +139,7 @@ async function run(browser, width, height, lang, glass, touch){
     assert.equal(await fill(parent),'rgb(239, 68, 68)');
     await $(child+dot).press('Enter');
     await activate('#formColor [value=clear]');
+    await activate('#formColor [value=ok]');
     await waitColor(child,'');
     assert.deepEqual(writes.at(-1),['/api/cards/8',{color:''}]);
     await $(parent+menu).press('Enter');
@@ -157,6 +159,7 @@ async function run(browser, width, height, lang, glass, touch){
     assert.deepEqual(writes.slice(3),[['/api/cards/7/share']]);
     await $('.card[data-id="9"]'+dot).press('Space');
     await activate('.swatch[data-color="#ef4444"]');
+    await activate('#formColor [value=ok]');
     await $('.popup-error[role=alert]').waitFor();
     assert.equal(await fill('.card[data-id="9"]'),'rgb(20, 184, 166)');
     await page.keyboard.press('Escape');
