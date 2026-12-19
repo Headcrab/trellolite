@@ -571,24 +571,21 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 }
 #dlgCardView[data-editing] .card-view-scroll{
   min-height:0;
-  padding-inline:4px;
-  margin-inline:-4px;
-  padding-block:4px;
+  padding:4px;
+  margin:-4px;
   overflow:auto;
   overscroll-behavior:contain;
   scroll-padding:6px;
 }
-#dlgCardView[data-editing] .card-view-actions{
-  border-top:1px solid var(--border);
-  padding-top:8px;
-  margin-top:4px;
-  flex-wrap:wrap;
-}
-@media (max-height:400px), (max-width:500px){
+/* The two adjoining margins collapse in view mode, but not in the flex layout. */
+#dlgCardView[data-editing] .card-view-scroll > .md-field:first-child{ margin-top:0 }
+#dlgCardView[data-editing] .card-view-actions{ flex-wrap:wrap }
+@media (max-height:400px){
   #dlgCardView[data-editing]{ padding:12px }
 }
 @media (pointer:coarse){
   #dlgCardView[data-editing] :is(#cvTitle,#cvDescription,#cvCommentText){ font-size:16px }
+  #dlgCardView[data-editing] #cvCommentText{ line-height:21px }
 }
 /* Keep the control in the same place in both modes. The header is
    separate from the label so the info area never activates the input. */

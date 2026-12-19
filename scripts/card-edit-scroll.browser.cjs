@@ -83,7 +83,8 @@ async function scenario(browser,width,lang,glass) {
     assert.deepEqual(last.save,first.save,'Save moved while scrolling comments');
     assert.deepEqual(last.cancel,first.cancel,'Cancel moved while scrolling comments');
     pinned(last);
-    await $(body).focus();
+    await $('#cvTitle').focus();
+    await page.keyboard.press('Tab');
     assert.equal(await $(body).evaluate(el=>el===document.activeElement),true);
     await page.keyboard.press('PageUp');
     await page.waitForFunction(previous=>document.querySelector('#cvCardBody').scrollTop<previous,last.body);
