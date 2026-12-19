@@ -216,7 +216,8 @@ html[data-material="glass"] #boardNav .scope-toggle{
   color:var(--accent); background:color-mix(in srgb,var(--accent) 18%,var(--panel));
 }
 #app .btn.icon.add-action svg{ width:18px; height:18px; fill:currentColor; stroke:none }
-#boards .board-item.dragging{ outline:2px solid var(--accent); outline-offset:-2px }
+#boards .board-item:is(.dragging,.card-drop-target){ outline:2px solid var(--accent); outline-offset:-2px }
+#boards .board-item.card-drop-target{ background:color-mix(in srgb,var(--accent) 18%,var(--panel)) }
 .boards .board-item.dragging{ opacity:.7; }
 .card{
   /* An uncolored subtask must not inherit its list or parent color. */
