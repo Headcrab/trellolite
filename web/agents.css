@@ -74,6 +74,33 @@ legend { font-size: 15px; font-weight: 650; padding: 0; margin-bottom: 4px }
 [role="alert"] { color: var(--danger) }
 #status:not(:empty) { margin-bottom: 14px }
 #createKey { margin-top: 12px; width: 100%; min-height: 44px }
+#auditPanel { grid-column: 1 / -1; min-width: 0; padding-block: 8px }
+#auditPanel[open] { padding-bottom: clamp(16px, 2vw, 24px) }
+#auditTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#auditTitle::-webkit-details-marker { display: none }
+#auditTitle::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#auditPanel[open] > #auditTitle::after { transform: rotate(-135deg) }
 #agentKeys, #audit { overflow-wrap: anywhere; margin-top: 15px }
 #agentKeys li, #audit li { padding-block: 13px }
 #agentKeys li + li, #audit li + li { border-top: 1px solid var(--border) }
