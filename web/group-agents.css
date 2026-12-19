@@ -1,11 +1,37 @@
 /* Group manager controls and the shared group agent modal. */
-#dlgGroupsPanel .group-manager-row {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+#dlgGroupsPanel { width:min(540px, calc(100vw - 24px)); max-width:none }
+#dlgGroupsPanel .groups-list{
+  display:grid;
+  gap:12px;
+  max-height:min(440px, calc(100dvh - 126px));
+  overscroll-behavior:contain;
+  padding:3px;
+  margin-inline:-3px;
 }
-#dlgGroupsPanel .group-manager-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
-@media (max-width:520px) {
-  #dlgGroupsPanel .group-manager-row { grid-template-columns:minmax(0,1fr); }
-  #dlgGroupsPanel .group-manager-actions { justify-content:flex-start; }
+#dlgGroupsPanel .group-panel-section{
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:color-mix(in srgb,var(--card) 50%,var(--panel));
+}
+#dlgGroupsPanel .group-panel-section h4{ margin:0 0 8px; font-size:14px }
+#dlgGroupsPanel .group-panel-section p{ margin:0; overflow-wrap:anywhere }
+#dlgGroupsPanel .group-panel-tools{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px }
+#dlgGroupsPanel .group-panel-tools input{ flex:1 1 145px; min-width:0; width:auto; margin:0 }
+#dlgGroupsPanel .group-panel-items{ list-style:none; margin:0; padding:0 }
+#dlgGroupsPanel .group-panel-items > li + li{ border-top:1px solid var(--border); margin-top:8px; padding-top:8px }
+#dlgGroupsPanel .group-panel-items .group-row{
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px; min-width:0;
+}
+#dlgGroupsPanel .group-panel-items [data-group-name]{
+  font-weight:550; white-space:normal; overflow:visible; overflow-wrap:anywhere;
+}
+#dlgGroupsPanel .group-panel-items [data-group-name] svg{ margin-inline-end:6px; vertical-align:-2px }
+#dlgGroupsPanel .group-manager-actions{ display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end }
+@media (max-width:520px){
+  #dlgGroupsPanel .group-panel-items .group-manager-row{ grid-template-columns:minmax(0,1fr) }
+  #dlgGroupsPanel .group-manager-row .group-manager-actions{ justify-content:flex-start }
 }
 dialog.group-agents-dialog {
   width:542px; max-width:calc(100vw - 24px); max-height:min(700px, calc(100dvh - 24px)); overflow:auto;
