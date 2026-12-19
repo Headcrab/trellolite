@@ -4,11 +4,12 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const origin = 'https://fixture.invalid', web = path.resolve(__dirname,'../web');
 
-async function scenario(browser,width,lang,glass) {
-  const touch = width < 500, edits = [], errors = [];
-  const page = await browser.newPage({baseURL:origin,viewport:{width,height:780},hasTouch:touch,isMobile:touch,locale:lang,reducedMotion:'reduce'});
+async function scenario(browser,width,lang,glass,height=780) {
+  const touch = width < 500 || height < 400, edits = [], errors = [];
+  const page = await browser.newPage({baseURL:origin,viewport:{width,height},hasTouch:touch,isMobile:touch,locale:lang,reducedMotion:'reduce'});
   page.setDefaultTimeout(6500);
   const $=selector=>page.locator(selector);
+  const cdp=touch ? await page.context().newCDPSession(page) : null;
   const card={id:7,list_id:3,code:'QA-7',title:'A fairly long card title ' + 'unbroken'.repeat(19),
     description:Array.from({length:35},(_,i)=>'**Long description** '+i).join('\n\n'),description_is_md:true};
   const board={id:1,title:'Fixture board',created_by:2};
@@ -49,18 +50,53 @@ async function scenario(browser,width,lang,glass) {
   const geometry=()=>page.evaluate(({outer,body,title,cancel,save})=>{
     const dlg=document.querySelector(outer), scroll=document.querySelector(body)||dlg;
     const box=s=>{const b=document.querySelector(s).getBoundingClientRect();return [b.top,b.bottom,b.left,b.right];};
-    return {head:box(title),cancel:box(cancel),save:box(save),modal:box(outer),
+    return {head:box(title),titleControl:box(document.querySelector('#cvTitle').hidden ? title : '#cvTitle'),cancel:box(cancel),save:box(save),modal:box(outer),
       body:scroll.scrollTop,outer:dlg.scrollTop,h:scroll.clientHeight,full:scroll.scrollHeight,
-      overflow:scroll.scrollWidth-scroll.clientWidth,viewport:visualViewport.height+visualViewport.offsetTop};
+      overflow:scroll.scrollWidth-scroll.clientWidth,viewport:visualViewport.height+visualViewport.offsetTop,
+      viewportTop:visualViewport.offsetTop,viewportLeft:visualViewport.offsetLeft,viewportRight:visualViewport.offsetLeft+visualViewport.width,
+      layoutHeight:innerHeight,visualHeight:visualViewport.height};
   },{outer,body,title,cancel,save});
   const pinned=g=>{
-    for(const key of ['head','cancel','save']){
+    for(const key of ['titleControl','cancel','save']){
       const [top,bottom,left,right]=g[key];
-      assert.ok(top>=Math.max(0,g.modal[0])-1 && bottom<=Math.min(g.viewport,g.modal[1])+1 &&
-        left>=g.modal[2]-1 && right<=g.modal[3]+1,key+' clipped: '+JSON.stringify(g));
+      assert.ok(top>=Math.max(g.viewportTop,g.modal[0])-1 && bottom<=Math.min(g.viewport,g.modal[1])+1 &&
+        left>=Math.max(g.viewportLeft,g.modal[2])-1 && right<=Math.min(g.viewportRight,g.modal[3])+1,key+' clipped: '+JSON.stringify(g));
     }
     assert.equal(g.outer,0,'only the modal body scrolls in edit mode');
     assert.ok(g.overflow<=1,'the editor body must not overflow horizontally');
+  };
+  const keyboardViewport = async (visibleHeight,top=87) => {
+    await page.evaluate(({visibleHeight,top})=>{
+      const viewport=window.visualViewport;
+      if(visibleHeight){
+        Object.defineProperties(viewport,{
+          height:{configurable:true,get:()=>visibleHeight},
+          offsetTop:{configurable:true,get:()=>top}
+        });
+      }else{
+        delete viewport.height;
+        delete viewport.offsetTop;
+      }
+      viewport.dispatchEvent(new Event('resize'));
+      viewport.dispatchEvent(new Event('scroll'));
+    },{visibleHeight,top});
+    if(visibleHeight)
+      await page.waitForFunction(h=>document.querySelector('#dlgCardView').style.getPropertyValue('--card-viewport-height')===h+'px',visibleHeight);
+  };
+  const swipeComments = async () => {
+    // Real touch input events, not a programmatic change to scrollTop.
+    await $('#cvComments > li').nth(3).scrollIntoViewIfNeeded();
+    const area=await $(body).boundingBox();
+    const x=Math.round(area.x+area.width*0.65), y=Math.floor(area.y+area.height-12);
+    const distance=Math.min(180,Math.floor(area.height-24));
+    assert.ok(distance>=36,JSON.stringify(area));
+    const position=(await geometry()).body;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for(let i=1;i<=6;i++)
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-Math.round(distance*i/6)}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(previous=>document.querySelector('#cvCardBody').scrollTop>previous+16,position);
+    pinned(await geometry());
   };
   try {
     await page.goto('/?board=1');
@@ -72,10 +108,45 @@ async function scenario(browser,width,lang,glass) {
     assert.ok((await geometry()).outer>0);
     await $(outer).evaluate(el=>{el.scrollTop=0;});
 
-    await $('#btnEditCardTitle').press('Enter');
+    if(touch) await $('#btnEditCardTitle').tap();
+    else await $('#btnEditCardTitle').press('Enter');
     await $('#cvTitle').waitFor();
     assert.ok(await $('#cvTitle').evaluate(el=>el===document.activeElement));
+    if(touch){
+      // Simulate Android's soft keyboard resizing the *visual* viewport only.
+      // The previous resize test shrank the whole browser, including CSS dvh.
+      const mode = height < 400 ? 'landscape' : 'portrait';
+      const keyboardHeight = height < 400 ? 156 : 230;
+      if(process.env.MOBILE_BASELINE!=='zoom'){
+        await keyboardViewport(keyboardHeight);
+        const clipped=await geometry();
+        if(process.env.SHOTS && mode==='landscape')
+          await page.screenshot({path:path.join(process.env.SHOTS, (process.env.MOBILE_BASELINE?'before':'after')+'-landscape-visual-viewport.png'),
+            clip:{x:0,y:87,width,height:keyboardHeight}});
+        assert.equal(clipped.layoutHeight,height,mode+' layout viewport must not shrink with the simulated keyboard');
+        assert.equal(clipped.visualHeight,keyboardHeight);
+        pinned(clipped);
+        assert.ok(clipped.h>=44,mode+' title editing must leave room for the scroll body: '+JSON.stringify(clipped));
+        assert.ok(await $('#cvCardBody #cvRefs').isVisible());
+        assert.ok(await $('#cvCardBody #archiveCard').isVisible());
+        await keyboardViewport(0);
+        assert.equal(await $('#cvCardBody #cvRefs').count(),0);
+      }
+      if(process.env.MOBILE_BASELINE!=='overlay'){
+        // Real Chromium reports a different visual viewport after pinch zoom.
+        await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1.6});
+        await page.waitForFunction(()=>visualViewport.scale>1.5);
+        for(let i=0;i<2;i++) await page.evaluate(()=>new Promise(requestAnimationFrame));
+        const zoomed=await geometry();
+        assert.ok(zoomed.viewportRight<width);
+        pinned(zoomed);
+        await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});
+        await page.waitForFunction(()=>visualViewport.scale===1);
+        for(let i=0;i<2;i++) await page.evaluate(()=>new Promise(requestAnimationFrame));
+      }
+    }
     const first=await geometry();
+    if(touch) await swipeComments();
     await page.evaluate(({outer,body})=>{const s=document.querySelector(body)||document.querySelector(outer);s.scrollTop=s.scrollHeight;},{outer,body});
     const last=await geometry();
     assert.ok(last.body>500,'would not prove anything without a long scroll');
@@ -127,8 +198,8 @@ async function scenario(browser,width,lang,glass) {
         throw new Error(JSON.stringify({composer:await $('#cvCommentText').boundingBox(),body:await $(body).boundingBox(),layout:await geometry()}),{cause:error});
       });
       const small=await geometry();pinned(small);assert.ok(small.h>=65);
-      await page.setViewportSize({width,height:780});
-      await viewportSettled(780);
+      await page.setViewportSize({width,height});
+      await viewportSettled(height);
     }
     await $(save).press('Enter');await closed();
     assert.deepEqual(edits,[{description:savedDescription,description_is_md:true}]);
@@ -160,12 +231,45 @@ async function scenario(browser,width,lang,glass) {
     await open();assert.equal(await $(title).textContent(),card.title);
     assert.ok(await $('#cvTitle').isHidden());
     assert.equal(edits.length,1);
+
+    if(touch && height<400){
+      await $('#btnEditCardTitle').tap();
+      await $('#cvTitle').fill('Discard a compact edit');
+      await keyboardViewport(156);
+      pinned(await geometry());
+      await $(cancel).tap(); await closed();
+      await keyboardViewport(0);
+      assert.equal(edits.length,1);
+      await open();
+      assert.equal(await $(title).textContent(),card.title);
+      await $('#cvMdToggle').tap();
+      await $('#cvDescription').fill('**Saved while compact**\n'+'many lines\n'.repeat(50));
+      await keyboardViewport(156);
+      const compactDescriptionGeometry=await geometry();
+      pinned(compactDescriptionGeometry);
+      await page.waitForFunction(()=>{
+        const field=document.querySelector('#cvDescription');
+        const a=field.getBoundingClientRect(), b=document.querySelector('#cvCardBody').getBoundingClientRect();
+        return document.activeElement===field && a.top>=b.top-1 && a.bottom<=b.bottom+1;
+      });
+      if(process.env.SHOTS)
+        await page.screenshot({path:path.join(process.env.SHOTS,'after-landscape-description-visual-viewport.png'),
+          clip:{x:0,y:87,width,height:156}});
+      await $(save).tap(); await closed();
+      await keyboardViewport(0);
+      assert.deepEqual(edits.at(-1),{description:'**Saved while compact**\n'+'many lines\n'.repeat(50),description_is_md:true});
+    }
     assert.deepEqual(errors,[]);
-    console.log('PASS card edit scrolling',width,lang,glass?'glass':'classic','fixed rails, long comments/files, keyboard focus, short viewport, cancel/save and history');
+    console.log('PASS card edit scrolling',width,lang,glass?'glass':'classic','fixed rails, native touch swipe, long comments/files, keyboard focus, visual viewport, cancel/save and history');
   } finally {await page.close();}
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN,args:['--disable-dev-shm-usage']});
-  try{for(const spec of [[1280,'en',false],[390,'ru',true],[320,'en',false]])await scenario(browser,...spec);}
+  try{
+    const configs=process.env.MOBILE_BASELINE==='overlay'
+      ? [[740,'ru',true,320]] : process.env.MOBILE_BASELINE==='zoom'
+      ? [[390,'ru',true]] : [[1280,'en',false],[390,'ru',true],[320,'en',false],[740,'ru',true,320]];
+    for(const spec of configs) await scenario(browser,...spec);
+  }
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

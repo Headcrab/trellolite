@@ -1927,18 +1927,36 @@ function renderCard(c){
   return el;
 }
 
+function setCompactCardEditor(compact){
+  const dialog = els.dlgCardView;
+  if(dialog.hasAttribute('data-compact-editor') === compact) return;
+  dialog.toggleAttribute('data-compact-editor', compact);
+  // Keep title and edit actions pinned; keep secondary actions reachable in the body.
+  const body = el('cvCardBody'), refs = el('cvRefs'), archive = el('archiveCard');
+  const focused = document.activeElement;
+  if(compact){
+    body.prepend(refs);
+    body.append(archive);
+  }else{
+    dialog.querySelector('.ref-heading').append(refs);
+    els.btnCloseCardView.parentElement.prepend(archive);
+  }
+  if(dialog.open && (refs.contains(focused) || focused === archive)) focused.focus({preventScroll:true});
+}
+
 function syncCardEditViewport(){
   const dialog = els.dlgCardView;
   if(!dialog.open || !dialog.hasAttribute('data-editing')) return;
   const viewport = window.visualViewport;
-  // Mobile keyboards can shrink only the visual viewport, not CSS dvh.
-  if(viewport && viewport.scale === 1){
-    dialog.style.setProperty('--card-viewport-height', viewport.height + 'px');
-    dialog.style.setProperty('--card-viewport-top', viewport.offsetTop + 'px');
-  }else{
-    dialog.style.removeProperty('--card-viewport-height');
-    dialog.style.removeProperty('--card-viewport-top');
-  }
+  // A soft keyboard can resize only the visual viewport; pinch zoom can also
+  // change its width or origin. Match physical viewport coordinates at any scale.
+  const width = viewport?.width || window.innerWidth;
+  const height = viewport?.height || window.innerHeight;
+  dialog.style.setProperty('--card-viewport-width', width + 'px');
+  dialog.style.setProperty('--card-viewport-height', height + 'px');
+  dialog.style.setProperty('--card-viewport-left', Math.max(0, viewport?.offsetLeft || 0) + 'px');
+  dialog.style.setProperty('--card-viewport-top', Math.max(0, viewport?.offsetTop || 0) + 'px');
+  setCompactCardEditor(height < 250 || width < 320);
   keepCardEditFocusVisible();
 }
 
@@ -1965,6 +1983,7 @@ function showCardEditLayout(editing){
       body.tabIndex = 0;
       syncCardEditViewport();
     }else{
+      setCompactCardEditor(false);
       body.removeAttribute('tabindex');
     }
     (editing ? body : dialog).scrollTop = position;
