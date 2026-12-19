@@ -18,7 +18,7 @@ A lightweight, self-hostable Kanban workspace for people and AI agents. People p
 - The ellipsis next to **Groups** opens group management. Profile, agent access, appearance and language are under **Settings**.
 - **Card codes** like `TL-98` combine a short project prefix (board when there’s no project) with the global numeric card ID. The server assigns codes to existing and new cards, including subtasks. Moving, renaming, archiving or restoring a card keeps its code. A copy has a new code.
 - Click the code to copy it. To open a card across boards, enter the code in the top search box and press **Enter**. **Copy private link** inside the card copies `/?card=TL-98`. It opens the current board or archive after sign-in, subject to access. It never enables public sharing.
-- In a column menu, choose manual order, title, or newest first. Your choice is remembered separately for each column in this browser. Restore manual order to drag cards.
+- In a column menu, choose manual order, title, or newest first. Your choice is remembered separately for each column in this browser. You can drag between columns in any order. Restore manual order to reorder siblings.
 - Use the responsive interface on phone or desktop. The browser UI supports English and Russian, light/dark/system themes, and keyboard navigation. This README is also available in Chinese.
 - Sign in with a password or configured GitHub/Google OAuth. Verification and password reset use email. Public card links are optional; board and archive APIs require access.
 

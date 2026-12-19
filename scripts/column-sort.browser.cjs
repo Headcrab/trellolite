@@ -39,7 +39,7 @@ async function run(browser, {width,lang,touch}){
     assert.equal(new Set(boxes.map(b=>b.y)).size,1);assert.ok(boxes.every(b=>b.w>=40&&b.h>=40&&b.title&&b.icon));
     await opts.nth(1).focus();await page.keyboard.press('ArrowRight');assert.ok(await opts.nth(2).evaluate(n=>n===document.activeElement));
     await page.keyboard.press('Escape');
-    assert.equal(await col(3).locator('> .cards > .card[draggable=true]').count(),0);
+    assert.equal(await col(3).locator('> .cards > .card[draggable=true]').count(),3);
     assert.equal(await col(3).locator('.card[data-id="34"]').evaluate(n=>n.parentElement.dataset.parentId),'32');
     user=9;await go(1);await order(3,[31,32,33]);await order(4,[41,42,43]);await choose(3,2);await order(3,[32,33,31]);
     user=2;await go(2);await order(3,[31,32,33]);await go(1);await order(3,[33,32,31]);await order(4,[42,43,41]);

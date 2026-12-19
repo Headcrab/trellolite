@@ -2986,8 +2986,8 @@ function ensureCardDnDInitialized(){
     const id = Number(card.dataset.id);
     if(!root.contains(card) || pendingCardMoves.has(id)) return false;
     const source = findCardInState(id);
-    if(!source || listSortMode(source.listId)) return false;
-    active = {card, id, listId: source.listId, boardId: state.currentBoardId};
+    if(!source) return false;
+    active = {card, id, listId: source.listId, boardId: state.currentBoardId, model:source.card, views:new Map()};
     root.classList.add('card-dragging');
     card.classList.add('dragging');
     return true;
@@ -3001,7 +3001,7 @@ function ensureCardDnDInitialized(){
     const list = node?.closest('section.list');
     if(!list || !root.contains(list)) return null;
     const listId = Number(list.dataset.id);
-    if(listSortMode(listId)) return null; // visual position is not a manual index
+    const sorted = listSortMode(listId);
     const card = node.closest('.card');
     if(card && !active?.card.contains(card)){
       const box = card.getBoundingClientRect();
@@ -3011,8 +3011,26 @@ function ensureCardDnDInitialized(){
     }
     const zone = node.closest('.cards, .children') || list.querySelector('.cards');
     if(!zone || active?.card.contains(zone)) return null;
+    const parentId = Number(zone.dataset.parentId) || 0;
+    if(sorted){
+      // Never turn a position in a private sort into a shared manual index.
+      // Use the sorted position only for the preview; transfer appends in manual order.
+      let before = null;
+      if(active){
+        if(!active.views.has(listId)){
+          active.views.set(listId, {compare:viewOrder(sorted), models:new Map((state.cards.get(listId)||[]).map(c=>[c.id,c]))});
+        }
+        const {compare,models} = active.views.get(listId);
+        before = [...zone.children].find(el => {
+          if(el === active.card) return false;
+          const other = models.get(Number(el.dataset.id));
+          return other && compare(active.model,other) < 0;
+        }) || null;
+      }
+      return {listId, parentId, beforeId:0, zone, before};
+    }
     const before = getDragAfterElement(zone, y);
-    return {listId, parentId: Number(zone.dataset.parentId) || 0, beforeId: Number(before?.dataset.id) || 0, zone, before};
+    return {listId, parentId, beforeId: Number(before?.dataset.id) || 0, zone, before};
   };
   const preview = () => {
     const target = point && targetAt(point.x,point.y);
@@ -3036,8 +3054,7 @@ function ensureCardDnDInitialized(){
   const verticalEdge = () => {
     if(!point || !isActive()) return null;
     const zone = hitNode(point.x,point.y)?.closest('.cards');
-    if(!zone || !root.contains(zone) || listSortMode(Number(zone.dataset.listId)) ||
-       zone.scrollHeight <= zone.clientHeight) return null;
+    if(!zone || !root.contains(zone) || zone.scrollHeight <= zone.clientHeight) return null;
     const box = zone.getBoundingClientRect(), edge = Math.min(56, zone.clientHeight/4);
     const top = point.y - box.top, bottom = box.bottom - point.y;
     if(top >= 0 && top < edge && zone.scrollTop > 0)
@@ -3067,6 +3084,9 @@ function ensureCardDnDInitialized(){
   };
   const drop = (id,target) => {
     if(!id || !target || target.parentId === id){ finish(); return; }
+    const source = findCardInState(id);
+    if(listSortMode(target.listId) && source?.listId === target.listId &&
+       (source.card.parent_id || 0) === target.parentId){ finish(); return; }
     const local = !!active;
     active?.card.remove();
     finish(false);
@@ -3172,7 +3192,7 @@ function ensureCardDnDInitialized(){
   root.addEventListener('pointerdown', e => {
     const card = e.target.closest('.card > .card-dot')?.closest('.card');
     if(e.pointerType === 'mouse' || !e.isPrimary || !card || active || gesture) return;
-    if(pendingCardMoves.has(Number(card.dataset.id)) || card.closest('.view-sorted')) return;
+    if(pendingCardMoves.has(Number(card.dataset.id))) return;
     gesture = {id:e.pointerId, x:e.clientX, y:e.clientY, card};
   });
   root.addEventListener('pointermove', e => {
@@ -3196,7 +3216,7 @@ function ensureCardDnDInitialized(){
     root.addEventListener(type,e => { if(gesture?.id === e.pointerId && (type === 'pointercancel' || e.target === root)) finish(); });
   }
   root.addEventListener('contextmenu', e => {
-    if(gesture){ e.preventDefault(); e.stopPropagation(); }
+    if(gesture || active){ e.preventDefault(); e.stopPropagation(); }
   }, true);
   window.addEventListener('blur', () => { if(active || gesture || nestTarget) finish(); });
   document.addEventListener('visibilitychange', () => {
@@ -3293,18 +3313,23 @@ async function moveDroppedCard(cardId, listId, parentId, beforeId){
   }
 }
 
+function viewOrder(mode){
+  if(mode === 'title'){
+    const collator = new Intl.Collator(document.documentElement.lang || undefined, {numeric:true,sensitivity:'base'});
+    return (a,b) => collator.compare(a.title,b.title);
+  }
+  if(mode === 'newest') return (a,b) => (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || b.id-a.id;
+  return null;
+}
+
 // Build and render hierarchical cards tree for a list into the provided container (.cards)
 function renderListCardsTree(container, listId){
   if(!container || !listId) return;
   const items = (state.cards.get(listId) || []).slice();
   const mode = listSortMode(listId);
   // Keep shared/manual order intact and sort within the existing parent tree.
-  if(mode === 'title'){
-    const cmp = new Intl.Collator(document.documentElement.lang || undefined, {numeric:true,sensitivity:'base'});
-    items.sort((a,b)=>cmp.compare(a.title,b.title));
-  } else if(mode === 'newest'){
-    items.sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || b.id-a.id);
-  }
+  const compare = viewOrder(mode);
+  if(compare) items.sort(compare);
   const list = container.closest('.list');
   if(list){
     list.classList.toggle('view-sorted',!!mode);
@@ -3334,7 +3359,6 @@ function renderListCardsTree(container, listId){
     const kids = byParent.get(Number(parentId)||0) || [];
     for(const ch of kids){
       const node = renderCard(ch);
-      if(mode) node.draggable = false;
       parentEl.appendChild(node);
       const chWrap = node.querySelector('.children');
       if(chWrap) appendChildren(ch.id, chWrap);

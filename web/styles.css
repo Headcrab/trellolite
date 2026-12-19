@@ -213,7 +213,6 @@ button.color-trigger:hover{ background:var(--hover) }
 .list-sort-reset:not([hidden]){flex:none; margin:0 8px 6px; padding:4px; align-self:flex-start;
   border:0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; text-align:start}
 .list-sort-reset:hover{text-decoration:underline}
-.list.view-sorted .card, .list.view-sorted .card > .title{cursor:default}
 /* One compact icon row in the column menu, with readable labels on touch. */
 .ctx-menu ul.has-sort{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ctx-menu ul.has-sort > li{grid-column:1 / -1}
