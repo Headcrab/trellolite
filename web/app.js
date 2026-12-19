@@ -750,38 +750,87 @@ async function openGroupsPanel(){
     list.innerHTML = (typeof t==='function'? t('profile.loading') : 'Загрузка…');
     try {
       const mine = await api.myGroups();
-      list.innerHTML = '';
-      // Блок: создание своей группы
-      const tools = document.createElement('div'); tools.className='admin-actions';
-      tools.innerHTML = `<input id="gpNewGroupNameUser" placeholder="${(typeof t==='function'? t('app.groups_panel.name_placeholder') : 'Название группы')}"><button id="gpBtnCreateGroupUser" class="btn" type="button">${(typeof t==='function'? t('app.groups_panel.create') : 'Создать группу')}</button>`;
-      list.appendChild(tools);
-      const hint = document.createElement('div'); hint.className='muted'; hint.textContent = (typeof t==='function'? t('app.groups_panel.hint') : 'Создайте свои группы. Создатель — администратор.'); list.appendChild(hint);
+      list.replaceChildren();
+      const tr = key => t('app.groups_panel.' + key);
+      const section = (key, title) => {
+        const section = document.createElement('section');
+        const heading = document.createElement('h4');
+        heading.id = 'group-panel-' + key;
+        heading.textContent = tr(title);
+        section.className = 'group-panel-section';
+        section.setAttribute('aria-labelledby', heading.id);
+        section.append(heading);
+        list.append(section);
+        return section;
+      };
+      const muted = message => {
+        const node = document.createElement('p');
+        node.className = 'muted';
+        node.textContent = tr(message);
+        return node;
+      };
 
-      // Разделы: я админ и я участник
-      const adminGroups = (mine||[]).filter(g => (g.role||0) >= 2);
-      const memberGroups = (mine||[]).filter(g => (g.role||0) < 2);
+      const creation = section('new','new_title');
+      const tools = document.createElement('div');
+      tools.className = 'group-panel-tools';
+      const input = document.createElement('input');
+      input.id = 'gpNewGroupNameUser';
+      input.placeholder = tr('name_placeholder');
+      input.setAttribute('aria-label', input.placeholder);
+      input.setAttribute('aria-describedby', 'group-panel-create-hint');
+      const create = document.createElement('button');
+      create.type = 'button';
+      create.id = 'gpBtnCreateGroupUser';
+      create.className = 'btn primary';
+      create.textContent = tr('create');
+      const hint = muted('hint');
+      hint.id = 'group-panel-create-hint';
+      tools.append(input,create);
+      creation.append(tools,hint);
 
-      const section = (title) => { const h=document.createElement('h4'); h.textContent=title; list.appendChild(h); };
-      section(typeof t==='function'? t('app.groups_panel.admin_title') : 'Мои группы (я админ)');
-      if(adminGroups.length===0){ const d=document.createElement('div'); d.className='muted'; d.textContent=(typeof t==='function'? t('app.groups_panel.admin_empty') : 'Администратор ни в одной группе.'); list.appendChild(d); }
-      for(const g of adminGroups){
-        const row = document.createElement('div'); row.className='group-row';
-        const usersLbl = (typeof t==='function'? t('app.groups_panel.users_btn') : 'Пользователи…');
-        const delLbl = (typeof t==='function'? t('app.groups_panel.delete_btn') : 'Удалить');
-        const agentsBtn = state.user?.email_verified !== false
-          ? `<button type="button" class="btn" data-act="agents" data-id="${g.id}">${t('app.group_agents.manage')}</button>` : '';
-        row.classList.add('group-manager-row');
-        row.innerHTML = `<span data-group-name><svg aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px"><use href="#i-users"></use></svg>${escapeHTML(g.name)}</span><div class="group-manager-actions"><button type="button" class="btn" data-act="users" data-id="${g.id}">${usersLbl}</button>${agentsBtn}<button type="button" class="btn" data-act="del" data-id="${g.id}">${delLbl}</button></div>`;
-        list.appendChild(row);
-      }
-      section(typeof t==='function'? t('app.groups_panel.member_title') : 'Группы, в которых я состою');
-      if(memberGroups.length===0){ const d=document.createElement('div'); d.className='muted'; d.textContent=(typeof t==='function'? t('app.groups_panel.member_empty') : 'Нет групп.'); list.appendChild(d); }
-      for(const g of memberGroups){
-        const row = document.createElement('div'); row.className='group-row';
-        const leaveLbl = (typeof t==='function'? t('app.groups_panel.leave_btn') : 'Выйти');
-        row.innerHTML = `<span><svg aria-hidden=\"true\" style=\"width:14px;height:14px;vertical-align:-2px;margin-right:6px\"><use href=\"#i-user\"></use></svg>${escapeHTML(g.name)}</span><div class=\"spacer\"></div><button class=\"btn\" data-act=\"leave\" data-id=\"${g.id}\">${leaveLbl}</button>`;
-        list.appendChild(row);
-      }
+      const groups = mine || [];
+      const renderSection = (key, title, empty, items, manager) => {
+        const panel = section(key, title);
+        if(!items.length){
+          panel.append(muted(empty));
+          return;
+        }
+        const itemsList = document.createElement('ul');
+        itemsList.className = 'group-panel-items';
+        itemsList.setAttribute('role','list');
+        itemsList.setAttribute('aria-labelledby','group-panel-' + key);
+        for(const group of items){
+          const row = document.createElement('li');
+          row.className = 'group-row' + (manager ? ' group-manager-row' : '');
+          const label = document.createElement('span');
+          label.dataset.groupName = '';
+          label.innerHTML = `<svg aria-hidden="true"><use href="#i-${manager ? 'users' : 'user'}"></use></svg>`;
+          label.append(group.name);
+          const actions = document.createElement('div');
+          actions.className = 'group-manager-actions';
+          const addAction = (action,label) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn';
+            button.dataset.act = action;
+            button.dataset.id = group.id;
+            button.textContent = label;
+            actions.append(button);
+          };
+          if(manager){
+            addAction('users',tr('users_btn'));
+            if(state.user?.email_verified !== false) addAction('agents',t('app.group_agents.manage'));
+            addAction('del',tr('delete_btn'));
+          }else{
+            addAction('leave',tr('leave_btn'));
+          }
+          row.append(label,actions);
+          itemsList.append(row);
+        }
+        panel.append(itemsList);
+      };
+      renderSection('managed','admin_title','admin_empty',groups.filter(g => (g.role||0) >= 2),true);
+      renderSection('member','member_title','member_empty',groups.filter(g => (g.role||0) < 2),false);
     } catch(err){ list.textContent = (typeof t==='function'? t('app.dialogs.members.status.error',{msg: err.message}) : ('Ошибка: ' + err.message)); }
   };
 
@@ -792,7 +841,11 @@ async function openGroupsPanel(){
     if(userBtn){
       userBtn.onclick = async () => {
         const name = (userNameEl.value||'').trim(); if(!name) return;
-        try { await api.createMyGroup(name); userNameEl.value=''; await rerender(); }
+        try {
+          await api.createMyGroup(name);
+          await rerender();
+          if(dlg.open) el('gpNewGroupNameUser')?.focus();
+        }
   catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось создать группу: ' + err.message)); }
       };
     }

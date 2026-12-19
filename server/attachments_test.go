@@ -155,6 +155,23 @@ func TestAttachmentContracts(t *testing.T) {
 		if leftovers != 0 {
 			t.Fatalf("browser left %d staged files after close/reload", leftovers)
 		}
+		// Isolate paste from the legacy browser exercise's per-actor limit.
+		pasteUser, pasteSession := user("paste")
+		_, _, pasteCard := makeCard(pasteUser.ID)
+		pasteCtx, cancelPaste := context.WithTimeout(ctx, 50*time.Second)
+		defer cancelPaste()
+		paste := exec.CommandContext(pasteCtx, "node", "../scripts/paste-attachments.browser.cjs", ts.URL, pasteCard.Code)
+		paste.Env = append(os.Environ(), "TL_FILE_FIXTURE_SESSION="+pasteSession)
+		if out, err := paste.CombinedOutput(); err != nil {
+			t.Fatalf("paste browser: %v: %s", err, out)
+		} else {
+			t.Log(string(out))
+		}
+		check(db.QueryRow("select count(*) from card_attachments where card_id=$1 and draft_expires_at is not null", pasteCard.ID).Scan(&leftovers))
+		if leftovers != 0 {
+			t.Fatalf("browser paste left %d staged files", leftovers)
+		}
+
 	}
 	_, target, other := makeCard(bob.ID)
 	base := fmt.Sprintf("/api/cards/%d/attachments", c.ID)
