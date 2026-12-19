@@ -555,10 +555,14 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
 #dlgCardView[open][data-editing]{
   display:flex;
   flex-direction:column;
+  --card-editor-gap:12px;
   position:fixed;
   inset-block-start:var(--card-viewport-top, 0px);
-  inset-block-end:max(0px, calc(100dvh - var(--card-viewport-height, 100dvh) - var(--card-viewport-top, 0px)));
-  max-height:calc(min(100dvh, var(--card-viewport-height, 100dvh)) - 24px);
+  inset-block-end:max(0px, calc(100% - var(--card-viewport-height, 100dvh) - var(--card-viewport-top, 0px)));
+  left:var(--card-viewport-left, 0px);
+  right:max(0px, calc(100% - var(--card-viewport-width, 100vw) - var(--card-viewport-left, 0px)));
+  width:min(680px, calc(var(--card-viewport-width, 100vw) - 2 * var(--card-editor-gap)));
+  max-height:calc(min(100dvh, var(--card-viewport-height, 100dvh)) - 2 * var(--card-editor-gap));
   overflow:clip;
 }
 #dlgCardView[data-editing] > .dialog-body{ display:flex; flex-direction:column; min-height:0 }
@@ -578,8 +582,38 @@ dialog menu{padding:0; margin:0; display:flex; justify-content:flex-end; gap:8px
   scroll-padding:6px;
 }
 /* The two adjoining margins collapse in view mode, but not in the flex layout. */
-#dlgCardView[data-editing] .card-view-scroll > .md-field:first-child{ margin-top:0 }
+#dlgCardView[data-editing] .card-view-scroll > .md-field{ margin-top:0 }
 #dlgCardView[data-editing] .card-view-actions{ flex-wrap:wrap }
+#dlgCardView[open][data-editing][data-compact-editor]{
+  --card-editor-gap:6px;
+  padding:8px;
+}
+#dlgCardView[data-compact-editor] .ref-heading{ margin-bottom:4px }
+#dlgCardView[data-compact-editor] #dlgCardViewHeading{ -webkit-line-clamp:1 }
+#dlgCardView[data-compact-editor] #btnEditCardTitle{ min-width:36px; min-height:36px }
+#dlgCardView[data-compact-editor] .card-view-heading:has(#cvTitle:not([hidden])){
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:0 6px;
+  align-items:center;
+  margin-bottom:4px;
+}
+#dlgCardView[data-compact-editor] .card-view-heading:has(#cvTitle:not([hidden])) :is(.ref-heading,.card-title-line){ display:contents }
+#dlgCardView[data-compact-editor] .card-view-heading:has(#cvTitle:not([hidden])) #dlgCardViewHeading{
+  position:absolute; inline-size:1px; block-size:1px; clip-path:inset(50%);
+}
+#dlgCardView[data-compact-editor] #btnEditCardTitle{ grid-column:2; grid-row:1 }
+#dlgCardView[data-compact-editor] #cvTitle:not([hidden]){ grid-column:1; grid-row:1; min-width:0; margin:0 }
+#dlgCardView[data-compact-editor] .card-view-scroll > .ref-controls:not([hidden]){ margin-bottom:6px }
+#dlgCardView[data-compact-editor] .card-view-scroll > #archiveCard{ margin-top:6px }
+#dlgCardView[data-compact-editor] :is(#cvDescription,#cvCommentText){
+  min-height:38px;
+  max-height:max(38px, calc(var(--card-viewport-height, 100dvh) - 116px));
+}
+#dlgCardView[data-compact-editor] .card-view-actions{ margin-top:4px }
+#dlgCardView[data-compact-editor] .card-view-actions > .btn{
+  min-width:0; min-height:40px; padding:6px 9px; overflow-wrap:anywhere;
+}
 @media (max-height:400px){
   #dlgCardView[data-editing]{ padding:12px }
 }
