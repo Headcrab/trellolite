@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=27">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=6">
+  <link rel="stylesheet" href="/web/attachments.css?v=7">
   <link rel="stylesheet" href="/web/group-agents.css?v=2">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -258,7 +258,7 @@
               <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
                 <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
               </button>
-              <button type="button" id="btnCardPaste" class="btn paste-image" data-t="attachments.fromClipboard" data-t-title="attachments.pasteCard" data-t-aria-label="attachments.pasteCard" aria-label="Вставить изображение в карточку">Из буфера</button>
+              <button type="button" id="btnCardPaste" class="btn icon attachment-trigger" data-t-title="attachments.pasteCard" data-t-aria-label="attachments.pasteCard" aria-label="Вставить изображение в карточку"><svg aria-hidden="true"><use href="#i-clipboard"></use></svg></button>
             </div>
             <div id="cvCardFileChip" class="attachment-chip" hidden>
               <img id="cvCardFileThumb" alt="" hidden>
@@ -282,7 +282,7 @@
                 <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
                   <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
                 </button>
-                <button type="button" id="btnCommentPaste" class="btn paste-image" data-t="attachments.fromClipboard" data-t-title="attachments.pasteComment" data-t-aria-label="attachments.pasteComment" aria-label="Вставить изображение в комментарий">Из буфера</button>
+                <button type="button" id="btnCommentPaste" class="btn icon attachment-trigger" data-t-title="attachments.pasteComment" data-t-aria-label="attachments.pasteComment" aria-label="Вставить изображение в комментарий"><svg aria-hidden="true"><use href="#i-clipboard"></use></svg></button>
               </div>
               <div id="cvCommentChip" class="attachment-chip" hidden>
                 <img id="cvCommentThumb" alt="" hidden>
@@ -491,6 +491,10 @@
     <!-- New icons -->
     <symbol id="i-plus" viewBox="0 0 24 24" fill="currentColor">
       <path d="M11 11V5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6Z"/>
+    </symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3"/>
+      <rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6m-6 4h4"/>
     </symbol>
     <symbol id="i-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
       <path d="m7 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-5 12 7-7"/>
