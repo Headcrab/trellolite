@@ -7,10 +7,10 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=25">
+  <link rel="stylesheet" href="/web/styles.css?v=26">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=4">
+  <link rel="stylesheet" href="/web/attachments.css?v=5">
   <link rel="stylesheet" href="/web/group-agents.css?v=2">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -189,7 +189,8 @@
           </div>
         </div>
 
-        <div class="new-card-attachment">
+        <div class="card-attachment-picker new-card-attachment">
+          <span class="attachment-label" data-t="attachments.title">Вложения</span>
           <input type="file" id="newCardFile" hidden>
           <button type="button" id="btnNewCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="newCardFileHint" aria-label="Прикрепить файл к карточке"><svg aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
           <div class="attachment-chip" id="newCardFileChip" hidden>
