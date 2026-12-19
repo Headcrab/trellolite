@@ -224,6 +224,21 @@
         }
       }
     },
+    "/cards/{id}/review": {
+      "get": {
+        "operationId": "getTaskReview",
+        "summary": "Read the recorded creator and review state. Private origins and unknown historical creators are redacted.",
+        "parameters": [{"$ref":"#/components/parameters/resourceId"}],
+        "responses": {"200":{"description":"Current review state","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ReviewState"}}}},"default":{"$ref":"#/components/responses/Error"}}
+      },
+      "post": {
+        "operationId": "requestTaskReview",
+        "summary": "As the current assigned agent, send this card to its creator. Assignee and dates remain intact.",
+        "parameters": [{"$ref":"#/components/parameters/resourceId"},{"$ref":"#/components/parameters/idempotencyKey"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","additionalProperties":false}}}},
+        "responses": {"200":{"description":"Current review state","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ReviewState"}}}},"default":{"$ref":"#/components/responses/Error"}}
+      }
+    },
     "/cards/{id}/move": {
       "post": {
         "operationId": "moveCard",
@@ -383,10 +398,20 @@
         },
         "required": ["id","code","board_id","list_id","archived"]
       },
+      "ReviewState": {
+        "type":"object",
+        "properties":{
+          "creator":{"type":"string"},"creator_kind":{"type":"string","enum":["human","agent"]},
+          "reviewer":{"type":"string"},"review_requested_at":{"type":"string","format":"date-time"},
+          "can_request":{"type":"boolean"},"reason":{"type":"string"}
+        },
+        "required":["can_request"]
+      },
       "Card": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "reviewer": {"type":"string"},
           "id": {"type":"integer","format":"int64","minimum":1},
           "code": {"$ref":"#/components/schemas/CardCode"},
           "list_id": {"type":"integer","format":"int64","minimum":1},

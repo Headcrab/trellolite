@@ -283,36 +283,17 @@ async function init(){
   loadScope();
   const btnGroupsPanel = document.getElementById('btnGroupsPanel');
   if(btnGroupsPanel){ btnGroupsPanel.addEventListener('click', openGroupsPanel); }
-  // Board titles filter locally. Only a submitted exact code performs a lookup.
-  const q = document.getElementById('q');
-  if(q){
-    const apply = () => {
-      state.searchQuery = q.value.trim().toLowerCase();
-      el('openByCode').hidden = !cardRefs.normalize(q.value);
+  // Keep the board filter local; card previews are scoped by the server.
+  cardSearch.bind(el('q'), {
+    filter(value){
+      state.searchQuery = value.trim().toLowerCase();
+      el('openByCode').hidden = !cardRefs.normalize(value);
       renderBoardsList();
-    };
-    let timer;
-    q.addEventListener('click', () => applySidebarState(false));
-    q.addEventListener('input', () => {
-      applySidebarState(false);
-      clearTimeout(timer); timer = setTimeout(apply, 150);
-    });
-    q.form.addEventListener('submit', e => {
-      e.preventDefault();
-      clearTimeout(timer);
-      const code = cardRefs.normalize(q.value);
-      if(code){ location.assign(cardRefs.path(code)); return; }
-      applySidebarState(false);
-      apply();
-      els.boards.querySelector('.t')?.focus();
-    });
-    q.addEventListener('keydown', e => {
-      if(e.key !== 'Escape') return;
-      e.preventDefault(); clearTimeout(timer);
-      if(q.value){ q.value=''; apply(); }
-      else closeBoardPicker();
-    });
-  }
+    },
+    showBoards: () => applySidebarState(false),
+    focusBoard(){ const row = els.boards.querySelector('.t'); row?.focus(); return !!row; },
+    closeBoards: closeBoardPicker,
+  });
 
   // Try to fetch current user; if not authorized, redirect to login (no anonymous access)
   try {
@@ -336,10 +317,7 @@ async function init(){
   const pending = cardRefs.consumeLogin();
   const requestedCode = cardRefs.normalize(params.get('card')) || (!location.search ? pending : '');
   let targetBoard = Number(params.get('board')), ref;
-  const unavailable = () => {
-    el('cardRefError').hidden = false;
-    el('cardRefError').textContent = t('app.refs.unavailable');
-  };
+  const unavailable = () => cardSearch.notice(t('app.refs.unavailable'));
   if(requestedCode){
     try {
       ref = await fetchJSON('/api/card-refs/' + encodeURIComponent(requestedCode));
@@ -1773,6 +1751,7 @@ async function openCard(c){
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
   els.dlgCardView.showModal();
+  cardReview.open(c.id, () => renderBoard(state.currentBoardId, {preserveOnError:true}));
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
   try {
     await loadComments(c.id);
@@ -1837,9 +1816,14 @@ function assigneeLabel(c){
 }
 
 function renderTaskMeta(card, c){
-  if(!c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
+  if(!c.reviewer && !c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
   const row = document.createElement('div');
   row.className = 'task-meta';
+  if(c.reviewer){
+    const badge = document.createElement('span');
+    badge.textContent = t('cardReview.pending',{name:c.reviewer});
+    row.append(badge);
+  }
   if(c.assignee_id || c.assignee_agent_id){
     const badge = document.createElement('span');
     badge.className = c.assignee_agent_id ? 'assignee agent' : 'assignee';

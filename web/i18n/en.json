@@ -1,4 +1,5 @@
 {
+  "cardReview": {"creator": "Created by", "unknown": "Unknown", "unavailable": "Unavailable", "request": "Send to creator for review", "agent": "Agent: {name}", "pending": "Reviewer: {name}", "hint": "Moves this card and its subtasks to the review column. The assignee stays the same.", "review_no_recipient": "The creator is unknown or no longer eligible on this board.", "review_column": "Exactly one review column is needed for this action.", "failed": "Could not request review. Refresh the card."},
   "attachments": {"title": "Attachments", "add": "Attach a file to this card", "comment": "Attach a file to this comment", "hint": "Up to 8 MiB per file", "preview": "Preview or play", "failed": "Could not access the attachment", "limit": "Choose a non-empty file up to 8 MiB.", "type": "Unsupported file type or filename.", "quota": "Attachment storage limit reached.", "uploading": "Uploading…", "caption": "Add a comment to accompany the file."},
   "archive": {
     "title": "Archive",
@@ -271,7 +272,7 @@
   },
   "app": {
     "brand": "Trellolite",
-    "search": {"placeholder": "Board or code", "boards_aria": "Search boards or open a card by code"},
+    "search": {"placeholder": "Boards and cards", "boards_aria": "Search boards and cards", "cards": "Matching cards", "count": "Card matches shown: {n}", "none": "No matching cards", "failed": "Card search failed. Try again.", "comment": "Comment", "description": "Description", "archive": "Archived"},
     "refs": {
       "copy": "Copy code {code}",
       "copied": "Copied {code}",

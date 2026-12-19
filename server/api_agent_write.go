@@ -35,6 +35,13 @@ func agentColor(color *string) error {
 // After a successful mutation id identifies the resource returned by result().
 func (c *agentCall) apply(body []byte) error {
 	switch c.action {
+	case "card.review_requested":
+		var req struct{}
+		if err := agentDecode(body, &req); err != nil {
+			return err
+		}
+		_, err := reviewCard(c.ctx, c.tx, c.id, c.boardID, reviewCaller{key: &c.key}, true)
+		return err
 	case "board.created":
 		var req struct {
 			Title string   `json:"title"`
