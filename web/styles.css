@@ -457,7 +457,8 @@ html[data-material="glass"] #boardNav .scope-toggle{
   border-top: 1px solid var(--border);
 }
 
-.card-dialog .btn {
+/* Full-width actions belong to the footer, not to inline form icons. */
+.card-dialog :where(.form-actions) > .btn {
   padding: 12px 24px;
   border: none;
   border-radius: 10px;
@@ -503,7 +504,7 @@ html[data-material="glass"] #boardNav .scope-toggle{
   
   .card-dialog .form-actions{ flex-wrap:wrap; gap:8px; padding-top:12px; margin-top:12px }
   
-  .card-dialog .btn{ flex:1; padding:12px 8px }
+  .card-dialog :where(.form-actions) > .btn{ flex:1; padding:12px 8px }
   .card-dialog .form-group{ margin-bottom:12px }
 }
 

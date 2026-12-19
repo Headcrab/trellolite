@@ -5,8 +5,9 @@ const [base,board]=process.argv.slice(2);
 assert.equal(new URL(base).hostname,'127.0.0.1');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVQAAAABJRU5ErkJggg==','base64');
 async function run(browser,width){
-  const page=await browser.newPage({viewport:{width,height:810},locale:'ru',hasTouch:width<500});
+  const page=await browser.newPage({viewport:{width,height:810},locale:'ru',hasTouch:width<500,reducedMotion:'reduce'});
   page.setDefaultTimeout(7000);
+  await page.addInitScript(mode=>localStorage.setItem('trellolite.material',mode),width===390?'glass':'classic');
   const $=s=>page.locator(s), keys=[], errors=[];
   await page.context().addCookies([{url:base,name:'trellolite_sess',value:process.env.TL_FILE_FIXTURE_SESSION}]);
   page.on('pageerror',e=>errors.push(e.message));
@@ -20,7 +21,7 @@ async function run(browser,width){
     if(width===390)await attach.tap();else await attach.press('Enter');
     await (await chooser).setFiles({name,mimeType,buffer});
   };
-  const pngName='образец-'+width+'.png', cardTitle='Новая с файлом '+width;
+  const pngName='образец-длинное-имя-файла-снимка-экрана-'+width+'.png', cardTitle='Новая с файлом '+width;
   async function pendingThumb(){
     await page.waitForFunction(()=>document.querySelector('#newCardFileThumb')?.naturalWidth===1);
     assert.match(await $('#newCardFileThumb').getAttribute('src'),/^blob:/);
@@ -28,13 +29,28 @@ async function run(browser,width){
   }
   try{
     await go();await open();
+    const geometry=loc=>loc.evaluate(el=>{
+      const css=getComputedStyle(el), b=el.getBoundingClientRect(), icon=el.querySelector('svg')?.getBoundingClientRect();
+      if(icon && (Math.abs((b.left+b.right-icon.left-icon.right)/2)>1 || Math.abs((b.top+b.bottom-icon.top-icon.bottom)/2)>1)) throw Error('off-center icon');
+      return [el.offsetWidth,el.offsetHeight,css.borderTopWidth,css.borderRadius];
+    });
+    const newGeometry=await geometry(attach);
+    assert.equal(newGeometry[0],newGeometry[1],'attachment trigger must stay square, not inherit footer min-width');
+    assert.ok(newGeometry[0]>=32 && newGeometry[0]<=44);
+    assert.equal(await $('.new-card-attachment .attachment-label').innerText(),'Вложения');
     assert.ok(await $('#newCardFile').isHidden());
     assert.equal(await attach.locator('use').getAttribute('href'),await $('#btnCardFile use').getAttribute('href'));
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await title.fill('Не создавать '+width);
     await choose(pngName,'image/png',png);await pendingThumb();
     assert.equal(keys.length,0,'selecting a file must stay local');
+    const remove=$('#btnRemoveNewCardFile');
+    assert.deepEqual(await geometry(remove),newGeometry,'remove and attach have the same compact button frame');
+    assert.ok(await $('#newCardFileChip').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'long filename does not push removal outside chip');
+    assert.ok(await $('.new-card-attachment').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await attach.focus();await page.keyboard.press('Tab');assert.ok(await remove.evaluate(el=>document.activeElement===el));
     await $('#btnRemoveNewCardFile').press('Enter');assert.ok(await $('#newCardFileChip').isHidden());
+    assert.ok(await attach.evaluate(el=>document.activeElement===el),'focus returns to the picker after removal');
     if(width===320){
       await choose('too-large.txt','text/plain',Buffer.alloc(8*1024*1024+1));
       await page.waitForFunction(()=>document.getElementById('newCardFileStatus').textContent.includes('8 МиБ'));
@@ -43,12 +59,17 @@ async function run(browser,width){
     }
     await choose(pngName,'image/png',png);await pendingThumb();
     if(width===390)await title.press('Escape');else await $('#btnCancelCardDialog').press('Enter');
-    await dialog.waitFor({state:'hidden'});assert.equal(keys.length,0,'cancel must not create a file or card');
+    await dialog.waitFor({state:'hidden'});
+    // The close event runs asynchronously and clears dataset.listId. Wait for
+    // teardown before reopening, or that handler can clear the new form.
+    await page.waitForFunction(()=>!document.querySelector('#formCard').dataset.listId);
+    assert.equal(keys.length,0,'cancel must not create a file or card');
     assert.equal(await page.getByText('Не создавать '+width,{exact:true}).count(),0);
     await open();assert.ok(await $('#newCardFileChip').isHidden());
     await title.fill(cardTitle);
     if(width===1280){
       await choose('bad.png','image/png',Buffer.from('not an image'));
+      await page.waitForFunction(()=>document.querySelector('#newCardFilename').textContent==='bad.png');
       const [response]=await Promise.all([page.waitForResponse(r=>isCreate(r.request())),save.press('Enter')]);
       assert.equal(response.status(),415);
       await page.waitForFunction(()=>document.getElementById('cardFormStatus').textContent.includes('не поддерживается'));
@@ -74,6 +95,7 @@ async function run(browser,width){
     await go();const created=$('.card > .title').filter({hasText:cardTitle});
     await created.waitFor();assert.equal(await created.count(),1);
     await created.press('Enter');await $('#dlgCardView[open]').waitFor();
+    assert.deepEqual(newGeometry,await geometry($('#btnCardFile')),'new and existing card use the same attachment button');
     const file=$('#cvFiles').getByRole('link',{name:pngName,exact:true});await file.waitFor();
     assert.deepEqual(await (await page.request.get(new URL(await file.getAttribute('href'),base).href)).body(),png);
     assert.deepEqual(errors,[]);
