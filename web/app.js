@@ -616,6 +616,10 @@ function bindUI(){
     }
   });
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
+  for(const field of [els.cvTitle, els.cvDescription]) field.addEventListener('input', syncCardEditLayout);
+  els.cvAssignee.addEventListener('change', syncCardEditLayout);
+  el('cvCardBody').addEventListener('focusin', () => requestAnimationFrame(keepCardEditFocusVisible));
+  for(const event of ['resize','scroll']) window.visualViewport?.addEventListener(event, syncCardEditViewport);
   els.btnSaveCardView.addEventListener('click', async () => {
     const c = state.currentCard; if(!c) return;
     const payload = {};
@@ -710,7 +714,10 @@ function bindUI(){
     inputEl.addEventListener('click', async () => {
       if(els.dlgDateTime.open) return;
       const iso = await openDateTimePicker(inputEl.dataset.iso || '');
-      if(iso !== undefined) setCardDate(inputEl, iso);
+      if(iso !== undefined){
+        setCardDate(inputEl, iso);
+        if(inputEl === els.cvDueAt) syncCardEditLayout();
+      }
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
@@ -1086,6 +1093,14 @@ function renameBoard(board, node){
   });
 }
 
+function renameList(list, node){
+  if(!list || !node) return;
+  editTitle(node, t('app.ctx.rename_list'), list.title, async name => {
+    await api.updateList(list.id, {title:name});
+    list.title = node.textContent = name;
+  });
+}
+
 async function editCardColor(card){
   const color = await pickColor(card.color || '');
   if(color === undefined) return;
@@ -1152,7 +1167,11 @@ function setupContextMenu(){
   });
   window.addEventListener('resize', () => closeContextMenu());
   window.addEventListener('scroll', e => {
-    if(ctxMenuEl.firstChild && !(e.target instanceof Node && ctxMenuEl.contains(e.target))) closeContextMenu();
+    if(!ctxMenuEl.firstChild || (e.target instanceof Node && ctxMenuEl.contains(e.target))) return;
+    // A queued scroll from a closed dialog cannot move this menu's anchor.
+    const dialog = e.target instanceof Element ? e.target.closest('dialog') : null;
+    if(dialog && !dialog.open) return;
+    closeContextMenu();
   }, true);
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeContextMenu(true); });
   // Keyboard navigation inside menu
@@ -1265,12 +1284,7 @@ function buildContextMenuItems(e){
     const l = state.lists.find(x => x.id === listId);
     return [
       { label: (typeof t==='function'? t('app.ctx.add_card') : 'Добавить карточку'), action: () => { openNewCard(listId); } },
-    { label: (typeof t==='function'? t('app.ctx.rename_list') : 'Переименовать список'), action: async () => {
-      const current = l?.title || targetList.querySelector('h3')?.textContent?.trim() || '';
-      const name = await inputDialog({ title:'Переименование списка', label:'Новое название', value: current }); if(!name || !name.trim() || name.trim() === current) return;
-          try { await api.updateList(listId, { title: name.trim() }); if(l){ l.title = name.trim(); } const h3 = targetList.querySelector('h3'); if(h3) h3.textContent = name.trim(); }
-          catch(err){ popupUI.error(typeof t==='function'? t('app.errors.cant_save',{msg: err.message}) : ('Не удалось переименовать: ' + err.message)); }
-        } },
+      { label: t('app.ctx.rename_list'), action: () => renameList(l, targetList.querySelector(':scope > header h3')) },
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: () => editListColor(l, targetList) },
@@ -1763,10 +1777,7 @@ function buildListColumn(l){
 
   const titleEl = col.querySelector('h3');
   titleEl.setAttribute('aria-description', t('app.sidebar.column_shortcuts'));
-  bindTitle(titleEl, () => editTitle(titleEl, t('app.ctx.rename_list'), l.title, async name => {
-    await api.updateList(l.id, {title:name});
-    l.title = titleEl.textContent = name;
-  }));
+  bindTitle(titleEl, () => renameList(l, titleEl));
   bindReorderKeys(col, titleEl, 'ArrowLeft', 'ArrowRight', saveColumnOrder);
 
   col.querySelector('.btn-add-card').addEventListener('click', () => openNewCard(l.id));
@@ -1863,9 +1874,69 @@ function renderCard(c){
   return el;
 }
 
+function syncCardEditViewport(){
+  const dialog = els.dlgCardView;
+  if(!dialog.open || !dialog.hasAttribute('data-editing')) return;
+  const viewport = window.visualViewport;
+  // Mobile keyboards can shrink only the visual viewport, not CSS dvh.
+  if(viewport && viewport.scale === 1){
+    dialog.style.setProperty('--card-viewport-height', viewport.height + 'px');
+    dialog.style.setProperty('--card-viewport-top', viewport.offsetTop + 'px');
+  }else{
+    dialog.style.removeProperty('--card-viewport-height');
+    dialog.style.removeProperty('--card-viewport-top');
+  }
+  keepCardEditFocusVisible();
+}
+
+function keepCardEditFocusVisible(){
+  const dialog = els.dlgCardView, body = el('cvCardBody'), field = document.activeElement;
+  if(!dialog.open || !dialog.hasAttribute('data-editing') ||
+      !body.contains(field) || !field.matches('textarea,input:not([readonly])')) return;
+  const bounds = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
+  const gap = 4;
+  if(rect.top < bounds.top || (rect.bottom > bounds.bottom && rect.height > bounds.height - 2 * gap)){
+    body.scrollTop += rect.top - bounds.top - gap;
+  }else if(rect.bottom > bounds.bottom){
+    body.scrollTop += rect.bottom - bounds.bottom + gap;
+  }
+}
+
+function showCardEditLayout(editing){
+  const dialog = els.dlgCardView, body = el('cvCardBody');
+  const old = dialog.hasAttribute('data-editing');
+  if(editing !== old){
+    const position = (old ? body : dialog).scrollTop;
+    dialog.toggleAttribute('data-editing', editing);
+    if(editing){
+      body.tabIndex = 0;
+      syncCardEditViewport();
+    }else{
+      body.removeAttribute('tabindex');
+    }
+    (editing ? body : dialog).scrollTop = position;
+  }
+  const key = editing ? 'app.dialogs.cancel' : 'app.dialogs.close';
+  if(els.btnCloseCardView.dataset.t !== key){
+    els.btnCloseCardView.dataset.t = key;
+    els.btnCloseCardView.textContent = t(key);
+  }
+}
+
+function syncCardEditLayout(){
+  const card = state.currentCard;
+  if(!els.dlgCardView.open || !card) return;
+  showCardEditLayout(!els.cvTitle.hidden || !els.cvDescription.hidden ||
+    els.cvTitle.value.trim() !== (card.title || '').trim() ||
+    els.cvDescription.value !== (card.description || '').replace(/\r\n?/g, '\n') ||
+    els.cvDueAt.dataset.iso !== els.cvDueAt.dataset.original ||
+    (!els.cvAssignee.disabled && els.cvAssignee.value !== els.cvAssignee.dataset.original));
+}
+
 function setCardTitleEditing(active){
   els.cvTitle.hidden = !active;
   el('btnEditCardTitle').setAttribute('aria-expanded', String(active));
+  syncCardEditLayout();
   if(active){
     els.cvTitle.focus();
     els.cvTitle.select();
@@ -1890,7 +1961,9 @@ async function openCard(c, {editTitle=false} = {}){
   els.cvComments.innerHTML = '';
   cardRefs.controls(el('cvRefs'), c, 'cv');
   el('cardRefError').hidden = true;
+  showCardEditLayout(false);
   els.dlgCardView.showModal();
+  els.dlgCardView.scrollTop = el('cvCardBody').scrollTop = 0;
   if(editTitle) setCardTitleEditing(true);
   cardReview.open(c.id, () => renderBoard(state.currentBoardId, {preserveOnError:true}));
   if(cardRefs.normalize(c.code)) history.replaceState(null, '', cardRefs.path(c.code));
@@ -2216,7 +2289,8 @@ function bindDescriptionEditor(input, toggleId){
     const [current, next] = input.hidden ? [preview, input] : [input, preview];
     next.style.height = current.style.height;
     setMode(!input.hidden);
-    if(!input.hidden) input.focus({preventScroll: true});
+    if(input === els.cvDescription) syncCardEditLayout();
+    if(!input.hidden) input.focus({preventScroll: input !== els.cvDescription});
   });
   return (text, viewing) => {
     input.value = text;
@@ -2236,8 +2310,9 @@ function setupMarkdownGuide(bar, dialog, id){
   info.setAttribute('aria-describedby', id);
   const hide = () => { tip.hidden = true; };
   const show = () => {
-    // The native dialog is a scrollport. Flip above the icon near its foot.
-    const bounds = dialog.getBoundingClientRect(), anchor = bar.getBoundingClientRect();
+    // In edit mode the tip must fit within the inner, not the outer scrollport.
+    const scrollport = dialog.hasAttribute('data-editing') ? el('cvCardBody') : dialog;
+    const bounds = scrollport.getBoundingClientRect(), anchor = bar.getBoundingClientRect();
     const above = anchor.top - bounds.top, below = bounds.bottom - anchor.bottom;
     const flip = below < 240 && above > below;
     tip.classList.toggle('above', flip);
