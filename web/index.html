@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=19">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=3">
+  <link rel="stylesheet" href="/web/attachments.css?v=4">
   <link rel="stylesheet" href="/web/group-agents.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -189,7 +189,18 @@
           </div>
         </div>
 
-        <div id="cardFormStatus" class="form-status"></div>
+        <div class="new-card-attachment">
+          <input type="file" id="newCardFile" hidden>
+          <button type="button" id="btnNewCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="newCardFileHint" aria-label="Прикрепить файл к карточке"><svg aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
+          <div class="attachment-chip" id="newCardFileChip" hidden>
+            <img id="newCardFileThumb" alt="" hidden>
+            <bdi id="newCardFilename"></bdi>
+            <button type="button" id="btnRemoveNewCardFile" class="btn icon" data-t-title="attachments.remove" data-t-aria-label="attachments.remove" aria-label="Убрать файл">×</button>
+          </div>
+          <small id="newCardFileHint" class="field-name-hidden" data-t="attachments.hint">До 8 МиБ на файл</small>
+        </div>
+        <small id="newCardFileStatus" class="attachment-status" role="status"></small>
+        <div id="cardFormStatus" class="form-status" role="status"></div>
         
         <div class="form-actions">
           <button type="button" class="btn btn-secondary" id="btnCancelCardDialog" data-t="app.dialogs.cancel">Отмена</button>
@@ -519,11 +530,11 @@
   </svg>
 
   <script src="/web/card-review.js?v=1" defer></script>
-  <script src="/web/attachments.js?v=3" defer></script>
+  <script src="/web/attachments.js?v=4" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/app.js?v=29" defer></script>
+  <script src="/web/app.js?v=30" defer></script>
 </body>
 </html>
