@@ -43,6 +43,17 @@ async function scenario(browser, width, lang) {
   };
   const route=(p)=>new URL(page.url()).pathname===p;
   const boardParam=()=>new URL(page.url()).searchParams.get('board');
+  const backFromInterface=async board=>{
+    const actions=$('header a.btn');
+    assert.equal(await actions.count(),1,'Interface must only offer Back to settings');
+    assert.equal(await $('#settingsBackToBoards').count(),0);
+    assert.equal(await actions.getAttribute('href'),'/web/settings.html'+(board?'?board='+board:''));
+    assert.equal(await actions.textContent(),lang==='ru'?'← К настройкам':'← Back to settings');
+    await actions.press('Enter');
+    await $('#settingsContent').waitFor();
+    assert.ok(route('/web/settings.html'));
+    assert.equal(boardParam(),board);
+  };
   try{
     await page.goto('/');
     await expectBoard(a.title);
@@ -58,6 +69,7 @@ async function scenario(browser, width, lang) {
     assert.equal(boardParam(),'82','navigation must carry the actual selected board');
     assert.equal(await $('#settingsForm').count(),0,'Interface is not embedded in Settings');
     await $('#miInterface').press('Enter'); await $('#settingsForm').waitFor();assert.ok(route('/web/interface.html'));assert.equal(boardParam(),'82');
+    await backFromInterface('82');
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
     assert.deepEqual(await $('#lists').evaluate(el=>[el.scrollLeft,el.querySelector('.cards').scrollTop]),offsets);
 
@@ -79,10 +91,15 @@ async function scenario(browser, width, lang) {
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
     assert.ok(await $('#dlgCardView').isHidden(),'back to boards does not reopen a card');
     await page.goto('/web/interface.html?board=82');await $('#settingsForm').waitFor();
+    await backFromInterface('82');
+    await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
+    // The existing direct Settings entry still returns to the same selected board.
+    await page.goto('/web/settings.html?board=82');await $('#settingsContent').waitFor();
     await $('#settingsBackToBoards').press('Enter');await expectBoard(b.title);
     boards=[a];
     await page.goto('/web/interface.html?board=82');await $('#settingsForm').waitFor();
     const before=boardLoads.length;
+    await backFromInterface('82');
     await $('#settingsBackToBoards').press('Enter');await expectBoard(a.title);
     assert.deepEqual(boardLoads.slice(before),[11]);
     for(const query of ['', '?board=javascript%3Aalert%281%29&return=https%3A%2F%2Finvalid.test','?board=9007199254740992']){
@@ -90,6 +107,10 @@ async function scenario(browser, width, lang) {
       assert.equal(await $('#settingsBackToBoards').getAttribute('href'),'/');
       await $('#settingsBackToBoards').press('Enter');await expectBoard(a.title);
     }
+    await page.goto('/web/interface.html');await $('#settingsForm').waitFor();
+    await backFromInterface(null);
+    assert.equal(await $('#settingsBackToBoards').getAttribute('href'),'/');
+    await $('#settingsBackToBoards').press('Enter');await expectBoard(a.title);
     // Missing board permissions still have a safe landing when no board is visible.
     boards=[];
     await page.goto('/web/settings.html?board=82');await $('#settingsContent').waitFor();
