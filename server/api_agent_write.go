@@ -222,7 +222,12 @@ func (c *agentCall) move(body []byte) error {
 	if err != nil {
 		return err
 	}
-	index := 1<<31 - 1
+	// scope(true) has locked the board and refreshed the source. Cross-list
+	// arrivals lead the manual order; preserve the legacy same-list append.
+	index := 0
+	if c.listID == req.Target {
+		index = 1<<31 - 1
+	}
 	if req.Index != nil {
 		index = *req.Index
 	}

@@ -140,8 +140,10 @@ ul{list-style:none; padding:0; margin:0}
 .list-scroll-cue svg{ width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
 .list-scroll-cue[hidden],.lists-shell:has(.card-dragging,.touch-column-dragging,.list.dragging) > .list-scroll-cue{ display:none }
 @media(pointer:coarse){ .list-scroll-cue{ width:42px; height:52px } }
-.lists{ display:flex; gap:14px; flex:1; padding:16px; min-height:0; overflow:auto; align-items:flex-start }
+.lists{ display:flex; gap:14px; flex:1; padding:16px; min-height:0; overflow-x:auto; overflow-y:hidden; align-items:flex-start }
 .list{ flex:1 0 272px; max-width:344px; min-width:0; background:color-mix(in srgb,var(--panel) 92%,var(--muted)); border:1px solid var(--border); border-radius:14px; display:flex; flex-direction:column }
+.list{ max-height:100%; min-height:0 }
+.list > header{ flex:none }
 .list header{ display:flex; align-items:center; gap:4px; padding:8px }
 /* Reserve the title area for movement, not the entire list or card. */
 .list > header, #boards li.can-reorder, .card > .title, #boardTitle {
@@ -184,7 +186,19 @@ button.color-trigger:hover{ background:var(--hover) }
   content:""; width:11px; height:11px; border-radius:50%;
   background:var(--clr,var(--muted)); box-shadow:0 0 0 1px #0002;
 }
-.cards{padding:2px 8px 8px; min-height:24px; display:flex; flex-direction:column; gap:8px}
+.cards{padding:2px 8px 8px; min-height:24px; display:flex; flex-direction:column; gap:8px;
+  overflow-y:auto; overflow-x:hidden; overscroll-behavior-y:contain; overflow-anchor:none}
+.cards > .card{flex:none}
+.cards:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+.lists.card-dragging > .list{height:100%}
+.lists.card-dragging > .list > .cards{flex:1}
+.list.view-sorted .btn-list-menu{color:var(--accent)}
+.list-sort-reset:not([hidden]){flex:none; margin:0 8px 6px; padding:4px; align-self:flex-start;
+  border:0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; text-align:start}
+.list-sort-reset:hover{text-decoration:underline}
+.list.view-sorted .card, .list.view-sorted .card > .title{cursor:default}
+.ctx-menu [role=menuitemradio]{padding-inline-start:24px;position:relative}
+.ctx-menu [role=menuitemradio][aria-checked=true]::before{content:"✓";position:absolute;inset-inline-start:7px}
 
 /* All three creation actions use the same glyph, shape and interaction states. */
 .boards-header .btn{ white-space:nowrap }

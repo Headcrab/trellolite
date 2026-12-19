@@ -560,7 +560,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Zero-based, defaults to append. Beyond the end appends."
+            "description": "Zero-based. Omit to prepend when changing lists, or append in the same list. Beyond the end appends."
           },
           "expected_list_id": {
             "type": "integer",
