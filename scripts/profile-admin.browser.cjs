@@ -30,7 +30,7 @@ async function run(browser,width,lang){
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const waitRows=n=>page.waitForFunction(n=>document.querySelectorAll('#usersTableBody tr [data-action=edit]').length===n,n);
   try{
-    await page.goto('/web/settings.html');await $('#settingsForm').waitFor();await $('#btnAdmin').press('Enter');await waitRows(2);
+    await page.goto('/web/settings.html');await $('#miInterface').waitFor();await $('#btnAdmin').press('Enter');await waitRows(2);
     assert.equal(await $('#btnBackToApp').getAttribute('href'),'/web/settings.html');
     assert.equal(await $('#usersTableBody tr').nth(1).locator('td').nth(4).innerText(),lang==='ru'?'Нет данных':'No data');
     assert.match(await $('#usersTableBody tr').first().locator('td').nth(4).innerText(),/43:31/);await noOverflow();
@@ -51,15 +51,19 @@ async function run(browser,width,lang){
     await $('#inpName').fill('Renamed');await $('#inpName').press('Enter');await page.waitForFunction(()=>document.getElementById('formMsg').textContent.trim());
     assert.deepEqual(writes,[{name:'Renamed'}]);
     assert.equal(await $('#appearanceHeading,#pfCardTitleFont').count(),0);
-    await $('#profileBack').press('Enter');await $('#groupsTab.active').waitFor();await $('#btnBackToApp').press('Enter');await $('#settingsForm').waitFor();
+    await $('#profileBack').press('Enter');await $('#groupsTab.active').waitFor();await $('#btnBackToApp').press('Enter');await $('#miInterface').waitFor();
+    await $('#miInterface').press('Enter'); await $('#settingsForm').waitFor();
     await $('#cardTitleFontPopup').press('Enter');
     await page.getByRole('option',{name:'Arial',exact:true}).press('Enter');
+    await $('#popupChoice').waitFor({state:'hidden'});
+    assert.equal(await $('#cardTitleFont').inputValue(),'Arial, sans-serif');
     await $('#applyCardTitleStyle').press('Enter');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('pref_card_title_font')),'Arial, sans-serif');
+    await page.waitForFunction(()=>localStorage.getItem('pref_card_title_font')==='Arial, sans-serif');
+    await $('header a[href="/web/settings.html"]').press('Enter'); await $('#miInterface').waitFor();
     await $('#miProfile').press('Enter');await $('#profileForm').waitFor();assert.equal(await $('#profileBack').getAttribute('href'),'/web/settings.html');
-    await $('#profileBack').press('Enter');await $('#settingsForm').waitFor();admin=false;
+    await $('#profileBack').press('Enter');await $('#miInterface').waitFor();admin=false;
     await page.goto('/web/profile.html?from=admin&tab=groups');await $('#profileForm').waitFor();assert.equal(await $('#profileBack').getAttribute('href'),'/web/settings.html');
-    await $('#profileBack').press('Enter');await $('#settingsForm').waitFor();assert.ok(await $('#btnAdmin').isHidden());
+    await $('#profileBack').press('Enter');await $('#miInterface').waitFor();assert.ok(await $('#btnAdmin').isHidden());
     assert.deepEqual(errors,[]);console.log('PASS profile/admin',width,lang);
   }finally{await page.close();}
 }

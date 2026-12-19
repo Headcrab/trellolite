@@ -7,99 +7,44 @@
   <title data-t="settings.title">Настройки</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <script src="/web/settings.js?v=2"></script>
+  <script src="/web/settings.js?v=3"></script>
   <link rel="stylesheet" href="/web/styles.css">
-  <link rel="stylesheet" href="/web/settings.css?v=3">
+  <link rel="stylesheet" href="/web/settings.css?v=4">
   <link rel="stylesheet" href="/web/material.css?v=2">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/settings-nav.js?v=1" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
-    <a href="/" class="btn"><span aria-hidden="true">← </span><span data-t="settings.back">К доскам</span></a>
+    <a href="/" class="brand" data-settings-link><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a id="settingsBackToBoards" href="/" class="btn" data-settings-link><span aria-hidden="true">← </span><span data-t="settings.back">К доскам</span></a>
   </header>
   <main>
     <h1 id="pageTitle" data-t="settings.title">Настройки</h1>
     <p id="settingsStatus" class="muted" role="status" data-t="settings.loading">Загрузка…</p>
-    <a id="settingsRetry" href="/web/settings.html" class="btn" data-t="agents.retry" hidden>Обновить</a>
+    <a id="settingsRetry" href="/web/settings.html" class="btn" data-settings-link data-t="agents.retry" hidden>Обновить</a>
     <div id="settingsContent" hidden>
       <nav class="panel" aria-labelledby="settingsSections">
         <h2 id="settingsSections" data-t="profile.sections">Разделы</h2>
-        <a id="miProfile" href="/web/profile.html">
+        <a id="miInterface" href="/web/interface.html" data-settings-link>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--panel)"/><circle cx="15" cy="17" r="2" fill="var(--panel)"/></svg>
+          <span data-t="settings.interface_section">Интерфейс</span>
+        </a>
+        <a id="miProfile" data-settings-link href="/web/profile.html">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
           <span data-t="app.menu.profile">Профиль</span>
         </a>
-        <a id="miAgents" href="/web/agents.html">
+        <a id="miAgents" data-settings-link href="/web/agents.html">
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m11.4 11.6 9-9 2 2-3 3 1.5 1.5-2.5 2.5-1.5-1.5-4 4"/></svg>
           <span data-t="agents.title">Доступ для агентов</span>
         </a>
-        <a id="btnAdmin" href="/web/admin.html" hidden>
+        <a id="btnAdmin" data-settings-link href="/web/admin.html" hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.8 8.5 8 11 4.2-2.5 8-6 8-11V5L12 2ZM9 12l2 2 4-5"/></svg>
           <span data-t="app.menu.admin">Администрирование</span>
         </a>
       </nav>
-      <section id="settingsForm" class="form panel" aria-labelledby="settingsAppearance">
-        <h2 id="settingsAppearance" data-t="settings.interface">Параметры интерфейса</h2>
-        <div class="field">
-          <label for="themeSelect" data-t="settings.theme.title">Тема</label>
-          <div class="theme-controls">
-            <select id="themeSelect">
-              <option value="auto" data-t-option="settings.theme.auto">Авто</option>
-              <option value="light" data-t-option="settings.theme.light">Светлая</option>
-              <option value="dark" data-t-option="settings.theme.dark">Тёмная</option>
-            </select>
-            <button type="button" id="btnTheme" class="btn icon" title="Сменить тему" data-t-title="app.theme.toggle" aria-label="Сменить тему" data-t-aria-label="app.theme.toggle" aria-controls="themeSelect">
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <g class="theme-auto"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></g>
-                <g class="theme-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
-                <path class="theme-dark" d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/>
-              </svg>
-            </button>
-          </div>
-          <small id="themeStatus" class="muted" role="status" hidden data-t="settings.material.unsaved">Браузер не сохранил настройку. Новый вид действует до перезагрузки.</small>
-        </div>
-        <div id="materialField" class="field">
-          <div class="material-toggle">
-            <label for="glassMaterial" data-t="settings.material.title">Liquid Glass</label>
-            <input id="glassMaterial" type="checkbox" role="switch" aria-describedby="materialHint">
-          </div>
-          <small id="materialHint" data-t="settings.material.hint">Стеклянные панели и мягкие блики. Выключите, чтобы вернуть обычный вид. Настройка действует в этом браузере.</small>
-          <small id="glassStatus" role="status" hidden data-t="settings.material.unsaved">Браузер не сохранил настройку. Новый вид действует до перезагрузки.</small>
-        </div>
-        <div class="field">
-          <label for="langSelect" data-t="settings.language.title">Язык</label>
-          <select id="langSelect">
-            <option value="auto" data-t-option="settings.language.auto">Авто (системный)</option>
-            <option value="ru" data-t-option="settings.language.ru">Русский</option>
-            <option value="en" data-t-option="settings.language.en">English</option>
-          </select>
-          <small id="languageError" role="alert" hidden></small>
-        </div>
-
-        <section class="appearance-card-title" aria-labelledby="cardTitleHeading" aria-describedby="cardTitleStyleHint">
-          <h3 id="cardTitleHeading" data-t="settings.card_title.title">Вид заголовка карточки</h3>
-          <p class="muted" id="cardTitleStyleHint" data-t="settings.card_title.hint">Размер и шрифт сохраняются в этом браузере.</p>
-          <div class="appearance-card-title-fields">
-            <div class="field"><label for="cardTitleSize" data-t="settings.card_title.size">Размер</label>
-              <select id="cardTitleSize">
-                <option value="11px">11 px</option><option value="12px">12 px</option>
-                <option value="13px">13 px</option><option value="14px">14 px</option><option value="15px">15 px</option>
-              </select>
-            </div>
-            <div class="field"><label for="cardTitleFont" data-t="settings.card_title.font">Шрифт</label>
-              <select id="cardTitleFont">
-                <option value="inherit" data-t-option="settings.card_title.system_font">Системный</option>
-                <option value="'Inter', system-ui, Segoe UI, Roboto, Arial">Inter</option>
-                <option value="'Segoe UI', Tahoma, Geneva, Verdana, sans-serif">Segoe UI</option>
-                <option value="Roboto, Arial, sans-serif">Roboto</option><option value="Arial, sans-serif">Arial</option>
-              </select>
-            </div>
-          </div>
-          <div class="appearance-card-title-actions"><button id="applyCardTitleStyle" type="button" data-t="app.dialogs.apply" class="btn">Применить</button><span id="cardTitleStyleStatus" role="status"></span></div>
-        </section>
-      </section>
     </div>
   </main>
 </body>

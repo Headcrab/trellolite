@@ -43,6 +43,8 @@ async function run(browser, width, lang, admin, glass) {
     if (touch) await option.tap(); else await option.click();
   };
   const ready = () => $('#settingsForm').waitFor();
+  const sectionsReady = () => $('#miInterface').waitFor();
+  const openInterface = async () => { await press('#miInterface'); await ready(); };
   const noScrollX = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const shot = async name => {
     if (process.env.SHOTS) await page.screenshot({animations:'disabled',path:path.join(process.env.SHOTS,'settings-'+width+'-'+name+'.png'),fullPage:true});
@@ -63,11 +65,14 @@ async function run(browser, width, lang, admin, glass) {
     assert.deepEqual(await $('#userMenu [role=menuitem]').evaluateAll(items => items.map(el => el.id)), ['miSettings','btnLogout']);
     assert.equal(await $('.topbar #btnTheme').count(),0);
     await press('#miSettings');
-    await ready();
+    await sectionsReady();
     assert.equal(new URL(page.url()).pathname,settings);
     assert.equal(await $('#btnAdmin').isVisible(),admin);
     assert.equal(await $('#btnAdmin').getAttribute('href'),'/web/admin.html');
     assert.equal(await $('#miProfile').innerText(),lang === 'ru'?'Профиль':'Profile');
+    assert.equal(await $('#settingsForm').count(),0);
+    await openInterface();
+    assert.equal(new URL(page.url()).pathname,'/web/interface.html');
     assert.equal(await $('#langSelect').inputValue(),lang);
     assert.equal(await $('#themeSelect').inputValue(),'auto');
     assert.equal(await $('#settingsForm .appearance-card-title').count(),1,'card title controls must be inside the single interface panel');
@@ -104,6 +109,8 @@ async function run(browser, width, lang, admin, glass) {
     await select('#langSelect',other);
     await page.waitForFunction(next => document.documentElement.lang === next && !document.querySelector('#langSelect').disabled, other);
     assert.ok(await $('#languageError').isHidden());
+    await press(back);
+    await sectionsReady();
     assert.equal(await $('#miProfile').innerText(),other === 'ru'?'Профиль':'Profile');
     assert.deepEqual(writes,[{lang:other},{lang:other}]);
 
@@ -115,7 +122,8 @@ async function run(browser, width, lang, admin, glass) {
     assert.equal(await $('.appearance-card-title,#appearanceHeading,#pfCardTitleSize,#pfCardTitleFont').count(),0,'profile is account-only');
     assert.equal(await $('#profileForm > h2').count(),1);
     await press(back);
-    await ready();
+    await sectionsReady();
+    await openInterface();
     await select('#cardTitleSize','14px');
     await select('#cardTitleFont','Arial, sans-serif');
     assert.equal(await page.evaluate(() => localStorage.getItem('pref_card_title_size')),'15px','Apply remains explicit');
@@ -133,13 +141,15 @@ async function run(browser, width, lang, admin, glass) {
       return [css.getPropertyValue('--card-title-size').trim(),css.getPropertyValue('--card-title-font').trim()];
     }),['14px','Arial, sans-serif']);
     await page.goto(settings);
-    await ready();
+    await sectionsReady();
     await noScrollX();
     await press('#miAgents');
     await $('#workspace').waitFor();
     await noScrollX();
     await press(back);
-    await ready();
+    await sectionsReady();
+    assert.equal(await $('html').getAttribute('lang'),other);
+    await openInterface();
     assert.equal(await $('#langSelect').inputValue(),other);
     assert.equal(await $('html').getAttribute('lang'),other);
     assert.equal(writes.length,2);
@@ -152,7 +162,10 @@ async function run(browser, width, lang, admin, glass) {
     user.is_admin = false;
     await press('#settingsRetry');
     await ready();
+    await press(back);
+    await sectionsReady();
     assert.ok(await $('#btnAdmin').isHidden());
+    await openInterface();
 
     await page.addInitScript(() => Object.defineProperty(window,'localStorage',{get() {throw new DOMException('Unavailable','SecurityError');}}));
     await page.reload();
