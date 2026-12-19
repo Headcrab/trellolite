@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/web/styles.css?v=25">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
-  <link rel="stylesheet" href="/web/attachments.css?v=4">
+  <link rel="stylesheet" href="/web/attachments.css?v=5">
   <link rel="stylesheet" href="/web/group-agents.css?v=2">
   <script src="/web/popups.js?v=1"></script>
   <script src="/web/i18n/i18n.js" defer></script>
@@ -248,9 +248,12 @@
           <div class="card-attachment-picker">
             <h4 id="cvFilesTitle" data-t="attachments.title">Вложения</h4>
             <input type="file" id="cvCardFile" hidden>
-            <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
-              <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
-            </button>
+            <div class="existing-file-actions">
+              <button type="button" id="btnCardFile" class="btn icon attachment-trigger" data-t-title="attachments.add" data-t-aria-label="attachments.add" aria-describedby="cvFileLimit" aria-label="Прикрепить файл к карточке">
+                <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
+              </button>
+              <button type="button" id="btnCardPaste" class="btn paste-image" data-t="attachments.fromClipboard" data-t-title="attachments.pasteCard" data-t-aria-label="attachments.pasteCard" aria-label="Вставить изображение в карточку">Из буфера</button>
+            </div>
             <div id="cvCardFileChip" class="attachment-chip" hidden>
               <img id="cvCardFileThumb" alt="" hidden>
               <bdi id="cvCardFilename"></bdi>
@@ -258,6 +261,7 @@
             <small id="cvFileLimit" class="field-name-hidden" data-t="attachments.hint">До 8 МиБ на файл</small>
           </div>
           <small id="cvCardFileStatus" class="attachment-status" role="status"></small>
+          <small id="cvCardPasteHint" class="attachment-status" role="status"></small>
           <div id="cvFiles" class="attachment-items"></div>
           <small id="cvFileStatus" role="status"></small>
         </section>
@@ -268,9 +272,12 @@
             <textarea rows="2" id="cvCommentText" data-t-aria-label="app.dialogs.card.comment" data-t-placeholder="app.dialogs.card.comment" placeholder="Написать комментарий..." maxlength="4096"></textarea>
             <div class="comment-tools">
               <input type="file" id="cvCommentFile" hidden>
-              <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
-                <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
-              </button>
+              <div class="existing-file-actions">
+                <button type="button" id="btnCommentFile" class="btn icon attachment-trigger" data-t-title="attachments.comment" data-t-aria-label="attachments.comment" aria-describedby="cvFileLimit" aria-label="Файл к комментарию">
+                  <svg aria-hidden="true"><use href="#i-paperclip"></use></svg>
+                </button>
+                <button type="button" id="btnCommentPaste" class="btn paste-image" data-t="attachments.fromClipboard" data-t-title="attachments.pasteComment" data-t-aria-label="attachments.pasteComment" aria-label="Вставить изображение в комментарий">Из буфера</button>
+              </div>
               <div id="cvCommentChip" class="attachment-chip" hidden>
                 <img id="cvCommentThumb" alt="" hidden>
                 <bdi id="cvCommentFilename"></bdi>
@@ -279,6 +286,7 @@
               <button type="button" id="btnAddComment" class="btn primary" data-t="app.dialogs.card.add_comment">Добавить</button>
             </div>
             <small id="cvCommentFileStatus" class="attachment-status" role="status"></small>
+            <small id="cvCommentPasteHint" class="attachment-status" role="status"></small>
           </div>
         </section>
         <details id="activeCardHistory">
@@ -534,7 +542,7 @@
   </svg>
 
   <script src="/web/card-review.js?v=1" defer></script>
-  <script src="/web/attachments.js?v=5" defer></script>
+  <script src="/web/attachments.js?v=6" defer></script>
   <script src="/web/card-history.js" defer></script>
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>

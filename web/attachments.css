@@ -29,3 +29,12 @@
 .new-card-attachment { display:flex; align-items:center; gap:.35rem; min-width:0; }
 .new-card-attachment .btn.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; flex:none; }
 .new-card-attachment [hidden] { display:none; }
+
+.existing-file-actions { display:inline-flex; align-items:center; gap:.25rem; }
+.existing-file-actions .paste-image { min-height:36px; padding:.2rem .45rem; white-space:nowrap; }
+@media (max-width:520px) {
+  .card-attachment-picker, .add-comment .comment-tools { grid-template-columns:minmax(0,1fr) auto; }
+  .card-attachment-picker .existing-file-actions { justify-self:end; }
+  .comment-tools #btnAddComment { grid-column:2; grid-row:1; }
+  #cvCardFileChip, #cvCommentChip { grid-column:1 / -1; grid-row:2; }
+}
