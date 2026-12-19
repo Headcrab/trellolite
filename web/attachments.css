@@ -30,7 +30,6 @@
 .new-card-attachment .attachment-chip .btn.icon { flex:none; }
 
 .existing-file-actions { display:inline-flex; align-items:center; gap:.25rem; }
-.existing-file-actions .paste-image { min-height:36px; padding:.2rem .45rem; white-space:nowrap; }
 @media (max-width:520px) {
   .card-attachment-picker:not(.new-card-attachment), .add-comment .comment-tools { grid-template-columns:minmax(0,1fr) auto; }
   .card-attachment-picker .existing-file-actions { justify-self:end; }

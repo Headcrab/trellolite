@@ -42,6 +42,18 @@ async function run(browser,width){
     await go();await dialog.waitFor();
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'attachments do not widen the card dialog');
     for(const action of ['#btnCardFile','#btnCardPaste','#btnCommentFile','#btnCommentPaste'])await hitArea(action);
+    for(const stem of ['Card','Comment']){
+      const file=$('#btn'+stem+'File'), pasteButton=$('#btn'+stem+'Paste');
+      await file.focus();await page.keyboard.press('Tab');
+      assert.ok(await pasteButton.evaluate(el=>el===document.activeElement),'clipboard follows file in keyboard order');
+      assert.equal((await pasteButton.innerText()).trim(),'','clipboard must be icon only');
+      const href=await pasteButton.locator('svg[aria-hidden="true"] use').getAttribute('href');
+      assert.equal(href,'#i-clipboard');assert.equal(await page.locator('symbol'+href).count(),1);
+      assert.ok((await pasteButton.getAttribute('aria-label'))?.length);
+      assert.equal(await pasteButton.getAttribute('title'),await pasteButton.getAttribute('aria-label'));
+      const geometry=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return [r.width,r.height,r.top,s.border,s.borderRadius,s.padding,s.backgroundColor];};
+      assert.deepEqual(await pasteButton.evaluate(geometry),await file.evaluate(geometry),'clipboard and paperclip share geometry, border and fill');
+    }
     // Focus an actual field in the edit dialog. Text/HTML-only pastes
     // never cancel native behavior, and a pasted non-image File is ignored.
     await $('#btnEditCardTitle').press('Enter');
