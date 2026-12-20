@@ -33,6 +33,7 @@ create table if not exists card_attachments (
 );
 create index if not exists card_attachments_card_idx on card_attachments(card_id,id);
 alter table card_attachments add column if not exists draft_user_id bigint references users(id) on delete set null;
+alter table card_attachments add column if not exists draft_agent_key_id bigint;
 alter table card_attachments add column if not exists draft_expires_at timestamptz;
 create index if not exists card_attachments_draft_expiry_idx on card_attachments(draft_expires_at)
     where draft_expires_at is not null;
@@ -92,6 +93,7 @@ func attachmentType(name string, b []byte) (string, bool) {
 }
 
 func (a *api) attachmentRoutes(m *http.ServeMux) {
+	a.agentAttachmentRoutes(m)
 	const base = "/api/cards/{id}/attachments"
 	m.HandleFunc("GET "+base, a.withBoardAccess(cardResourceID, a.attachmentsList))
 	m.HandleFunc("GET "+base+"/{fileID}", a.withBoardAccess(cardResourceID, a.attachmentDownload))
@@ -105,6 +107,12 @@ func (a *api) attachmentRoutes(m *http.ServeMux) {
 const attachmentColumns = "f.id,f.card_id,f.comment_id,f.filename,f.media_type,f.size_bytes"
 const attachmentScope = ` from card_attachments f join cards c on c.id=f.card_id join lists l on l.id=c.list_id where f.card_id=$1 and l.board_id=$2 and f.draft_expires_at is null`
 
+func readAttachmentMetadata(row interface{ Scan(...any) error }) (attachment, error) {
+	var f attachment
+	err := row.Scan(&f.ID, &f.CardID, &f.CommentID, &f.Name, &f.Type, &f.Size)
+	return f, err
+}
+
 func (a *api) attachmentsList(w http.ResponseWriter, r *http.Request, s boardScope) {
 	rows, e := a.store.db.QueryContext(r.Context(), "select "+attachmentColumns+attachmentScope+" order by f.id", s.id, s.boardID)
 	if e != nil {
@@ -114,8 +122,8 @@ func (a *api) attachmentsList(w http.ResponseWriter, r *http.Request, s boardSco
 	defer rows.Close()
 	out := []attachment{}
 	for rows.Next() {
-		var f attachment
-		if e = rows.Scan(&f.ID, &f.CardID, &f.CommentID, &f.Name, &f.Type, &f.Size); e != nil {
+		f, e := readAttachmentMetadata(rows)
+		if e != nil {
 			writeError(w, 500, "read failed")
 			return
 		}
@@ -144,19 +152,31 @@ func (a *api) attachmentDownload(w http.ResponseWriter, r *http.Request, s board
 		writeError(w, 500, "read failed")
 		return
 	}
-	disp := "attachment"
-	if r.URL.Query().Get("preview") == "1" && kind != opaqueAttachment {
-		disp = "inline"
-	} else {
-		kind = opaqueAttachment
+	serveAttachmentBytes(w, r, name, kind, b, r.URL.Query().Get("preview") == "1")
+}
+
+func serveAttachmentBytes(w http.ResponseWriter, r *http.Request, name, kind string, b []byte, preview bool) {
+	disp, responseType := "attachment", opaqueAttachment
+	if verified, ok := attachmentType(name, b); preview && ok && verified == kind && kind != opaqueAttachment {
+		disp, responseType = "inline", kind
 	}
-	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Type", responseType)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": name}))
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(b))
+}
+
+// Call with the board locked. Active drafts and archived cards consume quota.
+// For a not-yet-created card use cardID=0.
+func attachmentFits(ctx context.Context, tx *sql.Tx, cardID, boardID int64, size int) (bool, error) {
+	var count int
+	var sum, boardSum int64
+	err := tx.QueryRowContext(ctx, `select count(*) filter(where f.card_id=$1),coalesce(sum(f.size_bytes) filter(where f.card_id=$1),0),coalesce(sum(f.size_bytes),0)
+    from card_attachments f join cards c on c.id=f.card_id left join lists l on l.id=c.list_id where coalesce(l.board_id,c.archived_board_id)=$2 and (f.draft_expires_at is null or f.draft_expires_at>now())`, cardID, boardID).Scan(&count, &sum, &boardSum)
+	return count < attachmentCountMax && sum+int64(size) <= attachmentCardMax && boardSum+int64(size) <= attachmentBoardMax, err
 }
 
 type fileUpload struct {
@@ -315,16 +335,12 @@ func (a *api) receiveAttachment(w http.ResponseWriter, r *http.Request, s boardS
 		return
 	}
 	boardID := s.boardID
-	var count int
-	var sum, boardSum int64
-	// Archived cards still count towards their current board's storage limit.
-	e = tx.QueryRowContext(ctx, `select count(*) filter(where f.card_id=$1),coalesce(sum(f.size_bytes) filter(where f.card_id=$1),0),coalesce(sum(f.size_bytes),0)
-    from card_attachments f join cards c on c.id=f.card_id left join lists l on l.id=c.list_id where coalesce(l.board_id,c.archived_board_id)=$2 and (f.draft_expires_at is null or f.draft_expires_at>now())`, s.id, boardID).Scan(&count, &sum, &boardSum)
+	fits, e := attachmentFits(ctx, tx, s.id, boardID, len(f.data))
 	if e != nil {
 		writeError(w, 500, "upload failed")
 		return
 	}
-	if count >= attachmentCountMax || sum+int64(len(f.data)) > attachmentCardMax || boardSum+int64(len(f.data)) > attachmentBoardMax {
+	if !fits {
 		writeError(w, 409, "attachment quota reached")
 		return
 	}

@@ -151,12 +151,40 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	}
 }
 
-func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) error {
+func agentBearer(r *http.Request) ([32]byte, error) {
 	auth := strings.Fields(r.Header.Get("Authorization"))
 	if len(auth) != 2 || len(r.Header.Values("Authorization")) != 1 || !strings.EqualFold(auth[0], "Bearer") || !strings.HasPrefix(auth[1], "tla_") || len(auth[1]) != 47 {
-		return noBearer
+		return [32]byte{}, noBearer
 	}
-	digest := sha256.Sum256([]byte(auth[1]))
+	return sha256.Sum256([]byte(auth[1])), nil
+}
+
+// Writers lock the key before looking up a receipt. A concurrent retry waits
+// for the first commit; key updates and revocation acquire the same lock.
+func loadAgentCredential(ctx context.Context, tx *sql.Tx, digest [32]byte, write bool) (agentKey, error) {
+	query := agentSelect + ` join users u on u.id=k.user_id
+        where k.token_hash=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) and u.is_active and u.email_verified`
+	if write {
+		query += " for update of k"
+	}
+	k, err := scanAgent(tx.QueryRowContext(ctx, query, digest[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return k, noBearer
+	}
+	return k, err
+}
+
+func (a *api) touchAgent(ctx context.Context, k agentKey) {
+	if k.LastUsedAt == nil || time.Since(*k.LastUsedAt) > time.Minute {
+		_, _ = a.store.db.ExecContext(ctx, "update agent_keys set last_used_at=now() where id=$1 and (last_used_at is null or last_used_at<now()-interval '1 minute')", k.ID)
+	}
+}
+
+func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) error {
+	digest, err := agentBearer(r)
+	if err != nil {
+		return err
+	}
 	if op.action != "search" && r.URL.RawQuery != "" {
 		return badInput
 	}
@@ -176,17 +204,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	}
 	defer tx.Rollback()
 
-	// Writers lock the key before looking up the receipt. A concurrent retry
-	// waits for the first commit; revocation takes the same lock.
-	query := agentSelect + ` join users u on u.id=k.user_id
-        where k.token_hash=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) and u.is_active and u.email_verified`
-	if write {
-		query += " for update of k"
-	}
-	k, err := scanAgent(tx.QueryRowContext(ctx, query, digest[:]))
-	if errors.Is(err, sql.ErrNoRows) {
-		return noBearer
-	}
+	k, err := loadAgentCredential(ctx, tx, digest, write)
 	if err != nil {
 		return err
 	}
@@ -231,9 +249,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	} else if write {
 		c.publish(a.bus, out)
 	}
-	if k.LastUsedAt == nil || time.Since(*k.LastUsedAt) > time.Minute {
-		_, _ = a.store.db.ExecContext(ctx, "update agent_keys set last_used_at=now() where id=$1 and (last_used_at is null or last_used_at<now()-interval '1 minute')", k.ID)
-	}
+	a.touchAgent(ctx, k)
 	writeJSON(w, op.status, out)
 	return nil
 }
