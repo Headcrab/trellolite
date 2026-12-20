@@ -46,7 +46,13 @@ async function gesture(page,source,dest,touch){
      await page.goto('/?board='+a);await row(a).waitFor({state:'attached'});
      async function sidebar(){if(!await page.locator('#boardNav').isVisible())await page.locator('#btnSidebarToggle').click();}
      await sidebar();
-     const btn=page.locator('#btnBoardFolders');await btn.click();
+     const btn=page.locator('#btnBoardFolders');
+     const toggleFolders=async()=>{
+       if(touch)await page.locator('#mobileSidebarActions summary').tap();
+       await btn.click();
+       if(touch)await page.locator('#mobileSidebarActions summary').tap();
+     };
+     await toggleFolders();
      const h=id=>row(id).locator('.folder-handle');
      await h(a).waitFor();
      const group=(name)=>page.locator('#boards .folder-heading').filter({hasText:name});
@@ -157,14 +163,14 @@ async function gesture(page,source,dest,touch){
        await page.locator('#selectControl').selectOption('0',{force:true});await page.locator('#dlgSelect button[value="ok"]').click();
        assert.deepEqual(await folderOrder(),['',lastName,second]);
      }
-     await btn.click();await h(a).waitFor({state:'detached'});assert.ok(await row(a).evaluate(n=>n.classList.contains('can-reorder')));
+     await toggleFolders();await h(a).waitFor({state:'detached'});assert.ok(await row(a).evaluate(n=>n.classList.contains('can-reorder')));
      assert.equal(await btn.getAttribute('aria-pressed'),'false');assert.deepEqual(await get(folders),finalMap);
      assert.ok(await row(a).isVisible());
      // A different test account using the same browser has its own preferences and bucket namespace.
      const alternate=touch?'ru1280':'en320';
      assert.ok((await post('/api/auth/login',{email:alternate+'@example.invalid',password})).ok());
      assert.equal((await page.request.patch(folders,{data:{from:lastName,name:'not mine'}})).status(),404);
-     await page.goto('/');await sidebar();await btn.click();await help.waitFor();
+     await page.goto('/');await sidebar();await toggleFolders();await help.waitFor();
      assert.equal(await help.isVisible(),true);assert.equal(await toggle(alias).count(),0);
      assert.deepEqual(errors,[]);await ctx.close();otherBoard=a;
      console.log(user+': drag, cancellation, named pair, add, keyboard remove, reload, filter, reorder and ACL/atomic checks; fold, double activation, rename, hide hint, folder drag/order, reload, independent account passed');

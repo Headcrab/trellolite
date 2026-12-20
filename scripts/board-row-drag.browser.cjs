@@ -33,7 +33,12 @@ try{for(const touch of [false,true]){
     assert.ok(!writes.includes('/api/boards/'+c+'/move'));assert.equal((await ctx.request.post('/api/boards/'+c+'/move',{data:{anchor_id:b}})).status(),403);
     console.log('PASS inactive shared board, personal order, owner ACL',user);
   await post(ctx,'me/board-folders',{board_ids:[b,c],name:'Pair'});
-  await page.locator('#btnBoardFolders').click();await page.locator('.folder-heading[data-folder="Pair"]').waitFor();
+  const toggleFolders=async()=>{
+    if(touch)await page.locator('#mobileSidebarActions summary').tap();
+    await page.locator('#btnBoardFolders').click();
+    if(touch)await page.locator('#mobileSidebarActions summary').tap();
+  };
+  await toggleFolders();await page.locator('.folder-heading[data-folder="Pair"]').waitFor();
   const members=()=>page.locator('#boards .board-item').evaluateAll((xs,ids)=>xs.map(x=>+x.dataset.id).filter(x=>ids.includes(x)),[b,c]);
   const [top,bottom]=await members();await gesture(page,part(bottom),row(top),.12,touch);
   await page.waitForFunction(([x,y])=>document.querySelector('#boards [data-id="'+x+'"]').nextElementSibling===document.querySelector('#boards [data-id="'+y+'"]'),[bottom,top]);
@@ -49,7 +54,7 @@ try{for(const touch of [false,true]){
   assert.deepEqual(await getFolders(),{[b]:'Pair'});await page.waitForFunction(title=>document.querySelector('#boardTitle').textContent===title,'Selected '+user);
   // Shared-board reordering is local presentation only; hiding a board
   // during search must not drop it from saved order when the filter clears.
-  await page.locator('#btnBoardFolders').click();await wait([c,b,a]);
+  await toggleFolders();await wait([c,b,a]);
   await page.locator('#q').fill(user);await row(c).waitFor({state:'detached'});
   await page.locator('#q').fill('');await wait([c,b,a]);
   const serverOrder=await (await ctx.request.get('/api/boards?scope=all')).json();

@@ -103,6 +103,7 @@ body{margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,Ubuntu,Arial; background:
 .boards-header{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:12px; font-weight:650 }
 .boards-header .scope-toggle{ display:flex; gap:6px; order:1; flex-basis:100% }
 .boards-header .scope-toggle .btn.toggle{ display:inline-flex; justify-content:center; gap:6px; align-items:center; flex:1; font-size:13px; font-weight:500; padding:7px; border-radius:8px }
+#mobileSidebarActions, .mobile-action-label{ display:none }
 #boardNotice{ margin:8px 0; text-align:center }
 .boards-header .scope-toggle .btn.toggle svg{ width:16px; height:16px }
 .btn.toggle[aria-pressed="true"]{ background:color-mix(in srgb, var(--accent) 15%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
@@ -297,6 +298,49 @@ html[data-material="glass"] #boardNav .scope-toggle{
   #app:not(.sidebar-collapsed) .main{ display:none }
   .topbar{ padding:0 8px; gap:6px; grid-template-columns:auto minmax(0,1fr) auto }
   .topbar .tb-right{ gap:4px }
+  .workspace-topbar{ grid-template-columns:auto minmax(0,1fr) }
+  .workspace-topbar .tb-right{ display:none }
+  .sidebar{ border-right:0 }
+  .boards-header{ flex:none; margin-bottom:6px }
+  #mobileSidebarActions{ display:block; flex:none; margin-bottom:6px; border-bottom:1px solid var(--border) }
+  #mobileSidebarActions > summary{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    min-height:44px; padding:6px 8px; border-radius:8px; color:var(--muted);
+    font-weight:600; cursor:pointer; list-style:none;
+  }
+  #mobileSidebarActions > summary::-webkit-details-marker{ display:none }
+  #mobileSidebarActions > summary:hover{ background:var(--hover); color:var(--ink) }
+  #mobileSidebarActions > summary svg{ width:18px; height:18px; flex:none }
+  #mobileSidebarActions[open] > summary svg{ transform:rotate(180deg) }
+  #mobileSidebarTools, #mobileSidebarAccount{ display:grid; gap:3px; padding:4px 0 6px }
+  #mobileSidebarAccount{ border-top:1px solid var(--border) }
+  #mobileSidebarTools .scope-toggle{
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; min-width:0;
+  }
+  #mobileSidebarTools .scope-toggle .btn.toggle{
+    display:flex; align-items:center; justify-content:center; gap:5px;
+    min-width:0; min-height:44px; padding:6px; overflow-wrap:anywhere;
+  }
+  #mobileSidebarTools .scope-toggle .btn.toggle svg{ flex:none }
+  #mobileSidebarTools #btnGroupsPanel{ grid-column:1/-1 }
+  #app #mobileSidebarTools .btn.icon, #mobileSidebarAccount .item{
+    display:flex; justify-content:flex-start; align-items:center; gap:8px;
+    width:100%; height:auto; min-height:44px; min-width:0; padding:6px 8px;
+    white-space:normal; overflow-wrap:anywhere; text-align:start; font-weight:500;
+  }
+  #app #mobileSidebarTools .btn.icon{ color:var(--ink); text-decoration:none }
+  #app #mobileSidebarTools .btn.icon[aria-pressed="true"]{
+    background:color-mix(in srgb, var(--accent) 15%, var(--panel));
+    border-color:color-mix(in srgb, var(--accent) 35%, var(--border));
+  }
+  #mobileSidebarAccount .item{
+    font:inherit; color:var(--ink); background:transparent; border:0;
+    border-radius:8px; cursor:pointer; text-decoration:none;
+  }
+  #mobileSidebarAccount .item:hover{ background:var(--hover) }
+  #mobileSidebarAccount .item.danger{ color:var(--danger) }
+  #mobileSidebarTools .mobile-action-label{ display:inline }
+
   .topbar .brand{ font-size:16px }
   .topbar .search input{ font-size:16px }
   .lists{ padding:12px; gap:12px; scroll-padding-inline:12px; scroll-snap-type:x proximity }

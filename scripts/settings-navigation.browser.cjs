@@ -38,7 +38,10 @@ async function scenario(browser, width, lang) {
   });
   const expectBoard=(name)=>page.waitForFunction(value=>document.getElementById('boardTitle').textContent===value,name);
   const menu=async()=>{
-    await $('#userMenu summary').press('Enter');
+    if(touch){
+      if(!await $('#boardNav').isVisible()) await $('#btnSidebarToggle').press('Enter');
+      if(!await $('#mobileSidebarActions').evaluate(el=>el.open)) await $('#mobileSidebarActions summary').press('Enter');
+    }else await $('#userMenu summary').press('Enter');
     await $('#miSettings').press('Enter');
     await $('#settingsContent').waitFor();
   };

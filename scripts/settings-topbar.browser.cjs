@@ -72,8 +72,12 @@ async function run(browser,width,glass){
   }
   const back=()=>press('header.settings-topbar a.btn, header.agent-bar a.btn');
   try{
-    await page.goto('/?board=7');await $('#userMenu .avatar').waitFor();
-    await press('#userMenu summary');await press('#miSettings');await expect('/web/settings.html','#miAgents');
+    await page.goto('/?board=7');await $('#btnSidebarToggle').waitFor();
+    if(touch && !baseline){
+      await press('#btnSidebarToggle');
+      await press('#mobileSidebarActions summary');
+    }else await press('#userMenu summary');
+    await press('#miSettings');await expect('/web/settings.html','#miAgents');
     assert.ok(await $('#btnAdmin').isVisible());
     const hub=await measure();
     await press('#miInterface');await expect('/web/interface.html','#settingsForm');
@@ -122,7 +126,7 @@ async function run(browser,width,glass){
     assert.match(await $('#profileBack').innerText(),/администрирование/iu);
     await back();await expect('/web/admin.html','#groupsTab.active','#groups');
     await back();await expect('/web/settings.html','#miAgents');
-    await back();await expect('/','#userMenu .avatar');
+    await back();await expect('/','#btnSidebarToggle');
     admin=false;
     await page.goto('/web/settings.html?board=7');
     await expect('/web/settings.html','#miAgents');

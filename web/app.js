@@ -102,8 +102,41 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
 // On narrow screens the board picker replaces the canvas. Keep its state
 // independent from the user's desktop preference, including on rotation.
 const narrow = window.matchMedia('(max-width: 760px)');
+const mobileSidebarActions = el('mobileSidebarActions');
+
+function bindSidebarLayout(){
+  // Move existing controls rather than cloning state, listeners, IDs or links.
+  // Placeholders return each control to its exact desktop position on rotation.
+  const controls = [
+    [el('scopeMine').parentElement, el('mobileSidebarTools')],
+    ...['btnBoardFolders','btnAllAnalytics','btnNewBoard'].map(id=>[el(id), el('mobileSidebarTools')]),
+    ...['miSettings','btnLogout'].map(id=>[el(id), el('mobileSidebarAccount')])
+  ].map(([node, area])=>({node, area, home:document.createComment('desktop sidebar control'), role:node.getAttribute('role')}));
+  function arrange(){
+    const sidebarToggle = el('btnSidebarToggle');
+    const active = document.activeElement;
+    const wasInNavigation = el('boardNav').contains(active) || el('userMenu').contains(active);
+    for(const {node, area, home, role} of controls){
+      if(narrow.matches && !home.parentNode){
+        node.before(home);
+        area.append(node);
+        if(role === 'menuitem') node.removeAttribute('role');
+      }else if(!narrow.matches && home.parentNode){
+        home.replaceWith(node);
+        if(role === 'menuitem') node.setAttribute('role', role);
+      }
+    }
+    el('userMenu').open = false;
+    mobileSidebarActions.open = false;
+    restoreSidebar();
+    if(wasInNavigation) sidebarToggle.focus();
+  }
+  arrange();
+  narrow.addEventListener('change', arrange);
+}
 function applySidebarState(collapsed){
   el('app').classList.toggle('sidebar-collapsed', collapsed);
+  if(narrow.matches && collapsed) mobileSidebarActions.open = false;
   const btn = el('btnSidebarToggle');
   btn.setAttribute('aria-expanded', String(!collapsed));
   const key = collapsed ? 'app.sidebar.expand' : 'app.sidebar.collapse';
@@ -265,18 +298,19 @@ async function init(){
   applyPreferences();
   window.addEventListener('pageshow', e => { if(e.persisted) applyPreferences(); });
   window.addEventListener('storage', applyPreferences);
-  restoreSidebar();
-  narrow.addEventListener('change', restoreSidebar);
+  bindSidebarLayout();
   const btnSidebar = el('btnSidebarToggle');
   btnSidebar.addEventListener('click', () => {
     const collapsed = btnSidebar.getAttribute('aria-expanded') === 'true';
     applySidebarState(collapsed);
-    if(!narrow.matches){
+    if(narrow.matches){
+      if(!collapsed) el('sidebarBoardsLabel').focus({preventScroll:true});
+    }else{
       try{ localStorage.setItem('sidebarCollapsed', JSON.stringify(collapsed)); }catch{}
     }
   });
   el('boardNav').addEventListener('keydown', e => {
-    if(e.key === 'Escape') closeBoardPicker();
+    if(e.key === 'Escape' && !e.defaultPrevented) closeBoardPicker();
   });
   const scopeSel = document.getElementById('boardsScope');
   // Новые переключатели фильтра: Мои/Группы
@@ -394,7 +428,12 @@ async function init(){
 
 function bindUI(){
   setupActionHints();
-  el('miSettings').addEventListener('click', rememberBoardView);
+  el('miSettings').addEventListener('click', () => {
+    // The canvas is display:none while the narrow picker is shown. Restore it
+    // before reading offsets so the existing settings return can keep the view.
+    if(narrow.matches) closeBoardPicker();
+    rememberBoardView();
+  });
   const btnLogout = document.getElementById('btnLogout');
   if(btnLogout){ btnLogout.addEventListener('click', async () => { try { await api.logout(); location.href = '/web/login.html'; } catch(e){ popupUI.error((typeof t==='function'? t('app.errors.cant_save',{msg:e.message}) : ('Не удалось выйти: '+e.message))); } }); }
   

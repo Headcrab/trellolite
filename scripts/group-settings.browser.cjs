@@ -45,6 +45,8 @@ async function scenario(browser,width,lang,glass) {
   });
   const openGroups=async()=>{
     if(touch&&await $('#btnSidebarToggle').getAttribute('aria-expanded')!=='true') await $('#btnSidebarToggle').press('Enter');
+    if(touch && await $('#mobileSidebarActions').isVisible() && !await $('#mobileSidebarActions').evaluate(el=>el.open))
+      await $('#mobileSidebarActions summary').press('Enter');
     await $('#btnGroupsPanel').press('Enter');
     await $('#dlgGroupsPanel[open] #gpNewGroupNameUser').waitFor();
   };

@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=28">
+  <link rel="stylesheet" href="/web/styles.css?v=29">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
   <link rel="stylesheet" href="/web/attachments.css?v=7">
@@ -23,7 +23,7 @@
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
-  <header class="topbar" role="banner">
+  <header class="topbar workspace-topbar" role="banner">
     <div class="tb-left">
   <button id="btnSidebarToggle" class="btn icon" aria-controls="boardNav" aria-expanded="true" aria-label="Доски">
   <svg aria-hidden="true"><use href="#i-menu" xlink:href="#i-menu"></use></svg>
@@ -58,9 +58,9 @@
   </header>
   <div id="app">
   <aside id="boardNav" class="sidebar" data-t-aria-label="app.sidebar.boards">
-      <!-- Блок userbar удален: теперь профиль в верхней шапке -->
+      <!-- Narrow navigation presents the same controls in one disclosure. -->
       <div class="boards-header">
-        <span data-t="app.sidebar.boards">Доски</span>
+        <span id="sidebarBoardsLabel" tabindex="-1" data-t="app.sidebar.boards">Доски</span>
         <div class="scope-toggle" role="group" aria-label="" data-t-aria-label="app.sidebar.scope_aria">
           <button id="scopeMine" class="btn toggle" aria-pressed="true" title="" data-t-title="app.sidebar.mine_hint" aria-label="" data-t-aria-label="app.sidebar.mine">
             <svg aria-hidden="true"><use href="#i-user" xlink:href="#i-user"></use></svg>
@@ -72,19 +72,31 @@
           </button>
           <button id="btnGroupsPanel" type="button" class="btn icon" aria-haspopup="dialog" data-t-aria-label="app.sidebar.manage_groups" aria-label="Управление группами">
             <svg aria-hidden="true"><use href="#i-more"></use></svg>
+            <span class="mobile-action-label" data-t="app.sidebar.manage_groups">Управление группами</span>
           </button>
         </div>
         <div class="spacer"></div>
         <button id="btnBoardFolders" type="button" class="btn icon toggle" aria-pressed="false" data-t-title="folders.view" data-t-aria-label="folders.view">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7V5h6l2 2h10v12H3z"/></svg>
+          <span class="mobile-action-label" data-t="folders.view">Личные папки досок</span>
         </button>
         <a id="btnAllAnalytics" class="btn icon" href="/web/analytics.html?board=all" data-t-aria-label="report.allLink" aria-label="Аналитика по всем доскам">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 6h7M10 11h10M7 16h5"/></svg>
+          <span class="mobile-action-label" data-t="report.allLink">Аналитика по всем доскам</span>
         </a>
         <button id="btnNewBoard" type="button" class="btn icon add-action" data-t-aria-label="app.sidebar.new_board" aria-label="Новая доска">
           <svg aria-hidden="true"><use href="#i-plus"></use></svg>
+          <span class="mobile-action-label" data-t="app.sidebar.new_board">Новая доска</span>
         </button>
       </div>
+      <details id="mobileSidebarActions">
+        <summary>
+          <span data-t="app.sidebar.more_actions">Действия</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div id="mobileSidebarTools"></div>
+        <div id="mobileSidebarAccount"></div>
+      </details>
   <div id="folderHelp" class="muted" hidden>
     <span data-t="folders.help"></span>
     <button type="button" id="dismissFolderHelp" class="btn icon" data-t-title="folders.dismiss" data-t-aria-label="folders.dismiss"><span aria-hidden="true">×</span></button>
@@ -569,6 +581,6 @@
   <script src="/web/markdown.js?v=1" defer></script>
   <script src="/web/board-folders.js?v=4" defer></script>
   <script src="/web/card-grouping.js?v=1" defer></script>
-  <script src="/web/app.js?v=41" defer></script>
+  <script src="/web/app.js?v=42" defer></script>
 </body>
 </html>
