@@ -1657,7 +1657,7 @@ function renderBoardsList(){
   const focused = document.activeElement.closest('#boards .t')?.parentElement.dataset.id;
   els.boards.innerHTML = '';
   const q = (state.searchQuery||'').toLowerCase();
-  const list = (state.boards||[]).filter(b => !q || (b.title||'').toLowerCase().includes(q));
+  const list = sidebarBoardOrder(state.boards||[]).filter(b => !q || (b.title||'').toLowerCase().includes(q));
   const notice = el('boardNotice');
   notice.hidden = list.length > 0;
   notice.textContent = list.length ? '' : window.t ? t(q ? 'app.sidebar.no_match' : 'app.sidebar.empty') : 'Доски не найдены';
@@ -1665,7 +1665,8 @@ function renderBoardsList(){
     const li = document.createElement('li');
     li.dataset.id = b.id;
     const isOwner = !!(state.user && b.created_by && state.user.id === b.created_by);
-    li.classList.toggle('can-reorder', isOwner && !boardFolders.visible());
+    li.classList.add('board-item');
+    li.classList.toggle('can-reorder', !boardFolders.visible());
     li.innerHTML = (isOwner
       ? '<button type="button" class="ico color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.board_color"></button>'
       : '<span class="ico" aria-hidden="true"></span>') +
@@ -1676,10 +1677,13 @@ function renderBoardsList(){
     const select = () => { closeBoardPicker(); openBoard(b.id); };
     if(isOwner){
       if(!boardFolders.visible()) title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
-      title.setAttribute('aria-keyshortcuts', boardFolders.visible()?'F2':'F2 Alt+ArrowUp Alt+ArrowDown');
+      title.setAttribute('aria-keyshortcuts','F2');
       bindTitle(title, () => renameBoard(b, title), select);
-      if(!boardFolders.visible()) bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
     } else title.addEventListener('click', select);
+    if(!boardFolders.visible()){
+      title.setAttribute('aria-keyshortcuts',(isOwner?'F2 ':'')+'Alt+ArrowUp Alt+ArrowDown');
+      bindReorderKeys(li, title, 'ArrowUp', 'ArrowDown', saveBoardOrder);
+    }
     li.addEventListener('click', e => {
       if(e.target === li || e.target.matches('span.ico')) select();
     });
@@ -2565,13 +2569,41 @@ function bindReorderKeys(row, title, previous, next, save){
   });
 }
 
+// Only move owned boards through the global owner-only endpoint. Shared boards
+// may be arranged personally, never by changing another owner's board position.
+function sidebarOrderKey(){return 'tl.sidebar.order.'+state.user?.id+(boardFolders.visible()?'.folders':'.flat');}
+function personalBoardOrder(){
+  try{const ids=JSON.parse(localStorage.getItem(sidebarOrderKey()));return Array.isArray(ids)?ids.filter(Number.isSafeInteger):[];}
+  catch{return [];}
+}
+function sidebarBoardOrder(boards){
+  const ids=personalBoardOrder();
+  if(!ids.length)return boards;
+  const rank=new Map(ids.map((id,i)=>[id,i]));
+  return [...boards].sort((a,b)=>(rank.get(a.id)??ids.length)-(rank.get(b.id)??ids.length));
+}
+function storeBoardMove(id,anchor,after){
+  // Retain hidden entries when dragging under a scope or a text filter.
+  const ids=[...new Set([...personalBoardOrder(),...state.boards.map(b=>b.id)])].filter(v=>v!==id);
+  const at=ids.indexOf(anchor);if(at<0)return;
+  ids.splice(at+Number(after),0,id);
+  localStorage.setItem(sidebarOrderKey(),JSON.stringify(ids));
+}
+
 async function saveBoardOrder(row, original){
   if(row.nextElementSibling === original || row.parentNode !== els.boards) return;
   const anchor = row.nextElementSibling || row.previousElementSibling;
   if(!anchor) return;
   try{
-    await api.moveBoard(Number(row.dataset.id), Number(anchor.dataset.id), !row.nextElementSibling);
-    await refreshBoards();
+    const id=Number(row.dataset.id), neighbor=Number(anchor.dataset.id), after=!row.nextElementSibling;
+    if(state.boards.find(b=>b.id===id)?.created_by===state.user.id){
+      const custom=personalBoardOrder().length>0;
+      await api.moveBoard(id,neighbor,after);
+      if(custom)storeBoardMove(id,neighbor,after);
+      await refreshBoards();
+    }else{
+      storeBoardMove(id,neighbor,after);
+    }
   }catch(err){
     if(row.parentNode === els.boards) els.boards.insertBefore(row, original?.parentNode === els.boards ? original : null);
     popupUI.error(t('app.errors.cant_move', {msg:err.message}));
@@ -2810,10 +2842,10 @@ function getDragAfterList(container, x){
 
 // Board titles allow an immediate drag. In a scrollable sidebar a quick
 // swipe scrolls instead; hold briefly or use the dot for an immediate move.
-function boardTouchReorder(container){
+function boardPointerReorder(container){
   let drag;
   const pane = el('boardNav');
-  const direct = () => drag && (drag.active || drag.dot || pane.scrollHeight <= pane.clientHeight ||
+  const direct = () => drag && (drag.active || drag.mouse || drag.dot || pane.scrollHeight <= pane.clientHeight ||
     performance.now() - drag.at >= 210);
   container.addEventListener('touchmove', e => {
     if(direct() && e.cancelable) e.preventDefault();
@@ -2830,8 +2862,8 @@ function boardTouchReorder(container){
   }
   container.addEventListener('pointerdown', e => {
     const row = e.target.closest('.board-item.can-reorder');
-    if(!row || e.pointerType === 'mouse' || e.button !== 0 || !e.isPrimary || e.target.closest('input')) return;
-    drag = {row, id:e.pointerId, dot:!!e.target.closest('.ico'), at:performance.now(),
+    if(!row || e.button !== 0 || !e.isPrimary || e.target.closest('input')) return;
+    drag = {row, id:e.pointerId, mouse:e.pointerType==='mouse', dot:!!e.target.closest('.ico'), at:performance.now(),
       y:e.clientY, original:row.nextElementSibling};
   });
   container.addEventListener('pointermove', e => {
@@ -2865,45 +2897,16 @@ function boardTouchReorder(container){
 
 function enableBoardsDnD(){
   const container = els.boards;
-  for(const li of container.children){
-    li.classList.add('board-item');
-    if(!li.classList.contains('can-reorder')) continue;
-    let original;
-    li.addEventListener('mousedown', e => {
-      li.draggable = e.button === 0 && !e.target.closest('input');
-    });
-    li.addEventListener('mouseup', () => { li.draggable = false; });
-    li.addEventListener('dragstart', e => {
-      if(e.target !== li || !li.draggable){ e.preventDefault(); return; }
-      original = li.nextElementSibling;
-      li.classList.add('dragging');
-      e.dataTransfer.setData('text/plain', li.dataset.id);
-      e.dataTransfer.effectAllowed = 'move';
-    });
-    li.addEventListener('dragend', () => {
-      li.classList.remove('dragging');
-      li.draggable = false;
-      if(li.dataset.dropped) saveBoardOrder(li, original);
-      else if(li.parentNode === container) container.insertBefore(li, original?.parentNode === container ? original : null);
-      delete li.dataset.dropped;
-    });
-  }
   // The board rows are new after search, their shared parent is not.
   if(container.dataset.dndBoardsAttached) return;
   container.dataset.dndBoardsAttached = '1';
-  boardTouchReorder(container);
+  boardPointerReorder(container);
   container.addEventListener('dragover', e => {
     e.preventDefault();
-  if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    const dragging = container.querySelector('li.dragging'); if(!dragging) return;
-    const after = getDragAfterBoard(container, e.clientY);
-    if(after == null) container.appendChild(dragging); else container.insertBefore(dragging, after);
+    if(e.dataTransfer) e.dataTransfer.dropEffect = 'move';
   });
-
   container.addEventListener('drop', async e => {
     e.preventDefault(); e.stopPropagation();
-    const board = container.querySelector('.board-item.dragging');
-    if(board){ board.dataset.dropped = 'yes'; return; }
     const li = e.target.closest('li.board-item'); if(!li) return;
     const targetBoardId = parseInt(li.dataset.id, 10);
     const draggingList = document.querySelector('.lists .list.dragging');

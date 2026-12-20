@@ -102,6 +102,12 @@ const boardFolders = (() => {
     }catch(err){error(err);}
     finally{pending=button.disabled=false;}
   }
+  function reorderRow(row,target,after){
+    try{
+      storeBoardMove(+row.dataset.id,+target.dataset.id,after);renderBoardsList();
+      container.querySelector('[data-id="'+row.dataset.id+'"] .t')?.focus({preventScroll:true});
+    }catch(err){error(err);}
+  }
   function orderedNames(){
     const remaining=new Set([...names(),'']), result=[];
     for(const name of order){if(remaining.delete(name)) result.push(name);}
@@ -225,6 +231,15 @@ const boardFolders = (() => {
       handle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7V5h6l2 2h10v12H3z"/><path d="M7 13h9m-3-3 3 3-3 3"/></svg>';
       row.append(handle);
       handle.onclick=()=>assign(Number(row.dataset.id),null,true);
+      const title=row.querySelector('.t');
+      title.setAttribute('aria-keyshortcuts',((title.getAttribute('aria-keyshortcuts')||'')+' Alt+ArrowUp Alt+ArrowDown').trim());
+      title.addEventListener('keydown',e=>{
+        if(!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key) || e.isComposing)return;
+        e.preventDefault();if(e.repeat || pending)return;
+        const down=e.key==='ArrowDown',neighbor=down?row.nextElementSibling:row.previousElementSibling;
+        if(!neighbor?.matches('.board-item'))return;
+        reorderRow(row,neighbor,down);
+      });
     }
     // Always retain a destination for removing the last board from a folder.
     if(!groups.has('')) groups.set('',[]);
@@ -239,19 +254,35 @@ const boardFolders = (() => {
     if(drag.folder===undefined || !el)return el;
     return el.classList.contains('folder-heading')?el:heading(mapping[el.dataset.id]||'');
   }
-  // Pointer capture on the handle leaves ordinary touch scrolling and
-  // color/title activation untouched. Mouse users can drag the board title too.
+  // Row edges reorder loose boards; dropping in the center still creates a
+  // folder. In a named folder another member is always a reorder target.
+  function relativeDrop(target,y){
+    if(!target?.matches('.board-item') || drag.folder!==undefined || drag.handle.matches('.folder-handle'))return null;
+    const from=mapping[drag.row.dataset.id]||'', to=mapping[target.dataset.id]||'';
+    if(from!==to)return null;
+    const r=target.getBoundingClientRect(), fraction=(y-r.top)/r.height;
+    if(!to && fraction>.30 && fraction<.70)return null;
+    if(Math.abs(fraction-.5)<.08)return !!(drag.row.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING);
+    return fraction>.5;
+  }
   container.addEventListener('pointerdown',e=>{
-    if(!enabled || pending || !e.isPrimary || e.button!==0) return;
-    const handle=e.target.closest(e.pointerType==='mouse'?'.folder-handle,.board-item .t,.folder-toggle':'.folder-handle,.folder-toggle');
-    const row=handle?.closest('.board-item,.folder-heading');if(!row)return;
-    const folder=row.dataset.folder;
-    drag={row,handle,folder,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+    if(!enabled || pending || !e.isPrimary || e.button!==0 || e.target.closest('input'))return;
+    const row=e.target.closest('.board-item,.folder-heading');if(!row)return;
+    const handle=e.target.closest('.folder-handle,.folder-toggle,.board-item .ico,.board-item .t') || row;
+    if(row.matches('.folder-heading') && !handle.matches('.folder-toggle'))return;
+    drag={row,handle,folder:row.dataset.folder,pointer:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};
   });
+  function directTouch(){
+    const pane=document.getElementById('boardNav');
+    return drag && (drag.active || !drag.handle.matches('.board-item .t,.board-item') ||
+      pane.scrollHeight<=pane.clientHeight || performance.now()-drag.at>=210);
+  }
+  container.addEventListener('touchmove',e=>{if(directTouch()&&e.cancelable)e.preventDefault();},{passive:false});
   container.addEventListener('pointermove',e=>{
     if(!drag || drag.pointer!==e.pointerId)return;
     if(!drag.active){
       if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
+      if(e.pointerType==='touch'&&!directTouch())return finish();
       drag.active=true;blockDragClick();
       drag.handle.setPointerCapture(e.pointerId);drag.row.classList.add('folder-dragging');
     }
@@ -264,18 +295,21 @@ const boardFolders = (() => {
     drag.target?.classList.remove('folder-target','folder-before','folder-after');
     drag.target=target!==drag.row ? target:null;
     if(drag.target){
-      const visible=headings();
-      drag.target.classList.add(drag.folder!==undefined ? (visible.indexOf(drag.target)>visible.indexOf(drag.row)?'folder-after':'folder-before') : 'folder-target');
+      const relative=relativeDrop(drag.target,e.clientY), visible=headings();
+      drag.target.classList.add(drag.folder!==undefined ? (visible.indexOf(drag.target)>visible.indexOf(drag.row)?'folder-after':'folder-before') : relative===null?'folder-target':relative?'folder-after':'folder-before');
     }
   });
   document.addEventListener('pointerup',e=>{
     if(!drag || drag.pointer!==e.pointerId)return;
     const {row,folder,active}=drag;
     const target=dropTarget(e.clientX,e.clientY);
+    const relative=relativeDrop(target,e.clientY);
     finish();if(!active || !target || target===row)return;
     if(folder!==undefined){
       const list=orderedNames();
       moveFolder(folder,list.indexOf(target.dataset.folder));
+    }else if(relative!==null){
+      reorderRow(row,target,relative);
     }else assign(Number(row.dataset.id),target);
   });
   container.addEventListener('pointercancel',finish);
