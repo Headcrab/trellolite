@@ -44,6 +44,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 			}
 		}
 		return members, nil
+	case agentWorkspaceCardSearch:
+		return c.workspaceCardSearch(r.URL.RawQuery)
 	case "search":
 		return c.search(r.URL.RawQuery)
 	case "comments":
