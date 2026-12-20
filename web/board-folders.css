@@ -6,11 +6,12 @@
 #boards.folder-view .board-item .t { user-select:none; -webkit-user-select:none; }
 #folderHelp:not([hidden]) { display:flex; gap:.35rem; align-items:flex-start; }
 #folderHelp .btn { margin-inline-start:auto; }
-#boards .folder-toggle { flex:1; min-width:0; display:flex; align-items:center; gap:.35rem; border:0; padding:4px; background:transparent; color:inherit; font:inherit; text-align:start; overflow-wrap:anywhere; cursor:pointer; touch-action:manipulation; }
+#boards .folder-toggle { flex:1; min-width:0; display:flex; align-items:center; gap:.35rem; border:0; padding:4px; background:transparent; color:inherit; font:inherit; text-align:start; overflow-wrap:anywhere; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
 #boards .folder-toggle svg { flex:none; width:16px; height:16px; }
 #boards .folder-toggle[aria-expanded="true"] svg { transform:rotate(90deg); }
 #boards .board-item[hidden] { display:none; }
-#boards .folder-grip { touch-action:none; cursor:grab; }
+#boards .folder-toggle[hidden] { display:none; }
+#boards .folder-dragging .folder-toggle { cursor:grabbing; }
 #boards .folder-before { box-shadow:inset 0 2px var(--accent); }
 #boards .folder-after { box-shadow:inset 0 -2px var(--accent); }
 @media(pointer:coarse) { #boards .folder-toggle { min-height:40px; } }

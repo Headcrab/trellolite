@@ -7,9 +7,9 @@ const boardFolders = (() => {
   const label = (key, args) => t('folders.' + key, args);
   let user, enabled = false, pending = false, mapping = Object.create(null), drag;
   // Only view preferences live in this browser, scoped to the signed-in account.
-  let collapsed = new Set(), order = [], hintDismissed = false;
+  let collapsed = new Set(), order = [], hintDismissed = false, looseTitle = '';
   function savePrefs(){
-    try {localStorage.setItem(key()+'.prefs', JSON.stringify({collapsed:[...collapsed],order,hintDismissed}));}catch{}
+    try {localStorage.setItem(key()+'.prefs', JSON.stringify({collapsed:[...collapsed],order,hintDismissed,looseTitle}));}catch{}
   }
   function readPrefs(){
     let prefs;
@@ -18,6 +18,7 @@ const boardFolders = (() => {
     collapsed = new Set(strings(prefs?.collapsed));
     order = [...new Set(strings(prefs?.order))];
     hintDismissed = prefs?.hintDismissed===true;
+    looseTitle = typeof prefs?.looseTitle==='string' ? prefs.looseTitle : '';
   }
   document.getElementById('dismissFolderHelp').onclick=()=>{
     hintDismissed=true; savePrefs(); hint.hidden=true; button.focus();
@@ -35,7 +36,7 @@ const boardFolders = (() => {
   const names = () => [...new Set(Object.values(mapping))].sort((a,b)=>a.localeCompare(b));
   function prunePrefs(){
     const current=new Set(Object.values(mapping));
-    order=order.filter(n=>current.has(n));
+    order=order.filter(n=>!n || current.has(n));
     collapsed=new Set([...collapsed].filter(n=>!n || current.has(n)));
     savePrefs();
   }
@@ -62,12 +63,15 @@ const boardFolders = (() => {
     readPrefs();
     try { if(localStorage.getItem(key())==='true') toggle(true); }catch{}
   }
+  const displayName=name=>name || looseTitle || label('loose');
+  function validateName(name){
+    if(!name || Array.from(name).length>80 || /[\x00-\x1f\x7f]/.test(name)) throw new Error(label('invalid'));
+    return name;
+  }
   async function newName(current=''){
     const value=await inputDialog({title:label(current?'rename':'new'),label:label('name'),value:current});
     if(value===undefined) return;
-    const name=value.trim();
-    if(!name || Array.from(name).length>80 || /[\x00-\x1f\x7f]/.test(name)) throw new Error(label('invalid'));
-    return name;
+    return validateName(value.trim());
   }
   async function assign(source, target, picker=false){
     if(pending || !enabled) return;
@@ -77,7 +81,7 @@ const boardFolders = (() => {
       if(picker){
         const existing=names();
         const choice=await selectDialog({title:label('move'),label:label('destination'),options:[
-          {value:'new',label:label('new')}, ...existing.map((name,i)=>({value:i,label:name})),{value:'out',label:label('loose')}]});
+          {value:'new',label:label('new')}, ...existing.map((name,i)=>({value:i,label:name})),{value:'out',label:displayName('')}]});
         if(choice===undefined)return;
         name=choice==='new'?await newName():choice==='out'?'':existing[Number(choice)];
       }else if(target?.classList.contains('folder-heading')){
@@ -99,19 +103,25 @@ const boardFolders = (() => {
     finally{pending=button.disabled=false;}
   }
   function orderedNames(){
-    const remaining=new Set(names()), result=[];
+    const remaining=new Set([...names(),'']), result=[];
     for(const name of order){if(remaining.delete(name)) result.push(name);}
     return result.concat([...remaining]);
   }
   const headings=()=>[...container.querySelectorAll('.folder-heading')];
   const heading=name=>headings().find(el=>el.dataset.folder===name);
-  async function renameFolder(from){
-    if(!from || pending)return;
+  async function renameFolder(from,name){
+    if(pending)return;
+    validateName(name);
+    if(names().includes(name) || (from && name===displayName('')))throw new Error(label('duplicate'));
+    // The empty bucket is not a folder in the database. Its caption is a view
+    // preference only: unassigned boards remain unassigned, including future ones.
+    if(from===''){
+      looseTitle=name===label('loose')?'':name;
+      savePrefs(); renderBoardsList();
+      heading('')?.querySelector('.folder-toggle')?.focus({preventScroll:true});return;
+    }
     pending=button.disabled=true;
     try{
-      const name=await newName(from);
-      if(!name || name===from)return;
-      if(names().includes(name))throw new Error(label('duplicate'));
       // Rename the complete personal folder atomically, not just filtered rows.
       await fetchJSON('/api/me/board-folders',{method:'PATCH',body:{from,name}});
       for(const id of Object.keys(mapping)){if(mapping[id]===from)mapping[id]=name;}
@@ -122,7 +132,7 @@ const boardFolders = (() => {
     }catch(err){
       if(err.message==='folder name already exists')err=new Error(label('duplicate'));
       else if(err.message==='folder not found')err=new Error(label('missing'));
-      error(err);
+      throw err;
     }finally{pending=button.disabled=false;}
   }
   function moveFolder(name,index){
@@ -130,14 +140,14 @@ const boardFolders = (() => {
     if(from<0 || index<0 || index>=list.length || index===from)return;
     list.splice(from,1);list.splice(index,0,name);order=list;
     savePrefs(); renderBoardsList();
-    heading(name)?.querySelector('.folder-grip')?.focus({preventScroll:true});
+    heading(name)?.querySelector('.folder-toggle')?.focus({preventScroll:true});
   }
   async function pickPosition(name){
     if(pending)return;
     pending=button.disabled=true;
     try{
       const list=orderedNames(), index=list.indexOf(name);
-      const options=[{value:0,label:label('first')},...list.filter(n=>n!==name).map((n,i)=>({value:i+1,label:label('after',{name:n})}))];
+      const options=[{value:0,label:label('first')},...list.filter(n=>n!==name).map((n,i)=>({value:i+1,label:label('after',{name:displayName(n)})}))];
       const choice=selectDialog({title:label('order'),label:label('position'),options});
       document.getElementById('selectControl').value=String(index);
       const value=await choice;
@@ -147,7 +157,7 @@ const boardFolders = (() => {
   function groupHeader(name,rows){
     const head=document.createElement('li');head.className='folder-heading';head.dataset.folder=name;
     const toggle=document.createElement('button');toggle.type='button';toggle.className='folder-toggle';
-    const title=document.createElement('span');title.textContent=name||label('loose');
+    const title=document.createElement('span');title.textContent=displayName(name);
     toggle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chevr-right"/></svg>';
     toggle.append(title);head.append(toggle);
     function show(){
@@ -160,20 +170,37 @@ const boardFolders = (() => {
       savePrefs();show();
     }
     show();
-    if(!name){toggle.onclick=fold;return head;}
-    bindActivation(toggle,()=>renameFolder(name),fold);
-    toggle.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();renameFolder(name);}};
-    toggle.setAttribute('aria-keyshortcuts','F2');
-    const control=(cls,key,svg,fn)=>{
-      const b=document.createElement('button');b.type='button';b.className='btn icon '+cls;
-      b.title=label(key,{name});b.setAttribute('aria-label',b.title);
-      b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24">'+svg+'</svg>';
-      b.onclick=fn;head.append(b);return b;
+    const edit=()=>{if(!pending)editTitle(toggle,label('rename'),displayName(name),value=>renameFolder(name,value));};
+    // Chromium may omit the compatibility click on the first touch after a
+    // drop. Use the completed tap itself, not a synthetic click, on touch.
+    let lastTouchUp=-Infinity;
+    toggle.addEventListener('pointerup',e=>{
+      if(e.pointerType!=='touch' || !e.isPrimary || drag?.pointer!==e.pointerId ||
+         drag.active || !toggle.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+      lastTouchUp=e.timeStamp;
+      if(lastTap?.node===toggle && e.timeStamp-lastTap.time<420){cancelActivation();edit();}
+      else{
+        lastTap={node:toggle,time:e.timeStamp};
+        pendingBoardClick=setTimeout(()=>{if(toggle.isConnected)fold();},425);
+      }
+    });
+    bindActivation(toggle,edit,fold,e=>!e.detail || (e.pointerType!=='touch' &&
+      !e.sourceCapabilities?.firesTouchEvents && (e.type!=='dblclick' || e.timeStamp-lastTouchUp>100)));
+    toggle.setAttribute('aria-keyshortcuts','F2 Alt+ArrowUp Alt+ArrowDown');
+    toggle.title=label('headingHelp');
+    head.oncontextmenu=e=>{
+      // A touch double-tap can dispatch contextmenu to the newly inserted
+      // editor. Do not let the document's generic board menu steal its focus.
+      e.stopPropagation();
+      if(e.target.closest('input')){
+        if(e.timeStamp-lastTouchUp<300)e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      if(!drag?.active){finish();cancelActivation();pickPosition(name);}
     };
-    control('folder-rename','edit','<use href="#i-edit"/>',()=>renameFolder(name));
-    const grip=control('folder-grip','moveFolder','<path fill="currentColor" d="M7 4h3v3H7zm7 0h3v3h-3zM7 10.5h3v3H7zm7 0h3v3h-3zM7 17h3v3H7zm7 0h3v3h-3z"/>',()=>pickPosition(name));
-    grip.setAttribute('aria-keyshortcuts','Alt+ArrowUp Alt+ArrowDown');
-    grip.onkeydown=e=>{
+    toggle.onkeydown=e=>{
+      if(e.key==='F2'){e.preventDefault();edit();}
       if(!pending && e.altKey && ['ArrowUp','ArrowDown'].includes(e.key)){
         e.preventDefault();moveFolder(name,orderedNames().indexOf(name)+(e.key==='ArrowUp'?-1:1));
       }
@@ -201,25 +228,24 @@ const boardFolders = (() => {
     }
     // Always retain a destination for removing the last board from a folder.
     if(!groups.has('')) groups.set('',[]);
-    for(const name of orderedNames().filter(n=>groups.has(n)).concat('')){
+    for(const name of orderedNames().filter(n=>groups.has(n))){
       const rows=groups.get(name);
       container.append(groupHeader(name,rows),...rows);
     }
   }
-  // A folder grip reorders folders only; a board handle assigns boards only.
+  // A folder heading reorders folders only; a board handle assigns boards only.
   function dropTarget(x,y){
     const el=document.elementFromPoint(x,y)?.closest('#boards .board-item,#boards .folder-heading');
-    if(!drag.folder || !el)return el;
+    if(drag.folder===undefined || !el)return el;
     return el.classList.contains('folder-heading')?el:heading(mapping[el.dataset.id]||'');
   }
   // Pointer capture on the handle leaves ordinary touch scrolling and
   // color/title activation untouched. Mouse users can drag the board title too.
   container.addEventListener('pointerdown',e=>{
     if(!enabled || pending || !e.isPrimary || e.button!==0) return;
-    const handle=e.target.closest(e.pointerType==='mouse'?'.folder-handle,.board-item .t,.folder-grip,.folder-toggle':'.folder-handle,.folder-grip');
+    const handle=e.target.closest(e.pointerType==='mouse'?'.folder-handle,.board-item .t,.folder-toggle':'.folder-handle,.folder-toggle');
     const row=handle?.closest('.board-item,.folder-heading');if(!row)return;
     const folder=row.dataset.folder;
-    if(folder==='')return;
     drag={row,handle,folder,pointer:e.pointerId,x:e.clientX,y:e.clientY};
   });
   container.addEventListener('pointermove',e=>{
@@ -239,7 +265,7 @@ const boardFolders = (() => {
     drag.target=target!==drag.row ? target:null;
     if(drag.target){
       const visible=headings();
-      drag.target.classList.add(drag.folder ? (drag.target.dataset.folder && visible.indexOf(drag.target)>visible.indexOf(drag.row)?'folder-after':'folder-before') : 'folder-target');
+      drag.target.classList.add(drag.folder!==undefined ? (visible.indexOf(drag.target)>visible.indexOf(drag.row)?'folder-after':'folder-before') : 'folder-target');
     }
   });
   document.addEventListener('pointerup',e=>{
@@ -247,9 +273,9 @@ const boardFolders = (() => {
     const {row,folder,active}=drag;
     const target=dropTarget(e.clientX,e.clientY);
     finish();if(!active || !target || target===row)return;
-    if(folder){
+    if(folder!==undefined){
       const list=orderedNames();
-      moveFolder(folder,target.dataset.folder ? list.indexOf(target.dataset.folder) : list.length-1);
+      moveFolder(folder,list.indexOf(target.dataset.folder));
     }else assign(Number(row.dataset.id),target);
   });
   container.addEventListener('pointercancel',finish);
