@@ -71,8 +71,20 @@ async function gesture(page,source,dest,touch){
      const click=loc=>touch?loc.tap():loc.click();
      const pressOrTap=(loc,key)=>touch?loc.tap():loc.press(key);
      const toggle=name=>group(name).locator('.folder-toggle');
-     const edit=name=>group(name).locator('.folder-rename');
-     const grip=name=>group(name).locator('.folder-grip');
+     const input=page.locator('#boards .folder-heading input.title-editor');
+     const activate=async loc=>{
+       await loc.scrollIntoViewIfNeeded();
+       if(!touch)return loc.dblclick();
+       const box=await loc.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+       // Two real taps 120 ms apart, independent of test-host IPC latency.
+       const session=await page.context().newCDPSession(page),start=Date.now()/1000;
+       for(const dt of [0,.12]){
+         await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}],timestamp:start+dt});
+         await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[],timestamp:start+dt+.04});
+       }
+       await session.detach();
+     };
+     assert.equal(await page.locator('.folder-rename,.folder-grip').count(),0,'no separate heading actions');
      const help=page.locator('#folderHelp'), loose=touch?'No folder':'Без папки';
      const folderOrder=()=>page.locator('#boards .folder-heading').evaluateAll(nodes=>nodes.map(n=>n.dataset.folder));
      await click(toggle(title));await row(b).waitFor({state:'hidden'});
@@ -89,21 +101,16 @@ async function gesture(page,source,dest,touch){
      await pressOrTap(toggle(title),'Space');await h(a).waitFor();
      // Filter hides other members; a rename must still change all three.
      await page.locator('#q').fill('Folder test B');await row(a).waitFor({state:'detached'});
-     if(touch){
-       await toggle(title).scrollIntoViewIfNeeded();
-       const box=await toggle(title).boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
-       await page.touchscreen.tap(x,y);await page.touchscreen.tap(x,y);
-     }
-     else await toggle(title).dblclick();
-     await page.locator('#dlgInput[open]').waitFor();assert.equal(await page.locator('#inputValue').inputValue(),title);
+     await activate(toggle(title));await input.waitFor();assert.equal(await input.inputValue(),title);
+     assert.equal(await page.locator('#dlgInput[open]').count(),0);assert.equal(await page.locator('#boards .folder-toggle[hidden]').isVisible(),false);
      const interim='Edited '+user;
-     await page.locator('#inputValue').fill(interim);await page.locator('#dlgInput button[value="ok"]').click();
+     await input.fill(interim);await input.press('Enter');
      await toggle(interim).waitFor();assert.deepEqual(await get(folders),{[a]:interim,[b]:interim,[c]:interim});
-     await pressOrTap(edit(interim),'Enter');await page.locator('#inputValue').fill('Discard this');
-     await page.keyboard.press('Escape');assert.deepEqual(await get(folders),{[a]:interim,[b]:interim,[c]:interim});
-     if(touch)await edit(interim).tap();else await toggle(interim).press('F2');
+     await activate(toggle(interim));await input.fill('Discard this');
+     await input.press('Escape');assert.deepEqual(await get(folders),{[a]:interim,[b]:interim,[c]:interim});
+     if(touch)await activate(toggle(interim));else await toggle(interim).press('F2');
      const renamed=touch?'Renamed 📁':'Общие <чертежи>';
-     await page.locator('#inputValue').fill(renamed);await page.locator('#dlgInput button[value="ok"]').click();
+     await input.fill(renamed);await input.press('Enter');
      await toggle(renamed).waitFor();assert.deepEqual(await get(folders),{[a]:renamed,[b]:renamed,[c]:renamed});
      await page.locator('#q').fill('');await h(c).waitFor();
      await h(c).press('Enter');await page.locator('#selectControl').selectOption('new',{force:true});
@@ -120,28 +127,36 @@ async function gesture(page,source,dest,touch){
      const original=await folderOrder();const [first,second]=original;
      await click(toggle(first));await group(first).locator('[aria-expanded="false"]').waitFor();
      await click(toggle(second));await group(second).locator('[aria-expanded="false"]').waitFor();
-     await gesture(page,touch?grip(second):toggle(second),toggle(first),touch);
+     await gesture(page,toggle(second),toggle(first),touch);
      assert.deepEqual(await folderOrder(),[second,first,'']);assert.deepEqual(await get(folders),expected);
      await page.reload();await sidebar();await toggle(first).waitFor();
      assert.deepEqual(await folderOrder(),[second,first,'']);
      assert.equal(await toggle(first).getAttribute('aria-expanded'),'false');
      assert.equal(await toggle(second).getAttribute('aria-expanded'),'false');
-     if(touch){
-       await grip(first).tap();await page.locator('#selectControlPopup').tap();
-       await page.locator('#popupChoice [role=option]').first().tap();
-       await page.locator('#dlgSelect button[value="ok"]').click();
-     }else{
-       await grip(second).press('Alt+ArrowUp');assert.deepEqual(await folderOrder(),[second,first,'']);
-       await grip(first).press('Alt+ArrowUp');
-     }
+     // The unfiled bucket participates in both directions and survives a reload.
+     await gesture(page,toggle(loose),toggle(second),touch);assert.deepEqual(await folderOrder(),['',second,first]);
+     await page.reload();await sidebar();await toggle(first).waitFor();
+     assert.deepEqual(await folderOrder(),['',second,first]);
+     await gesture(page,toggle(loose),toggle(first),touch);assert.deepEqual(await folderOrder(),[second,first,'']);
+     await toggle(second).press('Alt+ArrowUp');assert.deepEqual(await folderOrder(),[second,first,'']);
+     await toggle(first).press('Alt+ArrowUp');
      assert.deepEqual(await folderOrder(),original);assert.equal(await help.isVisible(),false);
-     await pressOrTap(edit(first),'Enter');const lastName='ZZ '+user;
-     await page.locator('#inputValue').fill(lastName);await page.locator('#dlgInput button[value="ok"]').click();
+     await activate(toggle(first));const lastName='ZZ '+user;
+     await input.fill(lastName);await input.press('Enter');
      await toggle(lastName).waitFor();assert.deepEqual(await folderOrder(),[lastName,second,'']);
      assert.equal(await toggle(lastName).getAttribute('aria-expanded'),'false');
      const finalMap=Object.fromEntries(Object.entries(expected).map(([id,name])=>[id,name===first?lastName:name]));
      assert.deepEqual(await get(folders),finalMap);
-     assert.equal(await group(loose).locator('.folder-rename,.folder-grip').count(),0);
+     const alias=touch?'Unfiled here':'Не разобрано';
+     await activate(toggle(loose));await input.fill(alias);await input.press('Enter');
+     await toggle(alias).waitFor();assert.deepEqual(await get(folders),finalMap);
+     await page.reload();await sidebar();await toggle(alias).waitFor();
+     assert.deepEqual(await folderOrder(),[lastName,second,'']);
+     if(!touch){
+       await toggle(alias).click({button:'right'});await page.locator('#dlgSelect[open]').waitFor();
+       await page.locator('#selectControl').selectOption('0',{force:true});await page.locator('#dlgSelect button[value="ok"]').click();
+       assert.deepEqual(await folderOrder(),['',lastName,second]);
+     }
      await btn.click();await h(a).waitFor({state:'detached'});assert.ok(await row(a).evaluate(n=>n.classList.contains('can-reorder')));
      assert.equal(await btn.getAttribute('aria-pressed'),'false');assert.deepEqual(await get(folders),finalMap);
      assert.ok(await row(a).isVisible());
@@ -150,7 +165,7 @@ async function gesture(page,source,dest,touch){
      assert.ok((await post('/api/auth/login',{email:alternate+'@example.invalid',password})).ok());
      assert.equal((await page.request.patch(folders,{data:{from:lastName,name:'not mine'}})).status(),404);
      await page.goto('/');await sidebar();await btn.click();await help.waitFor();
-     assert.equal(await help.isVisible(),true);
+     assert.equal(await help.isVisible(),true);assert.equal(await toggle(alias).count(),0);
      assert.deepEqual(errors,[]);await ctx.close();otherBoard=a;
      console.log(user+': drag, cancellation, named pair, add, keyboard remove, reload, filter, reorder and ACL/atomic checks; fold, double activation, rename, hide hint, folder drag/order, reload, independent account passed');
    }
