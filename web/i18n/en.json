@@ -295,6 +295,7 @@
       "user_aria": "User menu"
     },
     "sidebar": {
+      "more_actions": "Actions",
       "manage_groups": "Manage groups",
       "board_shortcuts": "Double-click or F2 to rename. Alt + ↑/↓ to move.",
       "column_shortcuts": "Double-click or F2 to rename. Alt + ←/→ to move.",

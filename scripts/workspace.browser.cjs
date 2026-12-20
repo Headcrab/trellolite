@@ -89,11 +89,17 @@ async function test(browser,width,height,lang,glass,touch){
     await sidebar(true);
     await $('#q').fill(token);
     await page.waitForFunction(()=>document.querySelectorAll('#boards li').length===2);
-    await settle();
-    assert.deepEqual(await appearance('#btnNewBoard'),plus);
+    if(touch){
+      await click('#mobileSidebarActions summary');
+      assert.equal((await appearance('#btnNewBoard'))[1],plus[1]);
+      assert.ok(await $('#mobileSidebarTools #btnGroupsPanel').isVisible());
+    }else{
+      await settle();
+      assert.deepEqual(await appearance('#btnNewBoard'),plus);
+      const groupBox=await $('#scopeGroups').boundingBox(), panel=await $('#btnGroupsPanel').boundingBox();
+      assert.ok(groupBox.x+groupBox.width<=panel.x && Math.abs(panel.y-groupBox.y)<5 && panel.width===panel.height);
+    }
     assert.equal(await $('#scopeGroups + #btnGroupsPanel').count(),1);
-    const groupBox=await $('#scopeGroups').boundingBox(), panel=await $('#btnGroupsPanel').boundingBox();
-    assert.ok(groupBox.x+groupBox.width<=panel.x && Math.abs(panel.y-groupBox.y)<5 && panel.width===panel.height);
     assert.equal(await $('#btnAllAnalytics').getAttribute('href'),'/web/analytics.html?board=all');
     await shot('sidebar');
     await click('#btnGroupsPanel');
@@ -103,6 +109,7 @@ async function test(browser,width,height,lang,glass,touch){
     await click('#btnNewBoard');
     await $('#dlgBoard[open]').waitFor();
     await close();
+    if(touch) await click('#mobileSidebarActions summary');
     // Neither board menu offers a redundant rename action. The sidebar title
     // and the current board heading retain their own in-place entry points.
     const noRename = async selector => {
@@ -247,6 +254,7 @@ async function test(browser,width,height,lang,glass,touch){
     await wait('#boardTitle',token+' Updated');
     assert.equal(await $(Q+' + '+D).count(),1);
     await sidebar(true);
+    if(touch) await click('#mobileSidebarActions summary');
     await Promise.all([page.waitForResponse(r=>r.url().includes('/api/boards?scope=mine')),click('#scopeGroups')]);
     const report=page.waitForResponse(r=>r.url().includes('/api/analytics?'));
     await click('#btnAllAnalytics');

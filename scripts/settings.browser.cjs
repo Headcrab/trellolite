@@ -61,8 +61,14 @@ async function run(browser, width, lang, admin, glass) {
     });
     await page.goto('/');
     await page.waitForFunction(() => document.querySelector('#userMenu .avatar')?.textContent === 'T');
-    await press('#userMenu summary');
-    assert.deepEqual(await $('#userMenu [role=menuitem]').evaluateAll(items => items.map(el => el.id)), ['miSettings','btnLogout']);
+    if(touch){
+      await press('#btnSidebarToggle');
+      await press('#mobileSidebarActions summary');
+      assert.deepEqual(await $('#mobileSidebarAccount .item').evaluateAll(items=>items.map(el=>el.id)),['miSettings','btnLogout']);
+    }else{
+      await press('#userMenu summary');
+      assert.deepEqual(await $('#userMenu [role=menuitem]').evaluateAll(items=>items.map(el=>el.id)),['miSettings','btnLogout']);
+    }
     assert.equal(await $('.topbar #btnTheme').count(),0);
     await press('#miSettings');
     await sectionsReady();

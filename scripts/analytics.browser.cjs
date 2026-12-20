@@ -54,6 +54,7 @@ async function test(browser,lang,width) {
     await page.goto('/?board='+a.id,{waitUntil:'domcontentloaded'});
     await $('#boardTitle').waitFor({state:'visible'});
     if (await $('#btnSidebarToggle').getAttribute('aria-expanded') === 'false') await click('#btnSidebarToggle');
+    if(touch) await click('#mobileSidebarActions summary');
     await click('#btnAllAnalytics');
     await loaded('#created','4');
     check(await $('#boardTitle').textContent() === (en?'All accessible boards':'Все доступные доски')+' · 3','all accessible boards only');
