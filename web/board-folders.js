@@ -6,21 +6,43 @@ const boardFolders = (() => {
   const key = () => 'tl.boardFolders.view.' + state.user.id;
   const label = (key, args) => t('folders.' + key, args);
   let user, enabled = false, pending = false, mapping = Object.create(null), drag;
+  // Only view preferences live in this browser, scoped to the signed-in account.
+  let collapsed = new Set(), order = [], hintDismissed = false;
+  function savePrefs(){
+    try {localStorage.setItem(key()+'.prefs', JSON.stringify({collapsed:[...collapsed],order,hintDismissed}));}catch{}
+  }
+  function readPrefs(){
+    let prefs;
+    try {prefs = JSON.parse(localStorage.getItem(key()+'.prefs'));}catch{}
+    const strings = value => Array.isArray(value) ? value.filter(v=>typeof v==='string') : [];
+    collapsed = new Set(strings(prefs?.collapsed));
+    order = [...new Set(strings(prefs?.order))];
+    hintDismissed = prefs?.hintDismissed===true;
+  }
+  document.getElementById('dismissFolderHelp').onclick=()=>{
+    hintDismissed=true; savePrefs(); hint.hidden=true; button.focus();
+  };
   function visible() { return enabled; }
   function finish(){
     if(!drag) return;
     const {row, handle, pointer, target} = drag;
     drag = null;
     row.classList.remove('folder-dragging');
-    target?.classList.remove('folder-target');
+    target?.classList.remove('folder-target','folder-before','folder-after');
     if(handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
   }
   const error = err => popupUI.error(t('app.errors.cant_save',{msg:err.message}));
   const names = () => [...new Set(Object.values(mapping))].sort((a,b)=>a.localeCompare(b));
+  function prunePrefs(){
+    const current=new Set(Object.values(mapping));
+    order=order.filter(n=>current.has(n));
+    collapsed=new Set([...collapsed].filter(n=>!n || current.has(n)));
+    savePrefs();
+  }
   async function load(){
     const data = await fetchJSON('/api/me/board-folders');
     if(!data || Array.isArray(data) || typeof data !== 'object') throw new Error(label('unavailable'));
-    mapping = data;
+    mapping = data; prunePrefs();
   }
   async function toggle(on){
     if(pending || !state.user) return;
@@ -37,10 +59,11 @@ const boardFolders = (() => {
   function init(){
     if(!state.user || user===state.user.id) return;
     user=state.user.id; mapping=Object.create(null); enabled=false;
+    readPrefs();
     try { if(localStorage.getItem(key())==='true') toggle(true); }catch{}
   }
-  async function newName(){
-    const value=await inputDialog({title:label('new'),label:label('name')});
+  async function newName(current=''){
+    const value=await inputDialog({title:label(current?'rename':'new'),label:label('name'),value:current});
     if(value===undefined) return;
     const name=value.trim();
     if(!name || Array.from(name).length>80 || /[\x00-\x1f\x7f]/.test(name)) throw new Error(label('invalid'));
@@ -68,16 +91,100 @@ const boardFolders = (() => {
       if(name===undefined || (ids.length===1 && (mapping[source]||'')===name))return;
       await fetchJSON('/api/me/board-folders',{method:'POST',body:{board_ids:ids,name}});
       for(const id of ids){ if(name) mapping[id]=name; else delete mapping[id]; }
+      prunePrefs();
       renderBoardsList();
-      container.querySelector('[data-id="'+source+'"] .folder-handle')?.focus({preventScroll:true});
+      const row=container.querySelector('[data-id="'+source+'"]');
+      (row?.hidden ? heading(name)?.querySelector('.folder-toggle') : row?.querySelector('.folder-handle'))?.focus({preventScroll:true});
     }catch(err){error(err);}
     finally{pending=button.disabled=false;}
+  }
+  function orderedNames(){
+    const remaining=new Set(names()), result=[];
+    for(const name of order){if(remaining.delete(name)) result.push(name);}
+    return result.concat([...remaining]);
+  }
+  const headings=()=>[...container.querySelectorAll('.folder-heading')];
+  const heading=name=>headings().find(el=>el.dataset.folder===name);
+  async function renameFolder(from){
+    if(!from || pending)return;
+    pending=button.disabled=true;
+    try{
+      const name=await newName(from);
+      if(!name || name===from)return;
+      if(names().includes(name))throw new Error(label('duplicate'));
+      // Rename the complete personal folder atomically, not just filtered rows.
+      await fetchJSON('/api/me/board-folders',{method:'PATCH',body:{from,name}});
+      for(const id of Object.keys(mapping)){if(mapping[id]===from)mapping[id]=name;}
+      if(collapsed.delete(from))collapsed.add(name);
+      order=order.map(n=>n===from?name:n);
+      savePrefs(); renderBoardsList();
+      heading(name)?.querySelector('.folder-toggle')?.focus({preventScroll:true});
+    }catch(err){
+      if(err.message==='folder name already exists')err=new Error(label('duplicate'));
+      else if(err.message==='folder not found')err=new Error(label('missing'));
+      error(err);
+    }finally{pending=button.disabled=false;}
+  }
+  function moveFolder(name,index){
+    const list=orderedNames(), from=list.indexOf(name);
+    if(from<0 || index<0 || index>=list.length || index===from)return;
+    list.splice(from,1);list.splice(index,0,name);order=list;
+    savePrefs(); renderBoardsList();
+    heading(name)?.querySelector('.folder-grip')?.focus({preventScroll:true});
+  }
+  async function pickPosition(name){
+    if(pending)return;
+    pending=button.disabled=true;
+    try{
+      const list=orderedNames(), index=list.indexOf(name);
+      const options=[{value:0,label:label('first')},...list.filter(n=>n!==name).map((n,i)=>({value:i+1,label:label('after',{name:n})}))];
+      const choice=selectDialog({title:label('order'),label:label('position'),options});
+      document.getElementById('selectControl').value=String(index);
+      const value=await choice;
+      if(value!==undefined)moveFolder(name,Number(value));
+    }finally{pending=button.disabled=false;}
+  }
+  function groupHeader(name,rows){
+    const head=document.createElement('li');head.className='folder-heading';head.dataset.folder=name;
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='folder-toggle';
+    const title=document.createElement('span');title.textContent=name||label('loose');
+    toggle.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#i-chevr-right"/></svg>';
+    toggle.append(title);head.append(toggle);
+    function show(){
+      const folded=collapsed.has(name);
+      toggle.setAttribute('aria-expanded',String(!folded));
+      for(const row of rows)row.hidden=folded;
+    }
+    function fold(){
+      if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);
+      savePrefs();show();
+    }
+    show();
+    if(!name){toggle.onclick=fold;return head;}
+    bindActivation(toggle,()=>renameFolder(name),fold);
+    toggle.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();renameFolder(name);}};
+    toggle.setAttribute('aria-keyshortcuts','F2');
+    const control=(cls,key,svg,fn)=>{
+      const b=document.createElement('button');b.type='button';b.className='btn icon '+cls;
+      b.title=label(key,{name});b.setAttribute('aria-label',b.title);
+      b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24">'+svg+'</svg>';
+      b.onclick=fn;head.append(b);return b;
+    };
+    control('folder-rename','edit','<use href="#i-edit"/>',()=>renameFolder(name));
+    const grip=control('folder-grip','moveFolder','<path fill="currentColor" d="M7 4h3v3H7zm7 0h3v3h-3zM7 10.5h3v3H7zm7 0h3v3h-3zM7 17h3v3H7zm7 0h3v3h-3z"/>',()=>pickPosition(name));
+    grip.setAttribute('aria-keyshortcuts','Alt+ArrowUp Alt+ArrowDown');
+    grip.onkeydown=e=>{
+      if(!pending && e.altKey && ['ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();moveFolder(name,orderedNames().indexOf(name)+(e.key==='ArrowUp'?-1:1));
+      }
+    };
+    return head;
   }
   function draw(){
     finish(); init();
     button.setAttribute('aria-pressed',String(enabled));
     container.classList.toggle('folder-view',enabled);
-    hint.hidden=!enabled;
+    hint.hidden=!enabled || hintDismissed;
     if(!enabled)return;
     const groups=new Map();
     for(const row of [...container.children]){
@@ -94,19 +201,26 @@ const boardFolders = (() => {
     }
     // Always retain a destination for removing the last board from a folder.
     if(!groups.has('')) groups.set('',[]);
-    const order=[...groups.keys()].filter(Boolean).sort((a,b)=>a.localeCompare(b)).concat('');
-    for(const name of order){
-      const head=document.createElement('li');head.className='folder-heading';head.dataset.folder=name;
-      head.textContent=name||label('loose');container.append(head,...groups.get(name));
+    for(const name of orderedNames().filter(n=>groups.has(n)).concat('')){
+      const rows=groups.get(name);
+      container.append(groupHeader(name,rows),...rows);
     }
+  }
+  // A folder grip reorders folders only; a board handle assigns boards only.
+  function dropTarget(x,y){
+    const el=document.elementFromPoint(x,y)?.closest('#boards .board-item,#boards .folder-heading');
+    if(!drag.folder || !el)return el;
+    return el.classList.contains('folder-heading')?el:heading(mapping[el.dataset.id]||'');
   }
   // Pointer capture on the handle leaves ordinary touch scrolling and
   // color/title activation untouched. Mouse users can drag the board title too.
   container.addEventListener('pointerdown',e=>{
     if(!enabled || pending || !e.isPrimary || e.button!==0) return;
-    const handle=e.target.closest(e.pointerType==='mouse'?'.folder-handle,.board-item .t':'.folder-handle');
-    const row=handle?.closest('.board-item');if(!row)return;
-    drag={row,handle,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+    const handle=e.target.closest(e.pointerType==='mouse'?'.folder-handle,.board-item .t,.folder-grip,.folder-toggle':'.folder-handle,.folder-grip');
+    const row=handle?.closest('.board-item,.folder-heading');if(!row)return;
+    const folder=row.dataset.folder;
+    if(folder==='')return;
+    drag={row,handle,folder,pointer:e.pointerId,x:e.clientX,y:e.clientY};
   });
   container.addEventListener('pointermove',e=>{
     if(!drag || drag.pointer!==e.pointerId)return;
@@ -120,16 +234,23 @@ const boardFolders = (() => {
       if(e.clientY<rect.top+36)nav.scrollTop-=15;
       else if(e.clientY>rect.bottom-36)nav.scrollTop+=15;
     }
-    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('#boards .board-item,#boards .folder-heading');
-    drag.target?.classList.remove('folder-target');
+    const target=dropTarget(e.clientX,e.clientY);
+    drag.target?.classList.remove('folder-target','folder-before','folder-after');
     drag.target=target!==drag.row ? target:null;
-    drag.target?.classList.add('folder-target');
+    if(drag.target){
+      const visible=headings();
+      drag.target.classList.add(drag.folder ? (drag.target.dataset.folder && visible.indexOf(drag.target)>visible.indexOf(drag.row)?'folder-after':'folder-before') : 'folder-target');
+    }
   });
   document.addEventListener('pointerup',e=>{
     if(!drag || drag.pointer!==e.pointerId)return;
-    const {row,active}=drag;
-    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('#boards .board-item,#boards .folder-heading');
-    finish();if(active && target && target!==row)assign(Number(row.dataset.id),target);
+    const {row,folder,active}=drag;
+    const target=dropTarget(e.clientX,e.clientY);
+    finish();if(!active || !target || target===row)return;
+    if(folder){
+      const list=orderedNames();
+      moveFolder(folder,target.dataset.folder ? list.indexOf(target.dataset.folder) : list.length-1);
+    }else assign(Number(row.dataset.id),target);
   });
   container.addEventListener('pointercancel',finish);
   container.addEventListener('lostpointercapture',e=>{if(e.target===drag?.handle)finish();});

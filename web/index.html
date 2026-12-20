@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/web/card-search.css?v=1">
   <script src="/web/card-search.js?v=1" defer></script>
   <script src="/web/card-refs.js?v=2" defer></script>
-  <link rel="stylesheet" href="/web/board-folders.css?v=1">
+  <link rel="stylesheet" href="/web/board-folders.css?v=2">
 </head>
 <body>
   <!-- Верхняя шапка приложения -->
@@ -85,7 +85,10 @@
           <svg aria-hidden="true"><use href="#i-plus"></use></svg>
         </button>
       </div>
-  <p id="folderHelp" class="muted" data-t="folders.help" hidden></p>
+  <div id="folderHelp" class="muted" hidden>
+    <span data-t="folders.help"></span>
+    <button type="button" id="dismissFolderHelp" class="btn icon" data-t-title="folders.dismiss" data-t-aria-label="folders.dismiss"><span aria-hidden="true">×</span></button>
+  </div>
   <p id="boardNotice" class="muted" role="status" hidden></p>
       <ul id="boards" class="boards"></ul>
     </aside>
@@ -564,7 +567,7 @@
   <script src="/web/calendar-popup.js?v=1" defer></script>
   <script src="/web/group-agents.js?v=1" defer></script>
   <script src="/web/markdown.js?v=1" defer></script>
-  <script src="/web/board-folders.js?v=1" defer></script>
+  <script src="/web/board-folders.js?v=2" defer></script>
   <script src="/web/app.js?v=39" defer></script>
 </body>
 </html>

@@ -17,6 +17,10 @@ create table if not exists personal_board_folders (
  primary key (user_id,board_id)
 );`
 
+func validFolderName(name string) bool {
+	return utf8.RuneCountInString(name) <= 80 && strings.IndexFunc(name, unicode.IsControl) < 0
+}
+
 func (a *api) boardFolders(w http.ResponseWriter, r *http.Request) {
 	u, err := a.currentUser(r)
 	if err != nil {
@@ -55,17 +59,24 @@ func (a *api) boardFolders(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		BoardIDs []int64 `json:"board_ids"`
 		Name     *string `json:"name"`
+		From     string  `json:"from"`
 	}
-	if readJSON(w, r, &p) != nil || p.Name == nil || len(p.BoardIDs) < 1 || len(p.BoardIDs) > 2 {
+	if readJSON(w, r, &p) != nil || p.Name == nil {
 		writeError(w, 400, "invalid folder")
 		return
 	}
 	name := strings.TrimSpace(*p.Name)
-	if utf8.RuneCountInString(name) > 80 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+	rename := r.Method == http.MethodPatch
+	if !validFolderName(name) || (rename && (name == "" || strings.TrimSpace(p.From) == "" || !validFolderName(p.From))) {
 		writeError(w, 400, "invalid folder name")
 		return
 	}
-	if p.BoardIDs[0] <= 0 || (len(p.BoardIDs) == 2 && (p.BoardIDs[1] <= 0 || p.BoardIDs[0] == p.BoardIDs[1])) {
+	if rename {
+		if len(p.BoardIDs) != 0 {
+			writeError(w, 400, "unexpected boards")
+			return
+		}
+	} else if len(p.BoardIDs) < 1 || len(p.BoardIDs) > 2 || p.BoardIDs[0] <= 0 || (len(p.BoardIDs) == 2 && (p.BoardIDs[1] <= 0 || p.BoardIDs[0] == p.BoardIDs[1])) {
 		writeError(w, 400, "invalid boards")
 		return
 	}
@@ -75,6 +86,40 @@ func (a *api) boardFolders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	// Serialize assignments and renames within this user's personal namespace.
+	// This keeps collision detection and moving every current member atomic.
+	if _, err := tx.ExecContext(ctx, `select id from users where id=$1 for no key update`, u.ID); err != nil {
+		fail(err)
+		return
+	}
+	if rename {
+		const visible = ` from personal_board_folders f join boards b on b.id=f.board_id
+			where f.user_id=$1 and f.name=$2 and ` + workspaceBoardACL
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `select exists(select 1`+visible+`)`, u.ID, name).Scan(&exists); err != nil {
+			fail(err)
+			return
+		}
+		if exists && name != p.From {
+			writeError(w, 409, "folder name already exists")
+			return
+		}
+		result, err := tx.ExecContext(ctx, `update personal_board_folders f set name=$3 from boards b
+			where f.user_id=$1 and f.name=$2 and b.id=f.board_id and `+workspaceBoardACL, u.ID, p.From, name)
+		if err != nil {
+			fail(err)
+			return
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			fail(err)
+			return
+		}
+		if count == 0 {
+			writeError(w, 404, "folder not found")
+			return
+		}
+	}
 	// Lock/update pairs consistently. Never partially place a pair of boards.
 	if len(p.BoardIDs) == 2 && p.BoardIDs[0] > p.BoardIDs[1] {
 		p.BoardIDs[0], p.BoardIDs[1] = p.BoardIDs[1], p.BoardIDs[0]
