@@ -140,16 +140,9 @@ func (a *api) writeReport(w http.ResponseWriter, r *http.Request, s boardScope, 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if all && q.Get("auto_done") == "1" {
-		p.overrides = make(map[int64]int64)
-		for _, v := range q["done_for"] {
-			board, list, _ := strings.Cut(v, ":")
-			id, err := strconv.ParseInt(board, 10, 64)
-			listID, listErr := strconv.ParseInt(list, 10, 64)
-			if err != nil || listErr != nil || id <= 0 || listID < 0 {
-				writeError(w, 400, "invalid completion preference")
-				return
-			}
-			p.overrides[id] = listID
+		if p.overrides, err = reportDonePreferences(q["done_for"]); err != nil {
+			writeError(w, 400, err.Error())
+			return
 		}
 	}
 	out, err := a.store.boardReport(ctx, s, p, all)
@@ -165,6 +158,20 @@ func (a *api) writeReport(w http.ResponseWriter, r *http.Request, s boardScope, 
 	writeJSON(w, 200, out)
 }
 
+func reportDonePreferences(raw []string) (map[int64]int64, error) {
+	out := make(map[int64]int64, len(raw))
+	for _, v := range raw {
+		board, list, _ := strings.Cut(v, ":")
+		id, err := strconv.ParseInt(board, 10, 64)
+		listID, listErr := strconv.ParseInt(list, 10, 64)
+		if err != nil || listErr != nil || id <= 0 || listID < 0 {
+			return nil, errors.New("invalid completion preference")
+		}
+		out[id] = listID
+	}
+	return out, nil
+}
+
 func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindow, all bool) (*boardReport, error) {
 	// Read current cards, selected columns and movements from a single snapshot.
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
@@ -172,11 +179,6 @@ func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindo
 		return nil, err
 	}
 	defer tx.Rollback()
-	rep := &boardReport{
-		From: p.from.Format(time.DateOnly), To: p.to.Format(time.DateOnly), TZ: p.loc.String(),
-		Cards: []reportCard{}, Lists: []List{}, DoneIDs: []int64{}, CreatedIDs: []int64{}, CompletedIDs: []int64{}, ReopenedIDs: []int64{},
-		byBoard: make(map[int64]*reportBoard),
-	}
 	// Resolve membership inside the same snapshot as tasks and events. Neither
 	// the sidebar's filters nor caller-supplied IDs define report visibility.
 	var boards []Board
@@ -185,7 +187,6 @@ func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindo
 		if err != nil {
 			return nil, err
 		}
-		rep.Boards = make([]reportBoard, len(boards))
 	} else {
 		ok, err := canAccessBoard(ctx, tx, scope.user.ID, scope.boardID)
 		if err != nil {
@@ -198,8 +199,27 @@ func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindo
 		if err != nil {
 			return nil, err
 		}
-		rep.Board = &b
 		boards = []Board{b}
+	}
+	rep, err := buildBoardReport(ctx, tx, boards, p, all)
+	if err != nil {
+		return nil, err
+	}
+	return rep, tx.Commit()
+}
+
+// Callers resolve their permitted boards in this same read snapshot. Neither
+// preference IDs nor other input can add a board to the report.
+func buildBoardReport(ctx context.Context, tx *sql.Tx, boards []Board, p reportWindow, all bool) (*boardReport, error) {
+	rep := &boardReport{
+		From: p.from.Format(time.DateOnly), To: p.to.Format(time.DateOnly), TZ: p.loc.String(),
+		Cards: []reportCard{}, Lists: []List{}, DoneIDs: []int64{}, CreatedIDs: []int64{}, CompletedIDs: []int64{}, ReopenedIDs: []int64{},
+		byBoard: make(map[int64]*reportBoard),
+	}
+	if all {
+		rep.Boards = make([]reportBoard, len(boards))
+	} else {
+		rep.Board = &boards[0]
 	}
 	for i, b := range boards {
 		rep.boardIDs = append(rep.boardIDs, b.ID)
@@ -243,18 +263,18 @@ func (s *Store) boardReport(ctx context.Context, scope boardScope, p reportWindo
 		date := d.Format(time.DateOnly)
 		rep.Daily = append(rep.Daily, reportDay{Date: date, reportCounts: counts(date, len(done) > 0)})
 	}
-	if err = rep.readCards(ctx, tx, p); err != nil {
+	if err := rep.readCards(ctx, tx, p); err != nil {
 		return nil, err
 	}
-	if err = rep.readArchivedCounts(ctx, tx, p); err != nil {
+	if err := rep.readArchivedCounts(ctx, tx, p); err != nil {
 		return nil, err
 	}
 	if rep.Summary.Moves != nil {
-		if err = rep.readChanges(ctx, tx, p, done); err != nil {
+		if err := rep.readChanges(ctx, tx, p, done); err != nil {
 			return nil, err
 		}
 	}
-	return rep, tx.Commit()
+	return rep, nil
 }
 
 func (rep *boardReport) readLists(ctx context.Context, tx *sql.Tx) error {
