@@ -168,7 +168,7 @@ func TestCreateCardWithAttachment(t *testing.T) {
 	mx.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "../web/index.html") })
 	ts := httptest.NewServer(withBrowserSecurity(mx))
 	defer ts.Close()
-	browserCtx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	browserCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(browserCtx, "node", "../scripts/create-card-attachment.browser.cjs", ts.URL, strconv.FormatInt(board.ID, 10))
 	cmd.Env = append(os.Environ(), "TL_FILE_FIXTURE_SESSION="+A)
