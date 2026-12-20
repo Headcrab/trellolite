@@ -116,6 +116,10 @@ func (c *agentCall) apply(body []byte) error {
 		return err
 	case "card.created", "card.updated":
 		return c.writeCard(body)
+	case "card.transferred":
+		return c.transfer(body)
+	case "card.archived", "card.restored":
+		return c.archiveChange(body)
 	case "card.moved":
 		return c.move(body)
 	case "card.parent_changed":

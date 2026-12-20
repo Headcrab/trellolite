@@ -11,6 +11,7 @@ import (
 
 func (a *api) routes(mux *http.ServeMux) {
 	a.agentRoutes(mux)
+	a.agentLifecycleRoutes(mux)
 	a.attachmentRoutes(mux)
 	for _, route := range []string{"GET /api/cards/{id}/review", "POST /api/cards/{id}/review"} {
 		mux.HandleFunc(route, a.withBoardAccess(cardResourceID, a.handleReview))

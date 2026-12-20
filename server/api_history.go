@@ -116,20 +116,38 @@ func (a *api) handleCardHistory(w http.ResponseWriter, r *http.Request, s boardS
 		a.archiveError(w, err)
 		return
 	}
-	var historySince, attributionSince time.Time
-	err = tx.QueryRowContext(ctx, "select history_since,attribution_since from analytics_epoch where singleton").Scan(&historySince, &attributionSince)
+	page, err := readHistoryPage(ctx, tx, h, s.id, before)
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err != nil {
 		a.archiveError(w, err)
 		return
+	}
+	writeJSON(w, 200, page)
+}
+
+type historyPage struct {
+	Events           []historyEntry `json:"events"`
+	HistorySince     time.Time      `json:"history_since"`
+	AttributionSince time.Time      `json:"attribution_since"`
+	HasMore          bool           `json:"has_more"`
+	Next             *int64         `json:"next_before,omitempty"`
+}
+
+func readHistoryPage(ctx context.Context, tx *sql.Tx, h *historyAccess, id, before int64) (historyPage, error) {
+	var historySince, attributionSince time.Time
+	err := tx.QueryRowContext(ctx, "select history_since,attribution_since from analytics_epoch where singleton").Scan(&historySince, &attributionSince)
+	if err != nil {
+		return historyPage{}, err
 	}
 	bids := make([]int64, 0, len(h.cache))
 	for b := range h.cache {
 		bids = append(bids, b)
 	}
-	rows, err := tx.QueryContext(ctx, historySQL+" where e.card_id=$1 and ($2::bigint=0 or e.id<$2) and e.board_id=any($3::bigint[]) order by e.id desc limit 101", s.id, before, bids)
+	rows, err := tx.QueryContext(ctx, historySQL+" where e.card_id=$1 and ($2::bigint=0 or e.id<$2) and e.board_id=any($3::bigint[]) order by e.id desc limit 101", id, before, bids)
 	if err != nil {
-		a.archiveError(w, err)
-		return
+		return historyPage{}, err
 	}
 	entries := []historyEntry{}
 	for rows.Next() {
@@ -146,12 +164,8 @@ func (a *api) handleCardHistory(w http.ResponseWriter, r *http.Request, s boardS
 		err = rows.Err()
 	}
 	rows.Close()
-	if err == nil {
-		err = tx.Commit()
-	}
 	if err != nil {
-		a.archiveError(w, err)
-		return
+		return historyPage{}, err
 	}
 	hasMore := len(entries) > 100
 	var next *int64
@@ -159,13 +173,7 @@ func (a *api) handleCardHistory(w http.ResponseWriter, r *http.Request, s boardS
 		entries = entries[:100]
 		next = &entries[len(entries)-1].ID
 	}
-	writeJSON(w, 200, struct {
-		Events           []historyEntry `json:"events"`
-		HistorySince     time.Time      `json:"history_since"`
-		AttributionSince time.Time      `json:"attribution_since"`
-		HasMore          bool           `json:"has_more"`
-		Next             *int64         `json:"next_before,omitempty"`
-	}{entries, historySince, attributionSince, hasMore, next})
+	return historyPage{Events: entries, HistorySince: historySince, AttributionSince: attributionSince, HasMore: hasMore, Next: next}, nil
 }
 
 func csvCell(s string) string {

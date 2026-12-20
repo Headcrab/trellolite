@@ -107,10 +107,11 @@ type agentCall struct {
 	ctx context.Context
 	tx  *sql.Tx
 	agentOp
-	key                 agentKey
-	id, boardID, listID int64
-	movedIndex          int
-	parentChanged       bool
+	key                        agentKey
+	id, boardID, listID        int64
+	movedIndex                 int
+	parentChanged              bool
+	transferDest, archiveCount int64
 }
 
 func (a *api) agentRoutes(mux *http.ServeMux) {
@@ -157,7 +158,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 		return noBearer
 	}
 	digest := sha256.Sum256([]byte(auth[1]))
-	if op.action != "search" && r.URL.RawQuery != "" {
+	if op.action != "search" && op.action != "card.history" && r.URL.RawQuery != "" {
 		return badInput
 	}
 	write := r.Method == "POST" || r.Method == "PATCH"
@@ -169,6 +170,8 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	}
 	if !write {
 		options = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	} else if op.kind == lifecycleResourceID {
+		options.Isolation = sql.LevelSerializable
 	}
 	tx, err := a.store.db.BeginTx(ctx, options)
 	if err != nil {
@@ -263,6 +266,9 @@ func (c *agentCall) authorize() error {
 // Resolve server-side relationships and intersect the key grant with today's
 // owner/group/project ACL. A board lock serializes writers using different keys.
 func (c *agentCall) scope(write bool) error {
+	if c.kind == lifecycleResourceID {
+		return c.lifecycleScope(write)
+	}
 	if c.kind == -1 {
 		return nil
 	}
@@ -321,6 +327,19 @@ func (c *agentCall) mutate(key string, body []byte) (any, bool, error) {
 		if err = c.authorize(); err != nil {
 			return nil, false, err
 		}
+		if c.action == "card.transferred" {
+			var p transferInput
+			if agentDecode(body, &p) != nil {
+				return nil, false, badInput
+			}
+			if p.Source != bid {
+				return nil, false, forbidden
+			}
+			if err := c.requireBoard(p.Target); err != nil {
+				return nil, false, err
+			}
+			c.transferDest = p.Target
+		}
 		if c.action == "comment.created" {
 			// Editing or revoking an owner-comment grant is effective
 			// even when its caller retries a previously accepted write.
@@ -373,6 +392,12 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 		// Existing web clients refetch and render the card tree on this event.
 		event.Type = "card.updated"
 		event.Payload = map[string]int64{"id": c.id}
+	case "card.transferred":
+		bus.Publish(Event{Type: "card.moved", Entity: "card", BoardID: c.boardID})
+		event = Event{Type: "card.moved", Entity: "card", BoardID: c.transferDest, Payload: map[string]int64{"id": c.id, "target_list_id": c.listID}}
+	case "card.archived", "card.restored":
+		bus.Publish(Event{Type: c.action, Entity: "card", BoardID: c.boardID, ListID: &c.listID, Payload: map[string]int64{"id": c.id, "count": c.archiveCount}})
+		event = Event{Type: "card.updated", Entity: "card", BoardID: c.boardID, Payload: map[string]int64{"id": c.id}}
 	case "comment.updated":
 		// can_edit is scoped to the calling key, never to other subscribers.
 		cm := out.(Comment)
