@@ -244,37 +244,7 @@ func (a *api) handleRestoreCard(w http.ResponseWriter, r *http.Request, s boardS
 		return
 	}
 	defer tx.Rollback()
-	var root, previous int64
-	err = tx.QueryRowContext(ctx, "select archive_root_id,archived_list_id from cards where id=$1 and archived_board_id=$2 for update", s.id, s.boardID).Scan(&root, &previous)
-	if err != nil {
-		a.archiveError(w, err)
-		return
-	}
-	lid := req.TargetListID
-	if lid == 0 {
-		lid = previous
-	}
-	var checked int64
-	err = tx.QueryRowContext(ctx, "select id from lists where id=$1 and board_id=$2 for share", lid, s.boardID).Scan(&checked)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = errRestoreList
-	}
-	if err != nil {
-		a.archiveError(w, err)
-		return
-	}
-	res, err := tx.ExecContext(ctx, `with grp as (
-        select id,archived_parent_id from cards where archived_board_id=$1 and archive_root_id=$2
-      ) update cards c set list_id=$3,
-        parent_card_id=case when exists(select 1 from grp p where p.id=g.archived_parent_id)
-            or exists(select 1 from cards p where p.id=g.archived_parent_id and p.list_id=$3) then g.archived_parent_id else null end,
-        archived_at=null,archived_board_id=null,archived_list_id=null,archived_list_title=null,
-        archived_parent_id=null,archive_root_id=null,archived_by=null
-      from grp g where c.id=g.id`, s.boardID, root, lid)
-	var count int64
-	if err == nil {
-		count, err = res.RowsAffected()
-	}
+	count, lid, err := restoreTree(ctx, tx, s.boardID, s.id, req.TargetListID)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -284,6 +254,39 @@ func (a *api) handleRestoreCard(w http.ResponseWriter, r *http.Request, s boardS
 	}
 	a.archiveEvent(s, "card.restored", count, lid)
 	writeJSON(w, 200, map[string]any{"ok": true, "count": count, "board_id": s.boardID, "list_id": lid})
+}
+
+func restoreTree(ctx context.Context, tx *sql.Tx, bid, id, target int64) (int64, int64, error) {
+	var root, previous int64
+	err := tx.QueryRowContext(ctx, "select archive_root_id,archived_list_id from cards where id=$1 and archived_board_id=$2 for update", id, bid).Scan(&root, &previous)
+	if err != nil {
+		return 0, 0, err
+	}
+	lid := target
+	if lid == 0 {
+		lid = previous
+	}
+	var checked int64
+	err = tx.QueryRowContext(ctx, "select id from lists where id=$1 and board_id=$2 for share", lid, bid).Scan(&checked)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = errRestoreList
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	res, err := tx.ExecContext(ctx, `with grp as (
+        select id,archived_parent_id from cards where archived_board_id=$1 and archive_root_id=$2
+      ) update cards c set list_id=$3,
+        parent_card_id=case when exists(select 1 from grp p where p.id=g.archived_parent_id)
+            or exists(select 1 from cards p where p.id=g.archived_parent_id and p.list_id=$3) then g.archived_parent_id else null end,
+        archived_at=null,archived_board_id=null,archived_list_id=null,archived_list_title=null,
+        archived_parent_id=null,archive_root_id=null,archived_by=null
+      from grp g where c.id=g.id`, bid, root, lid)
+	var count int64
+	if err == nil {
+		count, err = res.RowsAffected()
+	}
+	return count, lid, err
 }
 
 func (a *api) archiveEvent(s boardScope, kind string, n, lid int64) {
@@ -412,12 +415,23 @@ func (a *api) handleArchiveComments(w http.ResponseWriter, r *http.Request, s bo
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`,false as can_edit
-      from cards c join comments m on m.card_id=c.id left join users u on u.id=m.user_id
-      where c.id=$1 and c.archived_board_id=$2 order by m.id`, s.id, s.boardID)
+	out, err := readArchivedComments(ctx, tx, s.id, s.boardID)
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err != nil {
 		a.archiveError(w, err)
 		return
+	}
+	writeJSON(w, 200, out)
+}
+
+func readArchivedComments(ctx context.Context, tx *sql.Tx, id, bid int64) ([]Comment, error) {
+	rows, err := tx.QueryContext(ctx, `select `+commentBaseSQL+`coalesce(m.author_label,u.name,'')`+commentAuthorshipSQL+`,false as can_edit
+      from cards c join comments m on m.card_id=c.id left join users u on u.id=m.user_id
+      where c.id=$1 and c.archived_board_id=$2 order by m.id`, id, bid)
+	if err != nil {
+		return nil, err
 	}
 	out := []Comment{}
 	for rows.Next() {
@@ -431,12 +445,5 @@ func (a *api) handleArchiveComments(w http.ResponseWriter, r *http.Request, s bo
 		err = rows.Err()
 	}
 	rows.Close()
-	if err == nil {
-		err = tx.Commit()
-	}
-	if err != nil {
-		a.archiveError(w, err)
-		return
-	}
-	writeJSON(w, 200, out)
+	return out, err
 }

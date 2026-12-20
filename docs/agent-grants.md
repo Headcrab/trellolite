@@ -22,3 +22,6 @@ permissions, including changes in group or project membership. The separate
 assignment directory remains limited to profiles belonging to the board's
 eligible owner; a readable shared board does not make the profile assignable
 there.
+
+The [mobile sidebar API](agent-sidebar.md) uses the same bearer grant; it
+does not confer an owner session or authority to manage board membership.

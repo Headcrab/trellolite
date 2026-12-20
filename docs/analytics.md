@@ -1,8 +1,8 @@
 # Board reports and schedule
 
-Reports are for signed-in board participants. They use the same session and
-board access checks as the card editor. The manager endpoints do not accept
-agent tokens. An agent's board operations are included in the same report.
+Browser reports use the same session and board access checks as the card
+editor. Android and other bearer clients can read the same historical reports
+through the Agent API without a browser session.
 
 ## Card completion status
 
@@ -97,6 +97,25 @@ is true the selected start predates that marker. Days and windows entirely
 before it have `null` movement/completion counts. A partially covered day or
 period counts only recorded changes. Future dates contain no forecast.
 Changing the selected completion columns recalculates the report.
+
+## Agent API
+
+Use `GET /api/v1/boards/{id}/analytics` for one board and `GET /api/v1/analytics`
+for the accessible workspace. Send `Authorization: Bearer …` as a header.
+These endpoints are read-only; a key with read access does not need write
+permission to view its reports. The key's current grant **and** the issuer's
+current permissions apply to every included board. Board and completion
+preferences in the query never grant access. Browser cookies and bearer
+authentication are not interchangeable.
+
+The report format, planned date fields, coverage, counting and timezone rules
+are the same as above. In workspace mode, `auto_done=1` permits at most 200
+`done_for` overrides. Malformed query parameters return 400; analytical
+requests share a limit of 30 per minute per issuer (429 with Retry-After).
+The client can export daily rows and board totals to CSV from this response;
+do not turn `null` (unknown) or future dates into measured zeroes. To list each
+card's stage changes, use the separate card history rather than treating the
+plan or the current-card snapshot as an event log.
 
 ## Editing the plan
 

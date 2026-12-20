@@ -35,6 +35,8 @@ func agentColor(color *string) error {
 // After a successful mutation id identifies the resource returned by result().
 func (c *agentCall) apply(body []byte) error {
 	switch c.action {
+	case "sidebar.updated":
+		return c.updateSidebar(body)
 	case "card.review_requested":
 		var req struct{}
 		if err := agentDecode(body, &req); err != nil {
@@ -116,6 +118,10 @@ func (c *agentCall) apply(body []byte) error {
 		return err
 	case "card.created", "card.updated":
 		return c.writeCard(body)
+	case "card.transferred":
+		return c.transfer(body)
+	case "card.archived", "card.restored":
+		return c.archiveChange(body)
 	case "card.moved":
 		return c.move(body)
 	case "card.parent_changed":

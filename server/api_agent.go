@@ -107,10 +107,11 @@ type agentCall struct {
 	ctx context.Context
 	tx  *sql.Tx
 	agentOp
-	key                 agentKey
-	id, boardID, listID int64
-	movedIndex          int
-	parentChanged       bool
+	key                        agentKey
+	id, boardID, listID        int64
+	movedIndex                 int
+	parentChanged              bool
+	transferDest, archiveCount int64
 }
 
 func (a *api) agentRoutes(mux *http.ServeMux) {
@@ -120,7 +121,10 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	// Deliberate allowlist: no session, admin, destructive or public-share
 	// handlers can ever be reached through bearer authentication.
 	for route, op := range map[string]agentOp{
+		"GET /api/v1/card-search":          {agentWorkspaceCardSearch, -1, 200},
 		"GET /api/v1/card-refs/{code}":     {"card.ref", -1, 200},
+		"GET /api/v1/me/sidebar":           {"sidebar", -1, 200},
+		"POST /api/v1/me/sidebar":          {"sidebar.updated", -1, 200},
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
 		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},
@@ -144,6 +148,9 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"POST /api/v1/cards/{id}/comments": {"comment.created", cardResourceID, 201},
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			if op.action == agentWorkspaceCardSearch {
+				w.Header().Set("Cache-Control", "private, no-store")
+			}
 			if err := a.serveAgent(w, r, op); err != nil {
 				agentFailure(w, err)
 			}
@@ -151,33 +158,17 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	}
 }
 
-func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) error {
+func agentBearer(r *http.Request) ([32]byte, error) {
 	auth := strings.Fields(r.Header.Get("Authorization"))
 	if len(auth) != 2 || len(r.Header.Values("Authorization")) != 1 || !strings.EqualFold(auth[0], "Bearer") || !strings.HasPrefix(auth[1], "tla_") || len(auth[1]) != 47 {
-		return noBearer
+		return [32]byte{}, noBearer
 	}
-	digest := sha256.Sum256([]byte(auth[1]))
-	if op.action != "search" && r.URL.RawQuery != "" {
-		return badInput
-	}
-	write := r.Method == "POST" || r.Method == "PATCH"
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-	defer cancel()
-	options := &sql.TxOptions{}
-	if op.action == "card.review_requested" {
-		options.Isolation = sql.LevelSerializable
-	}
-	if !write {
-		options = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	}
-	tx, err := a.store.db.BeginTx(ctx, options)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	return sha256.Sum256([]byte(auth[1])), nil
+}
 
-	// Writers lock the key before looking up the receipt. A concurrent retry
-	// waits for the first commit; revocation takes the same lock.
+// Writers lock the key before looking up a receipt. A concurrent retry waits
+// for the first commit; key updates and revocation acquire the same lock.
+func loadAgentCredential(ctx context.Context, tx *sql.Tx, digest [32]byte, write bool) (agentKey, error) {
 	query := agentSelect + ` join users u on u.id=k.user_id
         where k.token_hash=$1 and k.revoked_at is null and (k.expires_at is null or k.expires_at>now()) and u.is_active and u.email_verified`
 	if write {
@@ -185,12 +176,56 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	}
 	k, err := scanAgent(tx.QueryRowContext(ctx, query, digest[:]))
 	if errors.Is(err, sql.ErrNoRows) {
-		return noBearer
+		return k, noBearer
 	}
+	return k, err
+}
+
+func (a *api) touchAgent(ctx context.Context, k agentKey) {
+	if k.LastUsedAt == nil || time.Since(*k.LastUsedAt) > time.Minute {
+		_, _ = a.store.db.ExecContext(ctx, "update agent_keys set last_used_at=now() where id=$1 and (last_used_at is null or last_used_at<now()-interval '1 minute')", k.ID)
+	}
+}
+
+func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) error {
+	digest, err := agentBearer(r)
 	if err != nil {
 		return err
 	}
-	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) {
+	if op.action != "search" && op.action != "card.history" && op.action != agentWorkspaceCardSearch && !isAgentAnalytics(op.action) && r.URL.RawQuery != "" {
+		return badInput
+	}
+	write := r.Method == "POST" || r.Method == "PATCH"
+	timeout := 12 * time.Second
+	if op.action == agentWorkspaceCardSearch {
+		timeout = 3 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	options := &sql.TxOptions{}
+	if op.action == "card.review_requested" || op.action == "sidebar.updated" {
+		options.Isolation = sql.LevelSerializable
+	}
+	if !write {
+		options = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	} else if op.kind == lifecycleResourceID {
+		options.Isolation = sql.LevelSerializable
+	}
+	tx, err := a.store.db.BeginTx(ctx, options)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	k, err := loadAgentCredential(ctx, tx, digest, write)
+	if err != nil {
+		return err
+	}
+	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) ||
+		(op.action == agentWorkspaceCardSearch && !a.allow(agentNumber(k.ownerID), "agent-workspace-search", 120, time.Minute)) {
+		return tooMany
+	}
+	if isAgentAnalytics(op.action) && !a.allow(agentNumber(k.ownerID), "agent-analytics", 30, time.Minute) {
 		return tooMany
 	}
 	c := agentCall{ctx: ctx, tx: tx, key: k, agentOp: op}
@@ -231,9 +266,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	} else if write {
 		c.publish(a.bus, out)
 	}
-	if k.LastUsedAt == nil || time.Since(*k.LastUsedAt) > time.Minute {
-		_, _ = a.store.db.ExecContext(ctx, "update agent_keys set last_used_at=now() where id=$1 and (last_used_at is null or last_used_at<now()-interval '1 minute')", k.ID)
-	}
+	a.touchAgent(ctx, k)
 	writeJSON(w, op.status, out)
 	return nil
 }
@@ -263,6 +296,9 @@ func (c *agentCall) authorize() error {
 // Resolve server-side relationships and intersect the key grant with today's
 // owner/group/project ACL. A board lock serializes writers using different keys.
 func (c *agentCall) scope(write bool) error {
+	if c.kind == lifecycleResourceID {
+		return c.lifecycleScope(write)
+	}
 	if c.kind == -1 {
 		return nil
 	}
@@ -321,6 +357,19 @@ func (c *agentCall) mutate(key string, body []byte) (any, bool, error) {
 		if err = c.authorize(); err != nil {
 			return nil, false, err
 		}
+		if c.action == "card.transferred" {
+			var p transferInput
+			if agentDecode(body, &p) != nil {
+				return nil, false, badInput
+			}
+			if p.Source != bid {
+				return nil, false, forbidden
+			}
+			if err := c.requireBoard(p.Target); err != nil {
+				return nil, false, err
+			}
+			c.transferDest = p.Target
+		}
 		if c.action == "comment.created" {
 			// Editing or revoking an owner-comment grant is effective
 			// even when its caller retries a previously accepted write.
@@ -358,6 +407,8 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	entity, _, _ := strings.Cut(c.action, ".")
 	event := Event{Type: c.action, Entity: entity, BoardID: c.boardID, Payload: out}
 	switch c.action {
+	case "sidebar.updated":
+		return // Private sidebar state must never be broadcast to board subscribers.
 	case "board.created":
 		return // new boards have no subscribers
 	case "list.moved":
@@ -373,6 +424,12 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 		// Existing web clients refetch and render the card tree on this event.
 		event.Type = "card.updated"
 		event.Payload = map[string]int64{"id": c.id}
+	case "card.transferred":
+		bus.Publish(Event{Type: "card.moved", Entity: "card", BoardID: c.boardID})
+		event = Event{Type: "card.moved", Entity: "card", BoardID: c.transferDest, Payload: map[string]int64{"id": c.id, "target_list_id": c.listID}}
+	case "card.archived", "card.restored":
+		bus.Publish(Event{Type: c.action, Entity: "card", BoardID: c.boardID, ListID: &c.listID, Payload: map[string]int64{"id": c.id, "count": c.archiveCount}})
+		event = Event{Type: "card.updated", Entity: "card", BoardID: c.boardID, Payload: map[string]int64{"id": c.id}}
 	case "comment.updated":
 		// can_edit is scoped to the calling key, never to other subscribers.
 		cm := out.(Comment)

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,34 @@ func TestReportDates(t *testing.T) {
 			t.Fatalf("accepted %s=%s", k, v)
 		}
 		q.Set(k, prev)
+	}
+}
+
+func TestAgentReportWindow(t *testing.T) {
+	const valid = "from=2024-01-01&to=2024-12-31&tz=Asia%2FAlmaty"
+	if _, err := agentReportWindow(valid, false); err != nil {
+		t.Fatal("leap year and IANA timezone must work")
+	}
+	for _, c := range []struct {
+		q   string
+		all bool
+	}{
+		{valid + "&from=2024-01-01", false},
+		{valid + "&board_id=1", true},
+		{valid + "&user_id=1", true},
+		{valid + "&auto_done=1", false},
+		{valid + "&done_for=1:2", true},
+		{valid + "&auto_done=1&done_for=1:-2", true},
+		{valid + "&auto_done=1&done_for=1:2" + strings.Repeat("&done_for=1:2", 200), true},
+		{valid + strings.Repeat("&done_list_id=1", 201), false},
+		{valid + "&done_list_id=%XX", true},
+		{"from=2024-01-01&to=2025-01-01", true},
+		{"from=2025-01-01&to=2025-01-01&tz=Local", true},
+		{"from=2025-01-01&to=2025-01-01&tz=not/a/zone", true},
+	} {
+		if _, err := agentReportWindow(c.q, c.all); err == nil {
+			t.Errorf("accepted invalid query: %s", c.q[:min(len(c.q), 160)])
+		}
 	}
 }
 
@@ -172,6 +201,20 @@ func TestManagerReports(t *testing.T) {
 		data, _ := json.Marshal(report)
 		t.Fatal(string(data))
 	}
+	var reportKey struct{ Token string }
+	call(key, "POST", "me/agents", fmt.Sprintf(`{"name":"report-only","write":false,"board_ids":[%d]}`, b.ID), 201, &reportKey)
+	call("", "GET", "v1/"+query, "", 401, nil)
+	call(key, "GET", "v1/"+query, "", 401, nil)
+	call(reportKey.Token, "GET", query, "", 401, nil)
+	var viaAgent boardReport
+	call(reportKey.Token, "GET", "v1/"+query, "", 200, &viaAgent)
+	// The same period, events and planned dates, through the actual bearer path.
+	// Only the timestamp at which the read snapshot started may differ.
+	viaAgent.Now = report.Now
+	if !reflect.DeepEqual(viaAgent, report) {
+		t.Fatal("session/bearer report parity broke")
+	}
+	call(reportKey.Token, "POST", "v1/"+query, "", 405, nil)
 	for _, c := range report.Cards {
 		if c.ID == card.ID && (c.Title != "План" || c.Assignee != "Алекс" || c.StartDate != "2025-02-02" || c.DueAt == nil ||
 			c.DueAt.UTC().Format(time.RFC3339) != "2025-02-01T19:02:03Z" || c.EnteredAt == nil) {
@@ -298,11 +341,71 @@ func TestManagerReports(t *testing.T) {
 	if r = read(path + override); *r.Summary.Completed != 2 || slices.Contains(r.CompletedIDs, active.ID) || !slices.Contains(r.CompletedIDs, grouped.ID) {
 		t.Fatalf("per-board selections not applied: %+v", r)
 	}
+	var allowed, allKey struct {
+		Token string
+		Agent agentKey
+	}
+	call(session, "POST", "me/agents", fmt.Sprintf(`{"name":"selected boards","board_ids":[%d,%d]}`, groupBoard.ID, projectBoard.ID), 201, &allowed)
+	call(session, "POST", "me/agents", `{"name":"all current boards","all_boards":true}`, 201, &allKey)
+	baseAgent := "v1/analytics?from=2025-02-01&to=2025-02-02&tz=Asia%2FAlmaty&auto_done=1"
+	readAgent := func(token, path string) boardReport {
+		t.Helper()
+		var r boardReport
+		call(token, "GET", path, "", 200, &r)
+		return r
+	}
+	call(allowed.Token, "GET", baseAgent+fmt.Sprintf("&board_id=%d", mine.ID), "", 400, nil)
+	call(allowed.Token, "GET", fmt.Sprintf("v1/boards/%d/analytics?from=2025-02-01&to=2025-02-02", mine.ID), "", 403, nil)
+	inside := fmt.Sprintf("v1/boards/%d/analytics?from=2025-02-01&to=2025-02-02&tz=Asia%%2FAlmaty&done_list_id=%d", projectBoard.ID, projectList.ID)
+	outside := fmt.Sprintf("v1/boards/%d/analytics?from=2025-02-01&to=2025-02-02", secret.ID)
+	call(allKey.Token, "GET", outside, "", 403, nil)
+	limited := readAgent(allowed.Token, baseAgent+fmt.Sprintf("&done_for=%d:%d&done_for=%d:%d&done_list_id=%d", mine.ID, ownDone.ID, groupBoard.ID, hiddenList.ID, hiddenList.ID))
+	if len(limited.Boards) != 2 || len(limited.Lists) != 2 || len(limited.Cards) != 1 || limited.Cards[0].ID != grouped.ID ||
+		limited.Summary.Created != 2 || limited.Summary.Completed == nil || *limited.Summary.Completed != 1 ||
+		limited.ArchivedCount != 1 || !slices.Equal(limited.DoneIDs, []int64{projectList.ID}) ||
+		!slices.Equal(limited.CompletedIDs, []int64{archived.ID}) || slices.Contains(limited.CreatedIDs, active.ID) ||
+		slices.Contains(limited.CreatedIDs, hidden.ID) || slices.Contains(limited.CreatedIDs, privateArchive.ID) {
+		t.Fatalf("key scope leaked or lost historical data: %+v", limited)
+	}
+	proj := readAgent(allowed.Token, inside)
+	if proj.Board == nil || proj.Board.ID != projectBoard.ID || len(proj.Cards) != 0 || proj.ArchivedCount != 1 ||
+		proj.Summary.Created != 1 || proj.Daily[0].Created != 0 || proj.Daily[1].Created != 1 || *proj.Daily[1].Completed != 1 {
+		t.Fatalf("local dates or archived activity lost: %+v", proj)
+	}
+	if before := readAgent(allowed.Token, strings.ReplaceAll(inside, "2025-02-", "2025-01-")); before.Summary.Moves != nil || before.Summary.Completed != nil || !before.PartialHistory {
+		t.Fatal("unknown history rendered as measured zero")
+	}
+	if full := readAgent(allKey.Token, baseAgent); len(full.Boards) != 3 || full.Summary.Created != 3 || full.ArchivedCount != 1 || *full.Summary.Reopened != 1 {
+		t.Fatal("all key scope misses permitted history")
+	}
 	check(s.RemoveUserFromGroup(ctx, group.ID, viewer.ID))
 	check(s.RemoveProjectMember(ctx, project.ID, viewer.ID))
 	if r = read(path + override); len(r.Boards) != 1 || r.Boards[0].ID != mine.ID || len(r.Cards) != 1 || r.Cards[0].ID != active.ID || r.ArchivedCount != 0 || r.Summary.Created != 1 || r.Summary.Completed != nil {
 		t.Fatalf("revocation leaked data: %+v", r)
 	}
+	call(allowed.Token, "GET", inside, "", 403, nil)
+	if out := readAgent(allowed.Token, baseAgent); out.Boards == nil || len(out.Boards)+len(out.Cards)+len(out.Lists)+out.ArchivedCount != 0 || out.Summary.Created != 0 {
+		t.Fatal("revoked memberships not reflected in the key report")
+	}
+	if out := readAgent(allKey.Token, baseAgent); len(out.Boards) != 1 || out.Boards[0].ID != mine.ID || out.ArchivedCount != 0 {
+		t.Fatal("all grant ignored current ACL")
+	}
+	runSQL("update agent_keys set revoked_at=now() where id=$1", allKey.Agent.ID)
+	call(allKey.Token, "GET", baseAgent, "", 401, nil)
+	for range 29 {
+		// Per-owner quota shared between keys, covering aggregates and drilldowns.
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/api/"+baseAgent, nil)
+		req.Header.Set("Authorization", "Bearer "+allowed.Token)
+		h.ServeHTTP(w, req)
+		if w.Code == 429 && w.Header().Get("Retry-After") == "60" {
+			break
+		}
+		if w.Code != 200 {
+			t.Fatalf("unexpected rate-limited report: %d", w.Code)
+		}
+	}
+	call(allowed.Token, "GET", baseAgent, "", 429, nil)
 
 }
 

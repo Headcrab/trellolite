@@ -10,6 +10,12 @@ import (
 
 func (c *agentCall) read(r *http.Request) (any, error) {
 	switch c.action {
+	case "card.archived_comments":
+		return c.archivedComments()
+	case "card.history":
+		return c.cardHistory(r.URL.RawQuery)
+	case "archive.view":
+		return c.archiveView()
 	case "card.ref":
 		return resolveCardRef(c.ctx, c.tx, r.PathValue("code"), c.key.ownerID, &c.key)
 	case "me", "boards":
@@ -44,8 +50,12 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 			}
 		}
 		return members, nil
+	case agentWorkspaceCardSearch:
+		return c.workspaceCardSearch(r.URL.RawQuery)
 	case "search":
 		return c.search(r.URL.RawQuery)
+	case agentBoardAnalytics, agentWorkspaceAnalytics:
+		return c.analytics(r.URL.RawQuery)
 	case "comments":
 		return c.comments(c.id, 0)
 	default:
@@ -55,6 +65,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 
 func (c *agentCall) result() (any, error) {
 	switch c.action {
+	case "sidebar", "sidebar.updated":
+		return c.sidebar()
 	case "review", "card.review_requested":
 		return reviewCard(c.ctx, c.tx, c.id, c.boardID, reviewCaller{key: &c.key}, false)
 	case "board.updated":
@@ -83,6 +95,8 @@ func (c *agentCall) result() (any, error) {
 			groups[card.ListID] = append(groups[card.ListID], card)
 		}
 		return map[string]any{"board": board, "lists": lists, "cards": groups}, nil
+	case "card.transferred", "card.archived", "card.restored":
+		return c.lifecycleResult()
 	case "list.created", "list.updated", "list.moved":
 		var l List
 		err := c.tx.QueryRowContext(c.ctx, `select id,board_id,title,coalesce(color,''),pos,created_at
