@@ -55,6 +55,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 
 func (c *agentCall) result() (any, error) {
 	switch c.action {
+	case "sidebar", "sidebar.updated":
+		return c.sidebar()
 	case "review", "card.review_requested":
 		return reviewCard(c.ctx, c.tx, c.id, c.boardID, reviewCaller{key: &c.key}, false)
 	case "board.updated":
