@@ -17,15 +17,22 @@ const workspaceBoardACL = `(b.created_by=$1
 		where p.id=b.project_id and (p.owner_user_id=$1 or pm.user_id is not null)))`
 
 type cardSuggestion struct {
-	Code     string `json:"code"`
-	Title    string `json:"title"`
-	Board    string `json:"board"`
-	Archived bool   `json:"archived,omitempty"`
-	Match    string `json:"match"`
-	Excerpt  string `json:"excerpt,omitempty"`
+	id, boardID, listID int64
+	Code                string `json:"code"`
+	Title               string `json:"title"`
+	Board               string `json:"board"`
+	Archived            bool   `json:"archived,omitempty"`
+	Match               string `json:"match"`
+	Excerpt             string `json:"excerpt,omitempty"`
 }
 
 func searchCards(ctx context.Context, db queryer, uid int64, term string) ([]cardSuggestion, error) {
+	return searchCardsInGrant(ctx, db, uid, term, 0, true)
+}
+
+// Reuses the human search ranking, but never ranks or excerpts a row outside
+// the current location and the caller's effective board set.
+func searchCardsInGrant(ctx context.Context, db queryer, uid int64, term string, agentID int64, all bool) ([]cardSuggestion, error) {
 	out := []cardSuggestion{}
 	if term == "" {
 		return out, nil
@@ -34,8 +41,10 @@ func searchCards(ctx context.Context, db queryer, uid int64, term string) ([]car
 	// board from history. All matches and excerpts share a single MVCC snapshot.
 	rows, err := db.QueryContext(ctx, `with visible as materialized (
 		select b.id,b.title from boards b where `+workspaceBoardACL+`
+		and ($5::boolean or exists (select 1 from agent_boards g where g.agent_id=$4 and g.board_id=b.id))
 	), hits as (
 		select c.code,c.title,b.title as board,c.archived_at is not null as archived,c.id,
+			b.id as bid,coalesce(l.id,0) as lid,
 			case when card_search_fold(c.code)=card_search_fold($3) then 0
 			when $3<>'' and strpos(card_search_fold(c.code),card_search_fold($3))>0 then 1
 			when strpos(card_search_fold(c.title),card_search_fold($2))>0 then 2
@@ -48,17 +57,17 @@ func searchCards(ctx context.Context, db queryer, uid int64, term string) ([]car
 			where cm.card_id=c.id and strpos(card_search_fold(cm.body),card_search_fold($2))>0
 			order by cm.id limit 1) m on true
 	)
-	select code,title,board,archived,case rank when 4 then 'comment' when 3 then 'description'
+	select id,bid,lid,code,title,board,archived,case rank when 4 then 'comment' when 3 then 'description'
 		when 2 then 'title' else 'code' end,coalesce(substr(case rank when 4 then body when 3 then description end,
 		greatest(1,strpos(card_search_fold(case rank when 4 then body when 3 then description end),card_search_fold($2))-28),120),'')
-	from hits where rank<5 order by rank,id desc limit 10`, uid, term, strings.TrimPrefix(term, "#"))
+	from hits where rank<5 order by rank,id desc limit 10`, uid, term, strings.TrimPrefix(term, "#"), agentID, all)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v cardSuggestion
-		if err := rows.Scan(&v.Code, &v.Title, &v.Board, &v.Archived, &v.Match, &v.Excerpt); err != nil {
+		if err := rows.Scan(&v.id, &v.boardID, &v.listID, &v.Code, &v.Title, &v.Board, &v.Archived, &v.Match, &v.Excerpt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

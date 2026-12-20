@@ -120,6 +120,7 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	// Deliberate allowlist: no session, admin, destructive or public-share
 	// handlers can ever be reached through bearer authentication.
 	for route, op := range map[string]agentOp{
+		"GET /api/v1/card-search":          {agentWorkspaceCardSearch, -1, 200},
 		"GET /api/v1/card-refs/{code}":     {"card.ref", -1, 200},
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
@@ -144,6 +145,9 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 		"POST /api/v1/cards/{id}/comments": {"comment.created", cardResourceID, 201},
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			if op.action == agentWorkspaceCardSearch {
+				w.Header().Set("Cache-Control", "private, no-store")
+			}
 			if err := a.serveAgent(w, r, op); err != nil {
 				agentFailure(w, err)
 			}
@@ -157,11 +161,15 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 		return noBearer
 	}
 	digest := sha256.Sum256([]byte(auth[1]))
-	if op.action != "search" && r.URL.RawQuery != "" {
+	if op.action != "search" && op.action != agentWorkspaceCardSearch && r.URL.RawQuery != "" {
 		return badInput
 	}
 	write := r.Method == "POST" || r.Method == "PATCH"
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	timeout := 12 * time.Second
+	if op.action == agentWorkspaceCardSearch {
+		timeout = 3 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	options := &sql.TxOptions{}
 	if op.action == "card.review_requested" {
@@ -190,7 +198,8 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	if err != nil {
 		return err
 	}
-	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) {
+	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) ||
+		(op.action == agentWorkspaceCardSearch && !a.allow(agentNumber(k.ownerID), "agent-workspace-search", 120, time.Minute)) {
 		return tooMany
 	}
 	c := agentCall{ctx: ctx, tx: tx, key: k, agentOp: op}
