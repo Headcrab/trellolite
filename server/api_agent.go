@@ -157,7 +157,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 		return noBearer
 	}
 	digest := sha256.Sum256([]byte(auth[1]))
-	if op.action != "search" && r.URL.RawQuery != "" {
+	if op.action != "search" && !isAgentAnalytics(op.action) && r.URL.RawQuery != "" {
 		return badInput
 	}
 	write := r.Method == "POST" || r.Method == "PATCH"
@@ -191,6 +191,9 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 		return err
 	}
 	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) {
+		return tooMany
+	}
+	if isAgentAnalytics(op.action) && !a.allow(agentNumber(k.ownerID), "agent-analytics", 30, time.Minute) {
 		return tooMany
 	}
 	c := agentCall{ctx: ctx, tx: tx, key: k, agentOp: op}

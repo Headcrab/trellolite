@@ -46,6 +46,8 @@ func (c *agentCall) read(r *http.Request) (any, error) {
 		return members, nil
 	case "search":
 		return c.search(r.URL.RawQuery)
+	case agentBoardAnalytics, agentWorkspaceAnalytics:
+		return c.analytics(r.URL.RawQuery)
 	case "comments":
 		return c.comments(c.id, 0)
 	default:
