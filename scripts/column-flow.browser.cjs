@@ -17,6 +17,8 @@ async function run(browser,w,h,lang,touch,glass){
   try{
     await page.addInitScript(on=>{localStorage.setItem('sidebarCollapsed','true');localStorage.setItem('trellolite.material',on?'glass':'classic');},glass);
     await post('auth/login',{email:lang+w+'@example.invalid',password:process.env.TL_FIXTURE_PASSWORD});
+    const me=await req('GET','auth/me');
+    await page.addInitScript(id=>localStorage.setItem('trellolite.card-grouping.v1:'+id,'on'),me.user.id);
     const board=await post('boards',{title:'Column flows '+w});
     const lists=[];
     for(const title of ['Long','Empty','Another long']) lists.push(await post('boards/'+board.id+'/lists',{title}));

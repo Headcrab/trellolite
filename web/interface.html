@@ -7,7 +7,8 @@
   <title data-t="settings.interface_section">Интерфейс</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=3"></script>
-  <script src="/web/settings.js?v=3"></script>
+  <script src="/web/card-grouping.js?v=1"></script>
+  <script src="/web/settings.js?v=4"></script>
   <link rel="stylesheet" href="/web/styles.css?v=26">
   <link rel="stylesheet" href="/web/settings.css?v=5">
   <link rel="stylesheet" href="/web/material.css?v=3">
@@ -61,6 +62,15 @@
             <option value="en" data-t-option="settings.language.en">English</option>
           </select>
           <small id="languageError" role="alert" hidden></small>
+        </div>
+
+        <div class="field">
+          <div class="material-toggle">
+            <label for="cardGrouping" data-t="settings.grouping.title">Группировка карточек</label>
+            <input id="cardGrouping" type="checkbox" role="switch" aria-describedby="cardGroupingHint">
+          </div>
+          <small id="cardGroupingHint" data-t="settings.grouping.hint">Показывать вложенные карточки и разрешить группировку перетаскиванием. При выключении связи сохраняются. Настройка действует для вашего аккаунта в этом браузере.</small>
+          <small id="cardGroupingError" role="alert" hidden data-t="settings.grouping.error">Не удалось сохранить настройку в этом браузере.</small>
         </div>
 
         <section class="appearance-card-title" aria-labelledby="cardTitleHeading" aria-describedby="cardTitleStyleHint">

@@ -559,6 +559,7 @@
   "settings": {
     "interface_section": "Interface",
     "interface": "Interface preferences",
+    "grouping": {"title": "Card grouping", "hint": "Show nested cards and allow grouping by dragging. Turning this off keeps existing relationships. This setting applies to your account in this browser.", "error": "Could not save the setting in this browser."},
     "card_title": {"title": "Card title style", "hint": "Size and font are saved in this browser.", "size": "Size", "font": "Font", "system_font": "System default"},
     "material": {"title": "Liquid Glass", "hint": "Glass panels and soft highlights. Turn off to go back to the standard look. This setting applies in this browser.", "unsaved": "The browser could not save this setting. The new look lasts until you reload."},
     "title": "Settings",
