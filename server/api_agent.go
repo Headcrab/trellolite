@@ -121,6 +121,8 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	// handlers can ever be reached through bearer authentication.
 	for route, op := range map[string]agentOp{
 		"GET /api/v1/card-refs/{code}":     {"card.ref", -1, 200},
+		"GET /api/v1/me/sidebar":           {"sidebar", -1, 200},
+		"POST /api/v1/me/sidebar":          {"sidebar.updated", -1, 200},
 		"GET /api/v1/me":                   {"me", -1, 200},
 		"GET /api/v1/boards":               {"boards", -1, 200},
 		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},
@@ -164,7 +166,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	options := &sql.TxOptions{}
-	if op.action == "card.review_requested" {
+	if op.action == "card.review_requested" || op.action == "sidebar.updated" {
 		options.Isolation = sql.LevelSerializable
 	}
 	if !write {
@@ -358,6 +360,8 @@ func (c *agentCall) publish(bus *EventBus, out any) {
 	entity, _, _ := strings.Cut(c.action, ".")
 	event := Event{Type: c.action, Entity: entity, BoardID: c.boardID, Payload: out}
 	switch c.action {
+	case "sidebar.updated":
+		return // Private sidebar state must never be broadcast to board subscribers.
 	case "board.created":
 		return // new boards have no subscribers
 	case "list.moved":
