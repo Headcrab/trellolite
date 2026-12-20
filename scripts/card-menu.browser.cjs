@@ -16,6 +16,7 @@ async function run(browser, width, height, lang, glass, touch){
   page.on('pageerror', err=>errors.push(err.message));
   await page.addInitScript(on=>{
     localStorage.setItem('trellolite.material',on?'glass':'classic');
+    localStorage.setItem('trellolite.card-grouping.v1:2','on');
     localStorage.setItem('theme',on?'dark':'light');
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async val=>{window.copied=val;}}});
   },glass);

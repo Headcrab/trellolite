@@ -80,7 +80,7 @@ async function fetchJSON(url, opts={}){
   try { return JSON.parse(text); } catch { return null; }
 }
 
-const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, user: null, searchQuery: '', duplicationInProgress: false };
+const state = { boards: [], currentBoardId: null, boardMembers: new Map(), lists: [], cards: new Map(), currentCard: null, groupCards: false, user: null, searchQuery: '', duplicationInProgress: false };
 const DND_MIME = 'application/x-trellolite';
 const el = (id) => document.getElementById(id);
 const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lists'),
@@ -251,6 +251,11 @@ function restoreBoardView(requested){
 async function init(){
   function applyPreferences(){
     setTheme(getPreferredTheme());
+    const groupCards = cardGrouping.enabled(state.user?.id);
+    if (state.groupCards !== groupCards) {
+      state.groupCards = groupCards;
+      for (const list of state.lists) redrawCardList(list.id);
+    }
     try{
       for(const pref of ['size','font']){
         document.documentElement.style.setProperty('--card-title-' + pref, localStorage.getItem('pref_card_title_' + pref) || '');
@@ -328,6 +333,7 @@ async function init(){
   try {
     const me = await api.me();
     state.user = me && me.user ? me.user : null;
+    state.groupCards = cardGrouping.enabled(state.user?.id);
     if (!state.user) { location.href = '/web/login.html'; return; }
     // Apply per-user language preference if provided by server
     try{
@@ -1934,15 +1940,15 @@ function setCardCollapsed(id, val){
 function renderCard(c){
   const el = document.createElement('article');
   el.className = 'card'; el.draggable = true; el.dataset.id = c.id;
-  const collapsed = isCardCollapsed(c.id);
+  const collapsed = state.groupCards && isCardCollapsed(c.id);
   el.innerHTML = `
     <button type="button" class="card-dot color-trigger" aria-haspopup="dialog" data-t-aria-label="app.ctx.card_color"></button>
     <button type="button" class="title" title="${escapeHTML(c.title)}"><span>${escapeHTML(c.title)}</span></button>
-    <button type="button" class="btn icon btn-collapse" data-t-title="app.card.toggle_children" data-t-aria-label="app.card.toggle_children" aria-expanded="${!collapsed}">${collapsed?'▸':'▾'}</button>
+    ${state.groupCards ? `<button type="button" class="btn icon btn-collapse" data-t-title="app.card.toggle_children" data-t-aria-label="app.card.toggle_children" aria-expanded="${!collapsed}">${collapsed?'▸':'▾'}</button>` : ''}
     <button type="button" class="btn icon btn-card-menu" aria-haspopup="menu" aria-expanded="false" data-t-aria-label="app.ctx.card_menu">
       <svg aria-hidden="true"><use href="#i-more"></use></svg>
     </button>
-    <div class="children" data-parent-id="${c.id}"></div>`;
+    ${state.groupCards ? `<div class="children" data-parent-id="${c.id}"></div>` : ''}`;
   i18n.apply(el);
   const code = cardRefs.normalize(c.code);
   if(code) el.querySelector('.btn-card-menu').before(cardRefs.button(code));
@@ -2176,7 +2182,7 @@ function renderTaskMeta(card, c){
     }
     row.append(badge);
   }
-  card.querySelector('.children').before(row);
+  card.insertBefore(row, card.querySelector('.children'));
 }
 
 function updateAssigneeTrigger(select){
@@ -3006,7 +3012,7 @@ function ensureCardDnDInitialized(){
     const listId = Number(list.dataset.id);
     const sorted = listSortMode(listId);
     const card = node.closest('.card');
-    if(card && !active?.card.contains(card)){
+    if(state.groupCards && card && !active?.card.contains(card)){
       const box = card.getBoundingClientRect();
       if(y >= box.top + box.height/3 && y <= box.bottom - box.height/3){
         return {listId, parentId: Number(card.dataset.id), beforeId: 0, nest: card};
@@ -3089,7 +3095,7 @@ function ensureCardDnDInitialized(){
     if(!id || !target || target.parentId === id){ finish(); return; }
     const source = findCardInState(id);
     if(listSortMode(target.listId) && source?.listId === target.listId &&
-       (source.card.parent_id || 0) === target.parentId){ finish(); return; }
+       (!state.groupCards || (source.card.parent_id || 0) === target.parentId)){ finish(); return; }
     const local = !!active;
     active?.card.remove();
     finish(false);
@@ -3294,11 +3300,14 @@ async function moveDroppedCard(cardId, listId, parentId, beforeId){
   const boardId = state.currentBoardId;
   const source = findCardInState(cardId); // absent for a drop from another board
   const parent = source?.card.parent_id || 0;
+  // Flat reordering changes position only. Never detach a child from a hidden
+  // parent. A cross-column move still uses the server's normal subtree rules.
+  if (!state.groupCards) parentId = source?.listId === listId ? parent : 0;
   const next = source?.arr[source.index + 1]?.id;
   pendingCardMoves.set(cardId, boardId);
   ++boardRequest; // invalidate even reads started before the drop
   try {
-    if(parentId) setCardCollapsed(parentId, false);
+    if(state.groupCards && parentId) setCardCollapsed(parentId, false);
     const index = applyLocalCardMove(cardId, listId, parentId, beforeId);
     // Moving across lists already detaches the root in one transaction.
     if(parent !== parentId && (parentId || source?.listId === listId)){
@@ -3349,6 +3358,11 @@ function renderListCardsTree(container, listId){
     button.setAttribute('aria-label',caption);
   }
   const offset = container.scrollTop;
+  if (!state.groupCards) {
+    container.replaceChildren(...items.map(renderCard));
+    if (offset) container.scrollTop = offset;
+    return;
+  }
   // Build children map by parent_id keeping original order
   const byParent = new Map();
   for(const c of items){

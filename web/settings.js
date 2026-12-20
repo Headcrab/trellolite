@@ -110,6 +110,17 @@
         $('btnTheme').addEventListener('click', () => {
           saveTheme(theme.options[(theme.selectedIndex + 1) % theme.length].value);
         });
+        const grouping = $('cardGrouping');
+        if (grouping) {
+          const syncGrouping = () => { grouping.checked = cardGrouping.enabled(user.id); };
+          syncGrouping();
+          addEventListener('storage', syncGrouping);
+          grouping.addEventListener('change', () => {
+            const saved = cardGrouping.save(user.id, grouping.checked);
+            $('cardGroupingError').hidden = saved;
+            if (!saved) syncGrouping();
+          });
+        }
         setupCardTitleStyle();
       }
       const admin = $('btnAdmin');

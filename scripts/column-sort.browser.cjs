@@ -3,6 +3,7 @@ const {chromium}=require('playwright'), assert=require('node:assert/strict'), pa
 async function run(browser, {width,lang,touch}){
   const page=await browser.newPage({baseURL:'https://fixture.invalid',viewport:{width,height:800},locale:lang,hasTouch:touch,isMobile:touch});
   page.setDefaultTimeout(4000);
+  await page.addInitScript(()=>{for(const id of [2,9])localStorage.setItem('trellolite.card-grouping.v1:'+id,'on');});
   let user=2;const writes=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
   const boards=[1,2].map(id=>({id,title:'Board '+id,created_by:2}));
   const lists=[3,4].map(id=>({id,title:'Column '+id}));
