@@ -1,4 +1,4 @@
-FROM golang:1.25-alpine AS build
+FROM golang:1.28rc1-alpine3.25 AS build
 WORKDIR /src
 # Copy module manifests first to leverage cache
 COPY go.mod go.sum ./
