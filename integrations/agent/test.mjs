@@ -47,7 +47,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   t.after(mcp.close);
   await mcp.start();
   const { tools } = await mcp.request('tools/list');
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 19);
   for (const { inputSchema, annotations } of tools) {
     assert.equal(inputSchema.additionalProperties, false);
     assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
@@ -141,6 +141,21 @@ test('MCP/CLI: board, list and card colors keep exact payloads and strict valida
 
   await mcp.call('update_list', { list_id: 2, title: 'Column', color: '#f59e0b', request_id: 'color-and-title' });
   assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/lists/2', 'color-and-title', { title: 'Column', color: '#f59e0b' }]);
+  const update = (p, request_id = 'rename-board') => mcp.call('update_board', { board_id: 1, request_id, ...p });
+  const boardSchema = openapi.components.schemas.BoardChanges;
+  assert.equal(openapi.paths['/boards/{id}'].patch.requestBody.content['application/json'].schema.$ref, '#/components/schemas/BoardChanges');
+  assert.equal(boardSchema.minProperties, 1);
+  assert.equal(boardSchema.additionalProperties, false);
+  assert.equal(tools.find(t => t.name === 'update_board').inputSchema.properties.title.maxLength, boardSchema.properties.title.maxLength);
+  const beforeInvalid = seen.length;
+  for (const bad of [{}, { title: '   ' }, { title: 42 }, { title: 'я'.repeat(201) }, { title: null, color: '' }]) {
+    await assert.rejects(update(bad), /invalid_arguments/);
+  }
+  assert.equal(seen.length, beforeInvalid);
+  await update({ title: 'Проект' });
+  assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/boards/1', 'rename-board', { title: 'Проект' }]);
+  await update({ title: 'Project', color: '#3b82f6' }, 'update-board');
+  assert.deepEqual(seen.at(-1), ['PATCH', '/api/v1/boards/1', 'update-board', { title: 'Project', color: '#3b82f6' }]);
   const cli = await run(env, script, ['--call', 'set_board_color'], JSON.stringify({ board_id: 1, color: '', request_id: 'clear-board-color' }));
   assert.equal(cli.exit, 0);
   assert.deepEqual(JSON.parse(cli.stdout), { id: 1 });

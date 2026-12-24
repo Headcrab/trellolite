@@ -261,7 +261,7 @@
     "actions": {
       "key_grant_updated": "права ключа изменены владельцем",
       "board_created": "создание доски",
-      "board_updated": "изменение цвета доски",
+      "board_updated": "изменение доски",
       "list_created": "создание списка",
       "list_updated": "изменение списка",
       "card_created": "создание карточки",

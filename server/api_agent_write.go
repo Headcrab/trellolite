@@ -73,12 +73,18 @@ func (c *agentCall) apply(body []byte) error {
 		return nil
 	case "board.updated":
 		var req struct {
+			Title *string `json:"title"`
 			Color *string `json:"color"`
 		}
-		if agentDecode(body, &req) != nil || req.Color == nil || agentColor(req.Color) != nil {
+		if agentDecode(body, &req) != nil || (req.Title == nil && req.Color == nil) ||
+			(req.Title != nil && !agentText(*req.Title, 200)) || agentColor(req.Color) != nil {
 			return badInput
 		}
-		_, err := c.tx.ExecContext(c.ctx, "update boards set color=$1 where id=$2 and created_by=$3", req.Color, c.boardID, c.key.ownerID)
+		if req.Title != nil {
+			*req.Title = strings.TrimSpace(*req.Title)
+		}
+		_, err := c.tx.ExecContext(c.ctx, `update boards set title=coalesce($1,title),color=coalesce($2,color)
+            where id=$3 and created_by=$4`, req.Title, req.Color, c.boardID, c.key.ownerID)
 		return err
 	case "list.created":
 		var req struct {

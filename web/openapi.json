@@ -86,9 +86,9 @@
       },
       "patch": {
         "operationId": "setBoardColor",
-        "summary": "Change the color of a board owned by the key issuer.",
+        "summary": "Change the title, color, or both on a board owned by the key issuer. Omitted fields are unchanged.",
         "parameters": [{"$ref":"#/components/parameters/resourceId"},{"$ref":"#/components/parameters/idempotencyKey"}],
-        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/BoardColorChange"}}}},
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/BoardChanges"}}}},
         "responses": {
           "200": {
             "description": "Updated board",
@@ -543,11 +543,14 @@
         "description": "RGB hex color (#RRGGBB), stored lowercase. An empty string resets to the default. Omit the field to leave the color unchanged where optional.",
         "example": "#3b82f6"
       },
-      "BoardColorChange": {
+      "BoardChanges": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {"color":{"$ref":"#/components/schemas/WriteColor"}},
-        "required": ["color"]
+        "properties": {
+          "title":{"type":"string","minLength":1,"maxLength":200,"pattern":"\\S","description":"Whitespace is trimmed; a blank title is rejected."},
+          "color":{"$ref":"#/components/schemas/WriteColor"}
+        },
+        "minProperties": 1
       },
       "ListChanges": {
         "type": "object",

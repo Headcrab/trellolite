@@ -44,6 +44,8 @@ Use IDs returned by TrelloLite. Retrying a write uses the **same** request ID an
 
 To change colors on existing items, use `set_board_color`, `update_list` or `update_card` with `color: "#3b82f6"` (RGB hex) or `color: ""` to reset. The key needs write access to the board; changing the board color also requires the key issuer to own it. See [color examples](integrations/agent/README.md#5-изменить-цвет).
 
+Rename an existing board using `update_board` with `board_id`, `title` and `request_id`. Only a write-enabled key whose issuer owns the board can rename it; omitted fields and existing card codes are preserved.
+
 ## People and agent assignments
 
 In **Agent access → Agent profiles**, add a name and a notification email, then link one or more active keys. On the owner's own boards, an agent is selectable when a linked key covers the board. When rotating a key, link its replacement to the same profile. The profile ID and assignments survive rotation; removing all keys stops new assignments. The board directory exposes names and IDs, not agent mailboxes or key details.

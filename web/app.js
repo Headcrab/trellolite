@@ -1762,6 +1762,10 @@ async function refreshBoards(preferredBoard){
   }
   state.boards = Array.isArray(data) ? data : (data && Array.isArray(data.boards) ? data.boards : []);
   renderBoardsList();
+  // The board-list SSE refresh does not reload the selected board's cards.
+  // Sync its heading too when an agent or another client renames it.
+  const active = state.boards.find(board => board.id === state.currentBoardId);
+  if(active) els.boardTitle.title = els.boardTitle.textContent = active.title;
   // Ensure selection exists
   const ids = new Set((state.boards||[]).map(b=>b.id));
   if(!state.currentBoardId || !ids.has(state.currentBoardId)){

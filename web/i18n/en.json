@@ -261,7 +261,7 @@
     "actions": {
       "key_grant_updated": "key permissions changed by the owner",
       "board_created": "created board",
-      "board_updated": "changed board color",
+      "board_updated": "updated board",
       "list_created": "created list",
       "list_updated": "updated list",
       "card_created": "created card",

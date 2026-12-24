@@ -174,7 +174,24 @@ func TestAgentColors(t *testing.T) {
 	patch(writer.Token, "v1/boards/"+agentNumber(other.ID), "foreign-board", color, 403, nil)
 	patch(writer.Token, "v1/lists/"+agentNumber(outside.ID), "foreign-list", color, 403, nil)
 	patch(writer.Token, "v1/cards/"+agentNumber(outsideCard.ID), "foreign-card", color, 403, nil)
-	patch(writer.Token, boardURL, "not-a-rename", `{"title":"Not allowed","color":"#123abc"}`, 400, nil)
+	// Renaming uses the same scoped owner grant as recoloring.
+	ownOutside, err := s.CreateBoard(ctx, owner, "Not granted")
+	must(err)
+	rename := `{"title":"  Рабочий проект  "}`
+	patch(writer.Token, "v1/boards/"+agentNumber(ownOutside.ID), "not-granted", rename, 403, nil)
+	patch(member.Token, boardURL, "member-rename", rename, 403, nil)
+	patch(reader.Token, boardURL, "reader-rename", rename, 403, nil)
+	patch(stranger.Token, boardURL, "stranger-rename", rename, 403, nil)
+	patch(ownerSession, boardURL, "cookie-rename", rename, 401, nil)
+	patch(writer.Token, boardURL, "", rename, 400, nil)
+	for _, invalid := range []string{
+		`{"title":" "}`, `{"title":""}`, `{"title":7}`, `{"title":null,"color":"#123abc"}`,
+		`{"title":"Valid","color":null}`, `{"title":"Valid","color":"bad"}`,
+		`{"title":"Valid","unknown":1}`, `{"title":"one\u0000two"}`,
+		fmt.Sprintf(`{"title":%q}`, strings.Repeat("я", 201)),
+	} {
+		patch(writer.Token, boardURL, "invalid-rename", invalid, 400, nil)
+	}
 	call(writer.Token, "POST", listURL+"/cards", "color-on-create", `{"title":"new","color":"#123abc"}`, 400, nil)
 	noEvent()
 
@@ -190,6 +207,37 @@ func TestAgentColors(t *testing.T) {
 		t.Fatal("different request reused idempotency key")
 	}
 	noEvent()
+
+	// A title-only change must preserve color and board identity.
+	// Exercise the agent's public HTTP entry point over loopback, not a store helper.
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, ts.URL+"/api/"+boardURL, strings.NewReader(rename))
+	must(err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+writer.Token)
+	req.Header.Set("Idempotency-Key", "board-rename")
+	resp, err := ts.Client().Do(req)
+	must(err)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("title-only board PATCH: got HTTP %d, want 200", resp.StatusCode)
+	}
+	must(json.NewDecoder(resp.Body).Decode(&b))
+	if b.ID != board.ID || b.Title != "Рабочий проект" || b.Color != "#faa018" {
+		t.Fatalf("unexpected renamed board: %+v", b)
+	}
+	event("board.updated", board.ID)
+	if r := patch(writer.Token, boardURL, "board-rename", rename, 200, &b); r.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatal("board rename replay not identified")
+	}
+	patch(writer.Token, boardURL, "board-rename", `{"title":"Different"}`, 409, nil)
+	noEvent()
+	patch(writer.Token, boardURL, "board-combined", `{"title":"Project","color":"#Aa5511"}`, 200, &b)
+	if b.Title != "Project" || b.Color != "#aa5511" {
+		t.Fatalf("unexpected combined board update: %+v", b)
+	}
+	event("board.updated", board.ID)
 
 	var l List
 	patch(member.Token, listURL, "list-color", color, 200, &l)
@@ -217,7 +265,7 @@ func TestAgentColors(t *testing.T) {
 		Cards map[int64][]Card
 	}
 	call(reader.Token, "GET", boardURL, "", "", 200, &snapshot)
-	if snapshot.Board.Color != "#faa018" || snapshot.Lists[0].Color != "#ee3456" || snapshot.Cards[list.ID][0].Color != "#faa018" {
+	if snapshot.Board.ID != board.ID || snapshot.Board.Title != "Project" || snapshot.Board.Color != "#aa5511" || snapshot.Cards[list.ID][0].Code != baseline.Code || snapshot.Lists[0].Color != "#ee3456" || snapshot.Cards[list.ID][0].Color != "#faa018" {
 		t.Fatal("fresh board read did not reflect all writes")
 	}
 	for _, x := range []struct {
@@ -239,8 +287,8 @@ func TestAgentColors(t *testing.T) {
 	var receipts, outbox int
 	must(db.QueryRow("select count(*) from agent_actions").Scan(&receipts))
 	must(db.QueryRow("select count(*) from assignment_outbox where card_id=$1 and status='pending'", card.ID).Scan(&outbox))
-	if receipts != 8 || outbox != 1 {
-		t.Fatalf("unexpected side effects: %d receipts (want 8), %d pending (want original 1)", receipts, outbox)
+	if receipts != 10 || outbox != 1 {
+		t.Fatalf("unexpected side effects: %d receipts (want 10), %d pending (want original 1)", receipts, outbox)
 	}
 
 	// The old owner still has membership, but no longer has the stronger
@@ -249,6 +297,7 @@ func TestAgentColors(t *testing.T) {
 	call(writer.Token, "GET", boardURL, "", "", 200, nil)
 	patch(writer.Token, boardURL, "board-color", color, 403, nil)
 	patch(writer.Token, boardURL, "new-owner-check", color, 403, nil)
+	patch(writer.Token, boardURL, "board-rename", rename, 403, nil)
 	patch(member.Token, boardURL, "new-owner-check", color, 200, &b)
 	event("board.updated", board.ID)
 	must(s.RemoveUserFromGroup(ctx, group.ID, owner))
