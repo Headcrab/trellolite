@@ -48,6 +48,7 @@ func (a *api) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/health", a.handleHealth)
 	mux.HandleFunc("GET /api/boards", a.handleListBoards)
+	mux.HandleFunc("GET /api/boards/events", a.handleBoardCatalogEvents)
 	mux.HandleFunc("POST /api/boards", a.requireAuth(a.handleCreateBoard))
 	mux.HandleFunc("GET /api/boards/{id}", a.withBoardAccess(boardResourceID, a.handleGetBoard))
 	mux.HandleFunc("GET /api/analytics", a.handleWorkspaceAnalytics)

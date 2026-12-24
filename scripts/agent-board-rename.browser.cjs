@@ -19,7 +19,7 @@ const mime = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', 
       let snapshots = 0;
       await page.addInitScript(() => {
         window.EventSource = class {
-          constructor(){ window.fixtureEvents = this; }
+          constructor(url){ if(url === "/api/boards/11/events") window.fixtureEvents = this; }
           close(){}
         };
       });

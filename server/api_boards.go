@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 func (a *api) handleListBoards(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +199,62 @@ func (a *api) handleMoveBoard(w http.ResponseWriter, r *http.Request) {
 		payload["new_index"] = *req.NewIndex
 	}
 	a.bus.Publish(Event{Type: "board.moved", Entity: "board", BoardID: id, Payload: payload})
+}
+
+// An authenticated sidebar subscription is independent of the selected board.
+// Only board metadata changes reach it, and only if the current account can
+// still access that board. The wire event deliberately contains no board data.
+func (a *api) handleBoardCatalogEvents(w http.ResponseWriter, r *http.Request) {
+	u, err := a.currentUser(r)
+	if err != nil {
+		writeError(w, 401, "unauthorized")
+		return
+	}
+	ch, cancel := a.bus.SubscribeCatalog()
+	defer cancel()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	rc := http.NewResponseController(w)
+	send := func(msg string) bool {
+		// The normal HTTP server has a 30s write deadline. Renew a bounded
+		// per-write deadline so an otherwise healthy SSE stream can stay open.
+		_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		_, err := w.Write([]byte(msg))
+		if err != nil || rc.Flush() != nil {
+			return false
+		}
+		// Idle time is not write time. Clear the deadline until the next
+		// heartbeat/event, then bound that write again.
+		_ = rc.SetWriteDeadline(time.Time{})
+		return true
+	}
+	if !send(": connected\n\n") {
+		return
+	}
+	sessionValid := func() bool {
+		current, err := a.currentUser(r)
+		return err == nil && current.ID == u.ID
+	}
+	ticker := time.NewTicker(25 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			if !sessionValid() || !send(": ping\n\n") {
+				return
+			}
+		case bid, ok := <-ch:
+			if !ok || !sessionValid() {
+				return
+			}
+			if a.hasBoardAccess(r, u.ID, bid) && !send("data: boards.changed\n\n") {
+				return
+			}
+		}
+	}
 }
 
 func (a *api) handleBoardEvents(w http.ResponseWriter, r *http.Request, s boardScope) {

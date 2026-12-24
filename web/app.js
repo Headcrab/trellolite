@@ -424,6 +424,7 @@ async function init(){
     if(card) openCard(card);
   }
   el('createFirstBoard').addEventListener('click', () => els.btnNewBoard.click());
+  connectBoardCatalog();
 }
 
 function bindUI(){
@@ -1746,7 +1747,37 @@ function renderBoardsList(){
   updateBoardHeaderActions();
 }
 
-async function refreshBoards(preferredBoard){
+let catalogSSE;
+let boardListRequest = 0;
+let boardCatalogRevision = 0;
+let catalogPending = false;
+let catalogRefreshing = false;
+
+function connectBoardCatalog(){
+  if(catalogSSE) return;
+  catalogSSE = new EventSource('/api/boards/events');
+  // On the initial connection and after every reconnect, fetch the latest
+  // snapshot, covering a rename while the client was offline/connecting.
+  catalogSSE.onopen = refreshBoardCatalog;
+  catalogSSE.onmessage = e => {
+    if(e.data === 'boards.changed') refreshBoardCatalog();
+  };
+}
+
+async function refreshBoardCatalog(){
+  catalogPending = true;
+  if(catalogRefreshing) return;
+  catalogRefreshing = true;
+  try {
+    while(catalogPending){
+      catalogPending = false;
+      await refreshBoards(undefined, true);
+    }
+  } finally { catalogRefreshing = false; }
+}
+
+async function refreshBoards(preferredBoard, catalogOnly = false){
+  const request = ++boardListRequest;
   // Определяем область на основе переключателей
   const mineOn = (document.getElementById('scopeMine')?.getAttribute('aria-pressed')==='true');
   const groupsOn = (document.getElementById('scopeGroups')?.getAttribute('aria-pressed')==='true');
@@ -1754,14 +1785,19 @@ async function refreshBoards(preferredBoard){
   let data;
   try { data = await api.getBoards(scope); }
   catch(err){
+    if(request !== boardListRequest) return;
     console.warn('getBoards failed:', err.message);
     el('boardNotice').hidden = false;
     el('boardNotice').textContent = t('app.board.load_error');
     if(!state.currentBoardId) applySidebarState(false);
     return;
   }
-  state.boards = Array.isArray(data) ? data : (data && Array.isArray(data.boards) ? data.boards : []);
-  renderBoardsList();
+  if(request !== boardListRequest) return;
+  const boards = Array.isArray(data) ? data : (data && Array.isArray(data.boards) ? data.boards : []);
+  const unchanged = catalogOnly && JSON.stringify(boards) === JSON.stringify(state.boards);
+  state.boards = boards;
+  boardCatalogRevision++;
+  if(!unchanged) renderBoardsList();
   // The board-list SSE refresh does not reload the selected board's cards.
   // Sync its heading too when an agent or another client renames it.
   const active = state.boards.find(board => board.id === state.currentBoardId);
@@ -1802,6 +1838,7 @@ async function renderBoard(id, { preserveOnError = false } = {}){
   if(!els.lists.childElementCount) els.boardTitle.textContent = typeof t === 'function' ? t('app.board.loading') : 'Загрузка...';
   if([...pendingCardMoves.values()].includes(id)) return;
   const request = ++boardRequest;
+  const catalogRevision = boardCatalogRevision;
   const stale = () => state.currentBoardId !== id || request !== boardRequest;
   try {
     const full = await api.getBoardFull(id);
@@ -1812,7 +1849,8 @@ async function renderBoard(id, { preserveOnError = false } = {}){
       if(!stale()) state.boardMembers.set(full.board.id, members||[]);
     } catch(e){ console.warn('board members load failed', e.message); }
     if(stale()) return;
-    els.boardTitle.title = els.boardTitle.textContent = full.board.title;
+    const latestBoard = catalogRevision === boardCatalogRevision ? null : state.boards.find(board => board.id === id);
+    els.boardTitle.title = els.boardTitle.textContent = latestBoard?.title ?? full.board.title;
     state.lists = full.lists || []; state.cards.clear();
     for(const l of state.lists){ state.cards.set(l.id, (full.cards && full.cards[l.id]) || []); }
     renderLists();
@@ -1858,8 +1896,8 @@ function onEvent(ev){
       break;
     }
     case 'board.moved':
-      // The sender and recipient can have different access or sidebar filters.
-      refreshBoards();
+      // Older deployments or a disconnected catalog still use scoped SSE.
+      if(catalogSSE?.readyState !== 1) refreshBoardCatalog();
       break;
     case 'list.deleted': {
       const id = ev.payload?.id; if(!id) return;
@@ -1901,7 +1939,7 @@ function onEvent(ev){
       break;
     }
     case 'board.updated': {
-      refreshBoards();
+      if(catalogSSE?.readyState !== 1) refreshBoardCatalog();
       break;
     }
   }
