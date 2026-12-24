@@ -10,6 +10,8 @@ import (
 
 func (c *agentCall) read(r *http.Request) (any, error) {
 	switch c.action {
+	case smartPresetsAction, smartOptionsAction, smartCardsAction:
+		return c.smart(r)
 	case "card.archived_comments":
 		return c.archivedComments()
 	case "card.history":

@@ -1,0 +1,53 @@
+[hidden]{display:none!important}
+a{color:var(--accent);text-decoration:none}
+.smart-mast,.smart-heading,.smart-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.smart-mast{padding:12px max(16px,calc((100% - 1440px)/2));background:var(--panel);border-bottom:1px solid var(--border)}
+.smart-mast .brand{color:var(--ink)}
+.smart-main{max-width:1472px;margin:0 auto;padding:24px 16px 60px}
+.smart-heading{margin-bottom:18px;align-items:flex-start}
+.smart-main h1,.smart-main h2,.smart-main p{margin:0;overflow-wrap:anywhere}
+.smart-main h1{font-size:clamp(23px,4vw,32px);line-height:1.25;letter-spacing:-.035em;margin:3px 0 8px}
+.smart-main h2{font-size:17px;line-height:1.3}
+.smart-eyebrow{color:var(--accent);font-size:12px;letter-spacing:.045em;text-transform:uppercase;font-weight:650}
+.smart-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px}
+.smart-panel{min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:clamp(12px,2vw,22px)}
+.smart-navigation{align-self:start}
+.smart-navigation ul{list-style:none;margin:10px 0 22px;padding:0;display:grid;gap:4px}
+.smart-navigation ul:last-of-type{margin-bottom:8px}
+.smart-navigation button{border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;width:100%;padding:9px 10px;overflow-wrap:anywhere;cursor:pointer}
+.smart-navigation button:hover{background:var(--hover)}
+.smart-navigation button[aria-current=true]{background:color-mix(in srgb,var(--accent) 12%,var(--panel));border-color:color-mix(in srgb,var(--accent) 26%,var(--border));color:var(--accent);font-weight:650}
+.smart-actions{justify-content:flex-end}
+.smart-actions button{min-height:38px;white-space:normal}
+#smartDelete{color:var(--danger)}
+#smartForm{border:1px solid var(--border);background:var(--bg);border-radius:12px;padding:14px;margin-bottom:16px}
+.smart-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.smart-field{display:grid;gap:5px;align-content:start;min-width:0;font-weight:600}
+.smart-field input,.smart-field select{width:100%;min-width:0;min-height:38px;border:1px solid var(--border);background:var(--panel);color:var(--ink);padding:7px 10px;border-radius:8px;font:inherit}
+.smart-fields fieldset{border:1px solid var(--border);border-radius:8px;min-width:0;padding:8px;margin:0;background:var(--panel)}
+.smart-fields legend{font-weight:600}
+.smart-checks{max-height:155px;overflow:auto;display:grid;gap:4px}
+.smart-checks label{display:flex;align-items:start;gap:5px;padding:4px;overflow-wrap:anywhere}
+.smart-checks input{flex:none;accent-color:var(--accent)}
+.smart-hint{padding:12px 0;font-size:12px}
+#smartStatus,#smartUnknown{margin:10px 0}
+#smartStatus.error{color:var(--danger)}
+.smart-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:10px;margin:14px 0}
+.smart-card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--border);border-left:4px solid var(--border);border-radius:10px;padding:11px 12px;gap:6px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}
+.smart-card:hover{border-color:var(--accent);background:var(--hover)}
+.smart-card .smart-code{font-weight:600;font-size:12px;color:var(--accent)}
+.smart-card .smart-card-title{font-weight:650;font-size:15px;line-height:1.4}
+.smart-meta{font-size:12px;color:var(--muted)}
+.smart-tag{font-size:11px;color:var(--muted)}
+#smartConfirm{max-width:min(90vw,400px);border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink)}
+#smartConfirm::backdrop{background:#0008}
+@media(max-width:700px){
+  .smart-layout{grid-template-columns:minmax(0,1fr)}
+  .smart-navigation ul{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+  .smart-navigation li{max-width:100%}
+  .smart-navigation button{font-size:13px;padding:6px 8px;width:auto}
+  .smart-fields{grid-template-columns:minmax(0,1fr)}
+  .smart-main{padding:16px 10px 35px}
+  .smart-panel{padding:12px}
+  .smart-actions{justify-content:start}
+}

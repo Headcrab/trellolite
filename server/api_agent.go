@@ -121,31 +121,34 @@ func (a *api) agentRoutes(mux *http.ServeMux) {
 	// Deliberate allowlist: no session, admin, destructive or public-share
 	// handlers can ever be reached through bearer authentication.
 	for route, op := range map[string]agentOp{
-		"GET /api/v1/card-search":          {agentWorkspaceCardSearch, -1, 200},
-		"GET /api/v1/card-refs/{code}":     {"card.ref", -1, 200},
-		"GET /api/v1/me/sidebar":           {"sidebar", -1, 200},
-		"POST /api/v1/me/sidebar":          {"sidebar.updated", -1, 200},
-		"GET /api/v1/me":                   {"me", -1, 200},
-		"GET /api/v1/boards":               {"boards", -1, 200},
-		"GET /api/v1/boards/{id}":          {"board", boardResourceID, 200},
-		"PATCH /api/v1/boards/{id}":        {"board.updated", boardResourceID, 200},
-		"GET /api/v1/boards/{id}/agents":   {"agents", boardResourceID, 200},
-		"GET /api/v1/boards/{id}/members":  {"members", boardResourceID, 200},
-		"GET /api/v1/boards/{id}/cards":    {"search", boardResourceID, 200},
-		"GET /api/v1/cards/{id}/review":    {"review", cardResourceID, 200},
-		"POST /api/v1/cards/{id}/review":   {"card.review_requested", cardResourceID, 200},
-		"GET /api/v1/cards/{id}":           {"card", cardResourceID, 200},
-		"GET /api/v1/cards/{id}/comments":  {"comments", cardResourceID, 200},
-		"POST /api/v1/boards":              {"board.created", -1, 201},
-		"POST /api/v1/boards/{id}/lists":   {"list.created", boardResourceID, 201},
-		"PATCH /api/v1/lists/{id}":         {"list.updated", listResourceID, 200},
-		"POST /api/v1/lists/{id}/move":     {"list.moved", listResourceID, 200},
-		"POST /api/v1/lists/{id}/cards":    {"card.created", listResourceID, 201},
-		"PATCH /api/v1/cards/{id}":         {"card.updated", cardResourceID, 200},
-		"POST /api/v1/cards/{id}/move":     {"card.moved", cardResourceID, 200},
-		"POST /api/v1/cards/{id}/parent":   {"card.parent_changed", cardResourceID, 200},
-		"PATCH /api/v1/comments/{id}":      {"comment.updated", commentResourceID, 200},
-		"POST /api/v1/cards/{id}/comments": {"comment.created", cardResourceID, 201},
+		"GET /api/v1/smart-folders":         {smartPresetsAction, -1, 200},
+		"GET /api/v1/smart-folders/options": {smartOptionsAction, -1, 200},
+		"GET /api/v1/smart-folders/cards":   {smartCardsAction, -1, 200},
+		"GET /api/v1/card-search":           {agentWorkspaceCardSearch, -1, 200},
+		"GET /api/v1/card-refs/{code}":      {"card.ref", -1, 200},
+		"GET /api/v1/me/sidebar":            {"sidebar", -1, 200},
+		"POST /api/v1/me/sidebar":           {"sidebar.updated", -1, 200},
+		"GET /api/v1/me":                    {"me", -1, 200},
+		"GET /api/v1/boards":                {"boards", -1, 200},
+		"GET /api/v1/boards/{id}":           {"board", boardResourceID, 200},
+		"PATCH /api/v1/boards/{id}":         {"board.updated", boardResourceID, 200},
+		"GET /api/v1/boards/{id}/agents":    {"agents", boardResourceID, 200},
+		"GET /api/v1/boards/{id}/members":   {"members", boardResourceID, 200},
+		"GET /api/v1/boards/{id}/cards":     {"search", boardResourceID, 200},
+		"GET /api/v1/cards/{id}/review":     {"review", cardResourceID, 200},
+		"POST /api/v1/cards/{id}/review":    {"card.review_requested", cardResourceID, 200},
+		"GET /api/v1/cards/{id}":            {"card", cardResourceID, 200},
+		"GET /api/v1/cards/{id}/comments":   {"comments", cardResourceID, 200},
+		"POST /api/v1/boards":               {"board.created", -1, 201},
+		"POST /api/v1/boards/{id}/lists":    {"list.created", boardResourceID, 201},
+		"PATCH /api/v1/lists/{id}":          {"list.updated", listResourceID, 200},
+		"POST /api/v1/lists/{id}/move":      {"list.moved", listResourceID, 200},
+		"POST /api/v1/lists/{id}/cards":     {"card.created", listResourceID, 201},
+		"PATCH /api/v1/cards/{id}":          {"card.updated", cardResourceID, 200},
+		"POST /api/v1/cards/{id}/move":      {"card.moved", cardResourceID, 200},
+		"POST /api/v1/cards/{id}/parent":    {"card.parent_changed", cardResourceID, 200},
+		"PATCH /api/v1/comments/{id}":       {"comment.updated", commentResourceID, 200},
+		"POST /api/v1/cards/{id}/comments":  {"comment.created", cardResourceID, 201},
 	} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			if op.action == agentWorkspaceCardSearch {
@@ -192,7 +195,7 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	if err != nil {
 		return err
 	}
-	if op.action != "search" && op.action != "card.history" && op.action != agentWorkspaceCardSearch && !isAgentAnalytics(op.action) && r.URL.RawQuery != "" {
+	if op.action != "search" && op.action != "card.history" && op.action != agentWorkspaceCardSearch && op.action != smartCardsAction && !isAgentAnalytics(op.action) && r.URL.RawQuery != "" {
 		return badInput
 	}
 	write := r.Method == "POST" || r.Method == "PATCH"
@@ -223,6 +226,9 @@ func (a *api) serveAgent(w http.ResponseWriter, r *http.Request, op agentOp) err
 	}
 	if !a.allow(agentNumber(k.ID), "agent-api", 300, time.Minute) ||
 		(op.action == agentWorkspaceCardSearch && !a.allow(agentNumber(k.ownerID), "agent-workspace-search", 120, time.Minute)) {
+		return tooMany
+	}
+	if (op.action == smartCardsAction || op.action == smartOptionsAction) && !a.allow(agentNumber(k.ownerID), "agent-smart-folders", 120, time.Minute) {
 		return tooMany
 	}
 	if isAgentAnalytics(op.action) && !a.allow(agentNumber(k.ownerID), "agent-analytics", 30, time.Minute) {

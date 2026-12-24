@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+  <title data-t="smart.page">Умные папки · Trellolite</title>
+  <link rel="icon" href="/web/favicon.png">
+  <script src="/web/material.js?v=2"></script>
+  <link rel="stylesheet" href="/web/styles.css?v=29">
+  <link rel="stylesheet" href="/web/material.css?v=3">
+  <link rel="stylesheet" href="/web/popups.css?v=1">
+  <link rel="stylesheet" href="/web/smart-folders.css?v=1">
+  <script src="/web/popups.js?v=1"></script>
+  <script src="/web/i18n/i18n.js" defer></script>
+  <script src="/web/card-refs.js?v=2" defer></script>
+  <script src="/web/smart-folders.js?v=1" defer></script>
+</head>
+<body>
+  <header class="smart-mast">
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a>
+    <a href="/" class="btn"><span aria-hidden="true">← </span><span data-t="smart.back">К доскам</span></a>
+  </header>
+  <main class="smart-main">
+    <div class="smart-heading">
+      <div><div class="smart-eyebrow" data-t="smart.personal">Личное рабочее пространство</div>
+        <h1 data-t="smart.title">Умные папки</h1>
+        <p class="muted" data-t="smart.intro">Собирайте ярлыки карточек по вашим правилам, не перемещая оригиналы.</p></div>
+      <button type="button" id="smartNew" class="btn primary" data-t="smart.new">Новая папка</button>
+    </div>
+    <div class="smart-layout">
+      <nav class="smart-panel smart-navigation" aria-label="Умные папки" data-t-aria-label="smart.title">
+        <h2 data-t="smart.presets">Готовые подборки</h2>
+        <ul id="smartPresets"></ul>
+        <h2 data-t="smart.saved">Мои папки</h2>
+        <ul id="smartSaved"></ul>
+        <p id="smartNoSaved" class="muted" hidden data-t="smart.noSaved">Пока нет сохранённых папок</p>
+      </nav>
+      <section class="smart-panel smart-content">
+        <div class="smart-heading">
+          <div><h2 id="smartViewTitle"></h2><p id="smartSummary" class="muted"></p></div>
+          <div class="smart-actions">
+            <button type="button" id="smartEdit" class="btn" data-t="smart.filters">Настроить фильтры</button>
+            <button type="button" id="smartSaveAs" class="btn" data-t="smart.saveAs">Сохранить копию подборки</button>
+            <button type="button" id="smartDelete" class="btn" data-t="smart.delete" hidden>Удалить папку</button>
+          </div>
+        </div>
+        <form id="smartForm" hidden>
+          <div class="smart-fields">
+            <label class="smart-field"><span data-t="smart.name">Название</span><input id="smartName" maxlength="80" required></label>
+            <label class="smart-field"><span data-t="smart.text">Текст поиска</span><input id="smartText" maxlength="200" type="search"></label>
+            <fieldset><legend data-t="smart.boards">Доски</legend><div class="smart-checks" id="smartBoards"></div></fieldset>
+            <fieldset><legend data-t="smart.lists">Колонки</legend><div class="smart-checks" id="smartLists"></div></fieldset>
+            <label class="smart-field"><span data-t="smart.status">Статус</span><select data-keep-native id="smartWorkflow"></select></label>
+            <label class="smart-field"><span data-t="smart.assignee">Исполнитель</span><select data-keep-native id="smartAssignee"></select></label>
+            <fieldset id="smartPeopleField" hidden><legend data-t="smart.people">Люди</legend><div class="smart-checks" id="smartPeople"></div></fieldset>
+            <fieldset id="smartAgentsField" hidden><legend data-t="smart.agents">Агенты</legend><div class="smart-checks" id="smartAgents"></div></fieldset>
+            <label class="smart-field"><span data-t="smart.completion">Завершённость</span><select data-keep-native id="smartCompletion"></select></label>
+            <label class="smart-field"><span data-t="smart.deadline">Срок</span><select data-keep-native id="smartDeadline"></select></label>
+            <label class="smart-field"><span data-t="smart.color">Цвет</span><select data-keep-native id="smartColor"></select><input id="smartCustomColor" type="color" value="#2563eb" hidden aria-label="Цвет" data-t-aria-label="smart.color"></label>
+            <label class="smart-field"><span data-t="smart.days">Дней в текущей колонке, от</span><input id="smartDays" type="number" min="0" max="3650" step="1"></label>
+            <label class="smart-field"><span data-t="smart.sort">Сортировка</span><select data-keep-native id="smartSort"></select></label>
+          </div>
+          <p class="muted smart-hint" data-t="smart.filtersHint">Условия сочетаны. Если ничего не выбрано, учитываются все доступные доски и колонки.</p>
+          <div class="smart-actions"><button type="submit" class="btn primary" id="smartSave" data-t="smart.save">Сохранить папку</button><button type="button" class="btn" id="smartPreview" data-t="smart.preview">Предпросмотр</button><button type="button" class="btn" id="smartCancel" data-t="smart.cancel">Отмена</button></div>
+        </form>
+        <p id="smartStatus" role="status" aria-live="polite"></p>
+        <p id="smartUnknown" class="muted" hidden></p>
+        <div id="smartCards" class="smart-cards"></div>
+        <button type="button" id="smartMore" class="btn" hidden data-t="smart.more">Показать ещё</button>
+      </section>
+    </div>
+  </main>
+  <dialog id="smartConfirm"><form method="dialog"><h2 data-t="smart.delete">Удалить папку</h2><p data-t="smart.confirmDelete">Оригинальные карточки останутся на досках.</p><div class="smart-actions"><button value="cancel" class="btn" autofocus data-t="smart.cancel">Отмена</button><button value="delete" class="btn primary" data-t="smart.delete">Удалить папку</button></div></form></dialog>
+</body>
+</html>

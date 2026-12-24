@@ -11,6 +11,11 @@ import (
 
 func (a *api) routes(mux *http.ServeMux) {
 	a.agentRoutes(mux)
+	for _, route := range []string{"GET /api/me/smart-folders", "POST /api/me/smart-folders", "PUT /api/me/smart-folders/{id}", "DELETE /api/me/smart-folders/{id}"} {
+		mux.HandleFunc(route, a.smartFolders)
+	}
+	mux.HandleFunc("GET /api/me/smart-folders/options", a.smartFolderRead)
+	mux.HandleFunc("GET /api/me/smart-folders/cards", a.smartFolderRead)
 	a.agentLifecycleRoutes(mux)
 	a.attachmentRoutes(mux)
 	for _, route := range []string{"GET /api/cards/{id}/review", "POST /api/cards/{id}/review"} {

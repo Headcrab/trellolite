@@ -47,7 +47,7 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   t.after(mcp.close);
   await mcp.start();
   const { tools } = await mcp.request('tools/list');
-  assert.equal(tools.length, 19);
+  assert.equal(tools.length, 22);
   for (const { inputSchema, annotations } of tools) {
     assert.equal(inputSchema.additionalProperties, false);
     assert.equal(inputSchema.required.includes('request_id'), !annotations.readOnlyHint);
@@ -292,4 +292,23 @@ test('CLI: stable code resolves to a card location; unknown cards stay unavailab
   assert.equal(missing.exit, 1);
   assert.equal(JSON.parse(missing.stdout).status, 404);
   assert.equal(seen.length, 2);
+});
+
+test('Smart folders are read-only, scoped queries with exact parameters', async t => {
+  const {seen,env}=await fixture(t,()=>({cards:[],total:0,unknown_age:0,offset:0,limit:50}));
+  const mcp=connect(env);t.after(mcp.close);await mcp.start();
+  await mcp.call('list_smart_presets');
+  await mcp.call('smart_folder_options');
+  await mcp.call('query_smart_folder',{preset:'my_work',limit:10,offset:20});
+  await mcp.call('query_smart_folder',{filters:JSON.stringify({assignee:'me',status:'review',list_ids:[7,9]})});
+  assert.deepEqual(seen.slice(0,3),[
+    ['GET','/api/v1/smart-folders',undefined,null],
+    ['GET','/api/v1/smart-folders/options',undefined,null],
+    ['GET','/api/v1/smart-folders/cards?preset=my_work&limit=10&offset=20',undefined,null]
+  ]);
+  assert.deepEqual(JSON.parse(new URL('https://example.invalid'+seen[3][1]).searchParams.get('filters')),{assignee:'me',status:'review',list_ids:[7,9]});
+  for (const args of [{preset:'mine',filters:'{}'},{preset:'unknown'},{filters:'[]'},{filters:'{broken'},{offset:-1},{limit:101},{request_id:'no-write-allowed'}]){
+    await assert.rejects(mcp.call('query_smart_folder',args),/invalid_arguments/);
+  }
+  assert.equal(seen.length,4);
 });
