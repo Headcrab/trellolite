@@ -39,7 +39,7 @@
       const row = node('article',null,'archive-card'), summary = node('div',null,'archive-summary');
       const code = cardRefs.normalize(c.code);
       if(code) summary.append(cardRefs.button(code));
-      summary.append(node('h3',c.title),node('p',cardMeta(c),'muted'));
+      const heading=node('h3',c.title);objectIcons.decorate(heading,c);summary.append(heading,node('p',cardMeta(c),'muted'));
       const actions = node('div',null,'card-actions'), detail = node('button',tr('details'),'btn'),
         unarchive = node('button',tr('restore'),'btn');
       detail.type = unarchive.type = 'button';
@@ -54,7 +54,7 @@
     }
   }
   function openHistory(c){
-    $('historyTitle').textContent = c.title;
+    objectIcons.text($('historyTitle'),c.title,c);
     cardRefs.controls($('archiveRefs'), c, 'archived');
     const info = [cardMeta(c)];
     if(c.created_at) info.push(t('report.created') + ': ' + format(c.created_at));
@@ -87,7 +87,7 @@
   }
   function openRestore(c){
     selectedCard = c;
-    $('restoreName').textContent = c.title;
+    objectIcons.text($('restoreName'),c.title,c);
     const select = $('restoreList');
     options(select,new Map(data.lists.map(l => [String(l.id),l.title])),tr('chooseColumn'));
     select.value = data.lists.some(l => l.id === c.list_id) ? String(c.list_id) : '';
@@ -102,7 +102,7 @@
     status.textContent = t('settings.loading');
     try{
       data = await request(endpoint);
-      $('archiveBoard').textContent = data.board.title;
+      objectIcons.text($('archiveBoard'),data.board.title,data.board);
       const filters = new Map(data.cards.map(c => [String(c.list_id),c.list_title || '#' + c.list_id]));
       options($('archiveList'),filters,tr('allColumns'));
       const chosen = new Map(data.lists.map(l => [String(l.id),l.title]));

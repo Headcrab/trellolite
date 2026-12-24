@@ -312,3 +312,27 @@ test('Smart folders are read-only, scoped queries with exact parameters', async 
   }
   assert.equal(seen.length,4);
 });
+
+test('Glyph shape and tint are independent across the existing patch tools', async t => {
+  const {seen,env}=await fixture(t,()=>({id:1,icon:'check',icon_color:'#00aa00'}));
+  const mcp=connect(env);t.after(mcp.close);await mcp.start();
+  const {tools}=await mcp.request('tools/list');
+  const spec=JSON.parse(await readFile(new URL('../../web/openapi.json',import.meta.url),'utf8'));
+  const shape=spec.components.schemas.WriteIcon.enum;
+  const tint=spec.components.schemas.WriteIconColor.pattern;
+  for (const [name,id,route] of [['update_board','board_id','boards'],['update_list','list_id','lists'],['update_card','card_id','cards']]){
+    const {inputSchema}=tools.find(x=>x.name===name);
+    assert.deepEqual(inputSchema.properties.icon.enum,shape);
+    assert.equal(inputSchema.properties.icon_color.pattern,tint);
+    await mcp.call(name,{[id]:1,icon:'check',icon_color:'#00Aa00',request_id:'check-green'});
+    assert.deepEqual(seen.at(-1),['PATCH','/api/v1/'+route+'/1','check-green',{icon:'check',icon_color:'#00Aa00'}]);
+    await mcp.call(name,{[id]:1,icon_color:'#bb0000',request_id:'check-red-1'});
+    assert.deepEqual(seen.at(-1)[3],{icon_color:'#bb0000'});
+    await mcp.call(name,{[id]:1,icon:'',icon_color:'',request_id:'reset-icon-1'});
+    const before=seen.length;
+    for (const bad of [{icon:'<svg/onload=x>'},{icon:'😀'},{icon:'CHECK'},{icon:null},{icon_color:'red'},{icon_color:'url(x)'},{icon_color:'#fff'},{icon_color:null}]){
+      await assert.rejects(mcp.call(name,{[id]:1,...bad,request_id:'invalid-icon'}),/invalid_arguments/);
+    }
+    assert.equal(seen.length,before);
+  }
+});

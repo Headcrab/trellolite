@@ -89,42 +89,45 @@ func (b *EventBus) SubscribeCatalog() (chan int64, func()) {
 }
 
 // Serve a single SSE connection for the given board.
-func (b *EventBus) ServeSSE(w http.ResponseWriter, r *http.Request, boardID int64) {
+func (b *EventBus) ServeSSE(w http.ResponseWriter, r *http.Request, boardID int64, authorized func() bool) {
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "stream unsupported", http.StatusInternalServerError)
-		return
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	rc := http.NewResponseController(w)
+	send := func(data []byte) bool {
+		_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := w.Write(data); err != nil || rc.Flush() != nil {
+			return false
+		}
+		_ = rc.SetWriteDeadline(time.Time{})
+		return true
 	}
-
 	ch, cancel := b.Subscribe(boardID)
 	defer cancel()
-
-	// Initial comment to open the stream
-	_, _ = w.Write([]byte(": connected\n\n"))
-	flusher.Flush()
-
+	if !authorized() || !send([]byte(": connected\n\n")) {
+		return
+	}
 	ticker := time.NewTicker(25 * time.Second)
 	defer ticker.Stop()
-
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
-			// heartbeat comment to keep connection alive through proxies
-			_, _ = w.Write([]byte(": ping\n\n"))
-			flusher.Flush()
-		case msg, ok := <-ch:
-			if !ok {
+			if !authorized() || !send([]byte(": ping\n\n")) {
 				return
 			}
-			_, _ = w.Write([]byte("data: "))
-			_, _ = w.Write(msg)
-			_, _ = w.Write([]byte("\n\n"))
-			flusher.Flush()
+		case msg, ok := <-ch:
+			// The connection's original authorization may have expired or
+			// been revoked. Never deliver an event using stale ACL state.
+			if !ok || !authorized() {
+				return
+			}
+			data := append([]byte("data: "), msg...)
+			data = append(data, '\n', '\n')
+			if !send(data) {
+				return
+			}
 		}
 	}
 }

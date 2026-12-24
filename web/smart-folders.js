@@ -142,7 +142,8 @@
   function cardNode(c){
     const a=make('a',null,'smart-card');a.href=cardRefs.path(c.code);a.dataset.code=c.code;
     if(validColor(c.color))a.style.borderLeftColor=c.color;
-    a.append(make('span',c.code,'smart-code'),make('span',c.title,'smart-card-title'),make('span',c.board+' / '+c.list,'smart-meta'));
+    const title=make('span',c.title,'smart-card-title');objectIcons.decorate(title,c);
+    a.append(make('span',c.code,'smart-code'),title,make('span',c.board+' / '+c.list,'smart-meta'));
     a.append(make('span',tr('assigneeLabel',{name:c.assignee||tr('noValue')}),'smart-meta'));
     if(c.reviewer)a.append(make('span',tr('reviewerLabel',{name:c.reviewer}),'smart-meta'));
     a.append(make('span',tr('dueLabel',{date:fmt(c.due_at)}),'smart-meta'));

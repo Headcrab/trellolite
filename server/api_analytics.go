@@ -19,6 +19,8 @@ type reportCard struct {
 	ParentID        *int64     `json:"parent_id,omitempty"`
 	Title           string     `json:"title"`
 	Color           string     `json:"color,omitempty"`
+	Icon            string     `json:"icon,omitempty"`
+	IconColor       string     `json:"icon_color,omitempty"`
 	Pos             int64      `json:"pos"`
 	CreatedAt       time.Time  `json:"created_at"`
 	AssigneeID      *int64     `json:"assignee_id,omitempty"`
@@ -278,7 +280,7 @@ func buildBoardReport(ctx context.Context, tx *sql.Tx, boards []Board, p reportW
 }
 
 func (rep *boardReport) readLists(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, `select id, board_id, title, coalesce(color,''), pos, created_at
+	rows, err := tx.QueryContext(ctx, `select id, board_id, title, coalesce(color,''),icon,icon_color, pos, created_at
         from lists where board_id=any($1::bigint[]) order by board_id,pos,id`, rep.boardIDs)
 	if err != nil {
 		return err
@@ -286,7 +288,7 @@ func (rep *boardReport) readLists(ctx context.Context, tx *sql.Tx) error {
 	defer rows.Close()
 	for rows.Next() {
 		var l List
-		if err := rows.Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt); err != nil {
+		if err := rows.Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Icon, &l.IconColor, &l.Pos, &l.CreatedAt); err != nil {
 			return err
 		}
 		rep.Lists = append(rep.Lists, l)
@@ -336,7 +338,7 @@ func (p reportWindow) day(t time.Time) int {
 
 func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindow) error {
 	rows, err := tx.QueryContext(ctx, `
-        select l.board_id,c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.pos,c.created_at,
+        select l.board_id,c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.icon,c.icon_color,c.pos,c.created_at,
                c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
                 where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1), c.is_completed,c.completed_at
@@ -350,7 +352,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
 	for rows.Next() {
 		var c reportCard
 		var boardID int64
-		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt, &c.IsCompleted, &c.CompletedAt); err != nil {
+		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt, &c.IsCompleted, &c.CompletedAt); err != nil {
 			return err
 		}
 		rep.Cards = append(rep.Cards, c)

@@ -87,16 +87,17 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 	id := s.id
 	var due *sql.NullTime
 	var req struct {
-		Title           *string `json:"title"`
-		Description     *string `json:"description"`
-		Pos             *int64  `json:"pos"`
-		DueAt           *string `json:"due_at"`
-		Color           *string `json:"color"`
-		DescriptionIsMD *bool   `json:"description_is_md"`
+		Title       *string `json:"title"`
+		Description *string `json:"description"`
+		Pos         *int64  `json:"pos"`
+		DueAt       *string `json:"due_at"`
+		Color       *string `json:"color"`
+		iconPatch
+		DescriptionIsMD *bool `json:"description_is_md"`
 		assignmentInput
 		ParentID *int64 `json:"parent_id"`
 	}
-	if err := readJSON(w, r, &req); err != nil {
+	if err := readJSON(w, r, &req); err != nil || req.iconPatch.validate() != nil {
 		writeError(w, 400, "invalid payload")
 		return
 	}
@@ -116,7 +117,7 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		agentFailure(w, err)
 		return
 	}
-	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID); err != nil {
+	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID, req.Color, req.iconPatch); err != nil {
 		var inputErr *agentError
 		if errors.As(err, &inputErr) {
 			agentFailure(w, err)
@@ -129,11 +130,6 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		a.log.Error("update card", "err", err)
 		writeError(w, 500, "internal error")
 		return
-	}
-	if req.Color != nil {
-		if _, err := a.store.db.ExecContext(r.Context(), `update cards set color=$1 where id=$2 and list_id is not null`, *req.Color, id); err != nil {
-			a.log.Error("update card color", "err", err)
-		}
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 	if bid, _, e := a.store.BoardAndListByCard(r.Context(), id); e == nil {

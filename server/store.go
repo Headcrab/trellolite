@@ -30,7 +30,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema+reviewSchema+boardFolderSchema+smartFolderSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema+reviewSchema+boardFolderSchema+smartFolderSchema+iconSchema)
 	return err
 }
 
@@ -44,7 +44,7 @@ func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]
 	switch strings.ToLower(scope) {
 	case "groups", "group":
 		rows, err = db.QueryContext(ctx, `
-			select b.id, b.title, coalesce(b.color,''), b.created_at, b.project_id, b.created_by,
+			select b.id, b.title, coalesce(b.color,''),b.icon,b.icon_color, b.created_at, b.project_id, b.created_by,
 				   true as via_group
 			from boards b
 			where exists (
@@ -55,7 +55,7 @@ func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]
 			order by b.pos, b.id`, userID)
 	case "all":
 		rows, err = db.QueryContext(ctx, `
-			select b.id, b.title, coalesce(b.color,''), b.created_at, b.project_id, b.created_by,
+			select b.id, b.title, coalesce(b.color,''),b.icon,b.icon_color, b.created_at, b.project_id, b.created_by,
 				   exists (
 					   select 1 from board_groups bg
 					   join user_groups ug on ug.group_id = bg.group_id
@@ -66,7 +66,7 @@ func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]
 			order by b.pos, b.id`, userID)
 	default: // "mine"
 		rows, err = db.QueryContext(ctx, `
-			select id, title, coalesce(color,''), created_at, project_id, created_by,
+			select id, title, coalesce(color,''),icon,icon_color, created_at, project_id, created_by,
 				   false as via_group
 			from boards
 			where created_by = $1
@@ -79,7 +79,7 @@ func listBoards(ctx context.Context, db queryer, userID int64, scope string) ([]
 	var out []Board
 	for rows.Next() {
 		var b Board
-		if err := rows.Scan(&b.ID, &b.Title, &b.Color, &b.CreatedAt, &b.ProjectID, &b.CreatedBy, &b.ViaGroup); err != nil {
+		if err := rows.Scan(&b.ID, &b.Title, &b.Color, &b.Icon, &b.IconColor, &b.CreatedAt, &b.ProjectID, &b.CreatedBy, &b.ViaGroup); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -254,8 +254,8 @@ func (s *Store) GetBoard(ctx context.Context, id int64) (Board, error) {
 
 func getBoard(ctx context.Context, db queryer, id int64) (Board, error) {
 	var b Board
-	err := db.QueryRowContext(ctx, `select id, title, coalesce(color,''), created_at, project_id, created_by from boards where id=$1`, id).
-		Scan(&b.ID, &b.Title, &b.Color, &b.CreatedAt, &b.ProjectID, &b.CreatedBy)
+	err := db.QueryRowContext(ctx, `select id, title, coalesce(color,''),icon,icon_color, created_at, project_id, created_by from boards where id=$1`, id).
+		Scan(&b.ID, &b.Title, &b.Color, &b.Icon, &b.IconColor, &b.CreatedAt, &b.ProjectID, &b.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Board{}, ErrNotFound
 	}
@@ -308,7 +308,7 @@ func (s *Store) ListsByBoard(ctx context.Context, boardID int64) ([]List, error)
 
 func listsByBoard(ctx context.Context, db queryer, boardID int64) ([]List, error) {
 	rows, err := db.QueryContext(ctx,
-		`select id, board_id, title, coalesce(color,''), pos, created_at from lists where board_id=$1 order by pos, id`, boardID)
+		`select id, board_id, title, coalesce(color,''),icon,icon_color, pos, created_at from lists where board_id=$1 order by pos, id`, boardID)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func listsByBoard(ctx context.Context, db queryer, boardID int64) ([]List, error
 	var out []List
 	for rows.Next() {
 		var l List
-		if err := rows.Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt); err != nil {
+		if err := rows.Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Icon, &l.IconColor, &l.Pos, &l.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -376,8 +376,8 @@ func (s *Store) UpdateList(ctx context.Context, id int64, title *string, pos *in
 
 func (s *Store) GetList(ctx context.Context, id int64) (List, error) {
 	var l List
-	err := s.db.QueryRowContext(ctx, `select id, board_id, title, coalesce(color,''), pos, created_at from lists where id=$1`, id).
-		Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Pos, &l.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `select id, board_id, title, coalesce(color,''),icon,icon_color, pos, created_at from lists where id=$1`, id).
+		Scan(&l.ID, &l.BoardID, &l.Title, &l.Color, &l.Icon, &l.IconColor, &l.Pos, &l.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return List{}, ErrNotFound
 	}
@@ -398,7 +398,7 @@ func (s *Store) DeleteList(ctx context.Context, id int64) error {
 
 func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.pos,c.due_at,
+		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.icon,c.icon_color,c.pos,c.due_at,
         c.assignee_user_id,c.created_at,coalesce(c.description_is_md,false),c.code,
         c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,''),c.is_completed,c.completed_at,coalesce((select v.reviewer_name from card_review_requests v where v.card_id=c.id and v.closed_at is null),'')
         from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id
@@ -410,7 +410,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt, &c.Reviewer); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt, &c.Reviewer); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -1071,7 +1071,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, bid int64, input assignmentInput, parentID *int64) error {
+func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, bid int64, input assignmentInput, parentID *int64, color *string, appearance iconPatch) error {
 	q := "update cards set "
 	args := []any{}
 	idx := 1
@@ -1106,11 +1106,21 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 		args = append(args, *parentID)
 		idx++
 	}
+	for _, field := range []struct {
+		name  string
+		value *string
+	}{{"color", color}, {"icon", appearance.Icon.value}, {"icon_color", appearance.IconColor.value}} {
+		if field.value != nil {
+			set = append(set, fmt.Sprintf("%s=$%d", field.name, idx))
+			args = append(args, *field.value)
+			idx++
+		}
+	}
 	if len(set) == 0 && input.empty() {
 		return nil
 	}
-	q += fmt.Sprintf("%s where id=$%d and list_id is not null", joinComma(set), idx)
-	args = append(args, id)
+	q += fmt.Sprintf("%s where id=$%d and exists(select 1 from lists where id=cards.list_id and board_id=$%d)", joinComma(set), idx, idx+1)
+	args = append(args, id, bid)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1213,13 +1223,13 @@ func (s *Store) GetOrCreateCardShare(ctx context.Context, cardID int64) (string,
 func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error) {
 	var c Card
 	err := s.db.QueryRowContext(ctx, `
-	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''), c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
+	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''),c.icon,c.icon_color, c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
 		   case when strpos(u.name,'@')=0 then u.name else '' end as assignee
 	from card_shares cs
 	join cards c on c.id = cs.card_id and c.list_id is not null
 	left join users u on u.id = c.assignee_user_id
 	where cs.token=$1`, token).
-		Scan(&c.ID, &c.ListID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.DescriptionIsMD, &c.AssigneeUserID, &c.ParentID, &c.Assignee)
+		Scan(&c.ID, &c.ListID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.DueAt, &c.DescriptionIsMD, &c.AssigneeUserID, &c.ParentID, &c.Assignee)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Card{}, ErrNotFound

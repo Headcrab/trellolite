@@ -67,6 +67,18 @@ CLI печатает один объект JSON. При ошибке код за
 
 Базовый путь `/api/v1`. В [спецификации](../../web/openapi.json) приведены маршруты, схемы и ошибки. Живая копия доступна по `/web/openapi.json`. Клиент подставляет секрет в заголовок `Authorization: Bearer <ключ>`, не в JSON. Для POST и PATCH передавайте `Content-Type: application/json` и `Idempotency-Key`. Поле `request_id` адаптера превращается в этот заголовок. Для проверки достаточно `GET /api/v1/me` и `GET /api/v1/boards`.
 
+## Пиктограммы объектов
+
+В существующих `update_board`, `update_list`, `update_card` (PATCH) доступны независимые поля `icon` — идентификатор из [закрытого набора WriteIcon](../../web/openapi.json), и `icon_color` — шестизначный hex, либо пустая строка для цвета темы. Например, одна форма `check` может иметь любой разрешённый оттенок:
+
+```sh
+printf '%s\n' '{"board_id":42,"icon":"check","icon_color":"#16a34a","request_id":"icon-check-42"}' | node trellolite.mjs --call update_board
+printf '%s\n' '{"board_id":42,"icon_color":"#dc2626","request_id":"icon-tint-42-2"}' | node trellolite.mjs --call update_board
+printf '%s\n' '{"board_id":42,"icon":"","icon_color":"","request_id":"icon-reset-42"}' | node trellolite.mjs --call update_board
+```
+
+Не передавайте HTML, SVG, произвольные emoji или CSS. Старый `color` не меняется от установки/сброса пиктограммы; пропуск полей сохраняет их значения. Доску изменяет только владелец с правом записи, колонки/карточки — по обычным разрешениям ключа. Сохраняются ID и коды оригиналов.
+
 ## Умные папки для агента (только чтение)
 
 Виртуальная подборка показывает ссылки на оригинальные активные карточки. Просмотр не переносит карточки, не меняет статус и не является указанием начинать работу. В частности, назначение в бэклоге по-прежнему не означает «в работе».

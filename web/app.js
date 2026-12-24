@@ -10,6 +10,7 @@ const api = {
   async getBoard(id){ return fetchJSON('/api/boards/'+id) },
   async getBoardFull(id){ return fetchJSON(`/api/boards/${id}/full`) },
   async updateBoard(id, title){ return fetchJSON(`/api/boards/${id}`, {method:'PATCH', body:{title}}) },
+  async setBoardIcon(id, payload){ return fetchJSON(`/api/boards/${id}`, {method:'PATCH', body:payload}) },
   async setBoardColor(id, color){ return fetchJSON(`/api/boards/${id}`, {method:'PATCH', body:{color}}) },
   async deleteBoard(id){ return fetchJSON(`/api/boards/${id}`, {method:'DELETE'}) },
   async getLists(bid){ return fetchJSON(`/api/boards/${bid}/lists`) },
@@ -71,7 +72,7 @@ async function fetchJSON(url, opts={}){
         return Promise.reject(new Error('unauthorized'));
       }
     }
-    throw new Error(msg);
+    const error=new Error(msg);error.status=res.status;throw error;
   }
   if(res.status === 204) return null;
   // some backends may send empty body with 200; guard json parse
@@ -425,6 +426,8 @@ async function init(){
   }
   el('createFirstBoard').addEventListener('click', () => els.btnNewBoard.click());
   connectBoardCatalog();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeWorkspace()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)resumeWorkspace()});
 }
 
 function bindUI(){
@@ -658,7 +661,7 @@ function bindUI(){
   els.dlgCardView.addEventListener('close', () => {
     cardFiles.close();
     if(new URLSearchParams(location.search).has('card')){
-      history.replaceState(null, '', '/?board=' + state.currentBoardId);
+      history.replaceState(null,'',state.currentBoardId?'/?board='+state.currentBoardId:'/');
     }
   });
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
@@ -771,6 +774,8 @@ function bindUI(){
       if(inputEl.closest('dialog')?.open) inputEl.focus({preventScroll:true});
     });
   };
+  el('btnEditCardIcon').addEventListener('click',()=>editObjectIcon('card',state.currentCard));
+  el('btnBoardIcon').addEventListener('click',()=>editObjectIcon('board',state.boards.find(b=>b.id===state.currentBoardId)));
   el('btnEditCardTitle').addEventListener('click', () => setCardTitleEditing(els.cvTitle.hidden));
   bindActivation(el('dlgCardViewHeading'), () => setCardTitleEditing(true));
   els.cvTitle.addEventListener('keydown', e => {
@@ -780,7 +785,7 @@ function bindUI(){
     }
   });
   els.cvTitle.addEventListener('input', () => {
-    el('dlgCardViewHeading').textContent = els.cvTitle.value.trim() || state.currentCard?.title || t('app.dialogs.card.edit');
+    objectIcons.text(el('dlgCardViewHeading'),els.cvTitle.value.trim() || state.currentCard?.title || t('app.dialogs.card.edit'),state.currentCard);
   });
   [els.cardDueAt, els.cvDueAt].forEach(bindDtInput);
 }
@@ -1190,8 +1195,8 @@ function renameBoard(board, node){
     const current = state.boards.find(b => b.id === board.id);
     if(current) current.title = name;
     const row = els.boards.querySelector('[data-id="' + board.id + '"] .t');
-    if(row) row.title = row.textContent = name;
-    if(board.id === state.currentBoardId) els.boardTitle.title = els.boardTitle.textContent = name;
+    if(row)row.title=row.textContent=name;
+    if(board.id === state.currentBoardId){els.boardTitle.title=name;objectIcons.text(els.boardTitle,name,current||board)}
     if(state.searchQuery) renderBoardsList();
   });
 }
@@ -1200,7 +1205,7 @@ function renameList(list, node){
   if(!list || !node) return;
   editTitle(node, t('app.ctx.rename_list'), list.title, async name => {
     await api.updateList(list.id, {title:name});
-    list.title = node.textContent = name;
+    list.title=node.textContent=name;
   });
 }
 
@@ -1240,6 +1245,30 @@ async function editBoardColor(b, li){
     if(color) li.style.setProperty('--clr', color);
     else li.style.removeProperty('--clr');
   } catch(err){ popupUI.error(t('app.errors.cant_save',{msg:err.message})); }
+}
+
+// Metadata is committed independently of the legacy color marker and card drafts.
+async function editObjectIcon(kind,item){
+  if(!item || (kind==='board'&&item.created_by!==state.user?.id))return;
+  const change=await objectIcons.choose(item);
+  if(!change)return;
+  try{
+    if(kind==='board'){
+      await api.setBoardIcon(item.id,change);
+      const current=state.boards.find(b=>b.id===item.id);if(current)Object.assign(current,change);
+      renderBoardsList();
+      if(state.currentBoardId===item.id)objectIcons.decorate(els.boardTitle,change);
+    }else if(kind==='list'){
+      await api.updateList(item.id,change);
+      const current=state.lists.find(l=>l.id===item.id);if(current)Object.assign(current,change);
+      objectIcons.decorate(els.lists.querySelector(`.list[data-id="${item.id}"] > header .list-dot`),change);
+    }else{
+      await api.updateCardFields(item.id,change);
+      const current=findCardInState(item.id)?.card;if(current)Object.assign(current,change);
+      objectIcons.decorate(els.lists.querySelector(`.card[data-id="${item.id}"] > .card-dot`),change);
+      if(state.currentCard?.id===item.id){Object.assign(state.currentCard,change);objectIcons.decorate(el('dlgCardViewHeading'),change)}
+    }
+  }catch(err){popupUI.error(t('app.errors.cant_save',{msg:err.message}))}
 }
 
 // ---- Context menu ----
@@ -1410,6 +1439,7 @@ function buildContextMenuItems(e){
       { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveCardPrompt(id, listId); } },
       { label: t('app.ctx.share'), action: () => shareCard(c) },
       { label: t('app.ctx.color'), action: () => editCardColor(c) },
+      { label: t('objectIcons.edit'), action: () => editObjectIcon('card',c) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_card') : 'Удалить карточку'), danger: true, action: async () => {
           const ok = await confirmDialog('Удалить карточку безвозвратно?'); if(!ok) return;
@@ -1429,6 +1459,7 @@ function buildContextMenuItems(e){
   { label: (typeof t==='function'? t('app.ctx.duplicate_list') : 'Дубликат списка'), action: async () => { await duplicateList(listId); } },
   { label: (typeof t==='function'? t('app.ctx.move') : 'Переместить…'), action: async () => { await moveListPrompt(listId); } },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), action: () => editListColor(l, targetList) },
+      { label:t('objectIcons.edit'), action:()=>editObjectIcon('list',l) },
       {label:'---'}, ...listSortItems(listId),
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_list') : 'Удалить список'), danger: true, action: async () => {
@@ -1447,6 +1478,7 @@ function buildContextMenuItems(e){
     return [
       { label: (typeof t==='function'? t('app.ctx.open_board') : 'Открыть доску'), action: () => openBoard(boardId) },
       { label: (typeof t==='function'? t('app.ctx.color') : 'Цвет…'), disabled: !isOwner, action: () => editBoardColor(b, targetBoardLi) },
+      { label:t('objectIcons.edit'),disabled:!isOwner,action:()=>editObjectIcon('board',b) },
       { label: '---' },
       { label: (typeof t==='function'? t('app.ctx.delete_board') : 'Удалить доску'), danger: true, disabled: !isOwner, action: async () => {
           const ok = await confirmDialog('Удалить доску безвозвратно?'); if(!ok) return;
@@ -1514,6 +1546,8 @@ async function duplicateCard(cardId, sourceListId, targetListId){
     const payload = {};
     if(src.due_at) payload.due_at = src.due_at;
     if(src.color) payload.color = src.color;
+    if(src.icon) payload.icon=src.icon;
+    if(src.icon_color) payload.icon_color=src.icon_color;
     if(Object.keys(payload).length){
       try { await api.updateCardFields(created.id, payload); Object.assign(created, payload); } catch{}
     }
@@ -1534,7 +1568,8 @@ async function duplicateList(listId){
   try {
     state.duplicationInProgress = true;
     const nl = await api.createList(state.currentBoardId, title);
-    if(l.color){ try { await api.updateList(nl.id, { color: l.color }); nl.color = l.color; } catch{} }
+    const marker={};if(l.color)marker.color=l.color;if(l.icon)marker.icon=l.icon;if(l.icon_color)marker.icon_color=l.icon_color;
+    if(Object.keys(marker).length){try{await api.updateList(nl.id,marker);Object.assign(nl,marker)}catch{}}
     // Если список уже добавлен через SSE, повторно не добавляем
     let targetList = state.lists.find(x => x.id === nl.id);
     if(!targetList){
@@ -1693,6 +1728,7 @@ function updateBoardHeaderActions(){
   const btns = [document.getElementById('btnBoardGroups'), els.btnDeleteBoard, els.btnNewList];
   const board = state.boards.find(b => b.id === state.currentBoardId) || null;
   const isOwner = !!(state.user && board && board.created_by && state.user.id === board.created_by);
+  el('btnBoardIcon').hidden=!enabled||!isOwner;
   els.boardTitle.tabIndex = isOwner ? 0 : -1;
   if(isOwner) els.boardTitle.setAttribute('aria-keyshortcuts', 'F2 Enter');
   else els.boardTitle.removeAttribute('aria-keyshortcuts');
@@ -1719,7 +1755,7 @@ function renderBoardsList(){
       '<button type="button" class="t"></button>';
     i18n.apply(li);
     const title = li.querySelector('.t');
-    title.title = title.textContent = b.title;
+    title.title=title.textContent=b.title;objectIcons.decorate(li.querySelector('.ico'),b);
     const select = () => { closeBoardPicker(); openBoard(b.id); };
     if(isOwner){
       if(!boardFolders.visible()) title.setAttribute('aria-description', t('app.sidebar.board_shortcuts'));
@@ -1786,6 +1822,12 @@ async function refreshBoards(preferredBoard, catalogOnly = false){
   try { data = await api.getBoards(scope); }
   catch(err){
     if(request !== boardListRequest) return;
+    if(err.status===401||err.status===403){
+      clearSelectedBoard();
+      state.boards=[];renderBoardsList();
+      if(err.status===401)location.href='/web/login.html';
+      return;
+    }
     console.warn('getBoards failed:', err.message);
     el('boardNotice').hidden = false;
     el('boardNotice').textContent = t('app.board.load_error');
@@ -1801,21 +1843,20 @@ async function refreshBoards(preferredBoard, catalogOnly = false){
   // The board-list SSE refresh does not reload the selected board's cards.
   // Sync its heading too when an agent or another client renames it.
   const active = state.boards.find(board => board.id === state.currentBoardId);
-  if(active) els.boardTitle.title = els.boardTitle.textContent = active.title;
+  if(active){els.boardTitle.title=active.title;objectIcons.text(els.boardTitle,active.title,active)}
   // Ensure selection exists
   const ids = new Set((state.boards||[]).map(b=>b.id));
   if(!state.currentBoardId || !ids.has(state.currentBoardId)){
+    // If access was removed, discard the selected snapshot and any open
+    // card dialog before switching to another accessible board.
+    clearSelectedBoard();
     if(state.boards && state.boards.length){ await openBoard(ids.has(preferredBoard) ? preferredBoard : state.boards[0].id); }
-    else {
-      state.currentBoardId = null; els.boardTitle.title = els.boardTitle.textContent = ''; els.lists.innerHTML = '';
-      if(sse){ sse.close(); sse = null; }
-      updateBoardHeaderActions();
-    }
   }
 }
 
 async function openBoard(id){
   if(state.currentBoardId !== id){
+    closeBoardEvents();
     els.lists.replaceChildren();
     els.boardTitle.removeAttribute('title');
   }
@@ -1829,8 +1870,51 @@ async function openBoard(id){
   await renderBoard(id);
 }
 
-let sse;
+let sse,sseBoard;
 let boardRequest = 0;
+let resumingWorkspace=false;
+
+function closeBoardEvents(){
+  if(sse)sse.close();
+  sse=null;sseBoard=null;
+}
+function clearSelectedBoard(){
+  ++boardRequest;
+  closeBoardEvents();
+  if(els.dlgCardView.open)els.dlgCardView.close();
+  if(state.currentBoardId)state.boardMembers.delete(state.currentBoardId);
+  state.currentCard=null;state.currentBoardId=null;state.lists=[];state.cards.clear();
+  els.boardTitle.title=els.boardTitle.textContent='';els.lists.replaceChildren();
+  updateBoardHeaderActions();
+}
+async function resumeWorkspace(){
+  if(resumingWorkspace)return;
+  resumingWorkspace=true;
+  try{
+    await refreshBoards(undefined,true);
+    if(state.currentBoardId&&!state.duplicationInProgress)await renderBoard(state.currentBoardId,{preserveOnError:true});
+  }finally{resumingWorkspace=false}
+}
+function ensureBoardEvents(id){
+  // Keep the selected board's stream alive across normal re-renders. Closing
+  // it during every update lost subsequent events while resubscribing.
+  if(sse&&sseBoard===id&&sse.readyState!==2)return;
+  closeBoardEvents();
+  const source=new EventSource(`/api/boards/${id}/events`);
+  sse=source;sseBoard=id;
+  let failed=false;
+  source.onmessage=e=>{if(sse===source){try{onEvent(JSON.parse(e.data))}catch{}}};
+  source.onopen=()=>{
+    failed=false;
+    // A first connection or reconnect may have missed writes during the gap.
+    if(sse===source&&state.currentBoardId===id&&!state.duplicationInProgress)renderBoard(id,{preserveOnError:true});
+  };
+  source.onerror=()=>{
+    // Refresh permissions when a stream breaks/terminates. EventSource
+    // manages reconnect itself; never create a reconnect loop in onerror.
+    if(sse===source&&(!failed||source.readyState===2)){failed=true;refreshBoardCatalog()}
+  };
+}
 const pendingCardMoves = new Map(); // card ID -> board ID
 async function renderBoard(id, { preserveOnError = false } = {}){
   // A PATCH or an unrelated SSE can request a snapshot before /move commits.
@@ -1850,15 +1934,28 @@ async function renderBoard(id, { preserveOnError = false } = {}){
     } catch(e){ console.warn('board members load failed', e.message); }
     if(stale()) return;
     const latestBoard = catalogRevision === boardCatalogRevision ? null : state.boards.find(board => board.id === id);
-    els.boardTitle.title = els.boardTitle.textContent = latestBoard?.title ?? full.board.title;
+    const activeMetadata=latestBoard||full.board;els.boardTitle.title=activeMetadata.title;objectIcons.text(els.boardTitle,activeMetadata.title,activeMetadata);
     state.lists = full.lists || []; state.cards.clear();
     for(const l of state.lists){ state.cards.set(l.id, (full.cards && full.cards[l.id]) || []); }
     renderLists();
-    // SSE subscribe
-    if(sse) { sse.close(); sse = null; }
-    sse = new EventSource(`/api/boards/${id}/events`);
-    sse.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch{} };
-  } catch(err){ if(stale() || preserveOnError) return; els.boardTitle.textContent = (typeof t==='function'? t('app.board.load_error') : 'Ошибка загрузки'); popupUI.error((typeof t==='function'? (t('app.errors.failed')+': ') : 'Ошибка: ') + err.message); }
+    if(els.dlgCardView.open && state.currentCard){
+      const fresh=findCardInState(state.currentCard.id)?.card;
+      if(fresh){state.currentCard.icon=fresh.icon;state.currentCard.icon_color=fresh.icon_color;objectIcons.decorate(el('dlgCardViewHeading'),fresh)}
+      else {els.dlgCardView.close();state.currentCard=null;}
+    }
+    ensureBoardEvents(id);
+  } catch(err){
+    if(stale())return;
+    if(err.status===401||err.status===403){
+      clearSelectedBoard();
+      if(err.status===401)location.href='/web/login.html';
+      else refreshBoardCatalog();
+      return;
+    }
+    if(preserveOnError)return;
+    els.boardTitle.textContent=(typeof t==='function'?t('app.board.load_error'):'Ошибка загрузки');
+    popupUI.error((typeof t==='function'?(t('app.errors.failed')+': '):'Ошибка: ')+err.message);
+  }
 }
 
 function onEvent(ev){
@@ -1963,6 +2060,7 @@ function buildListColumn(l){
   i18n.apply(col);
 
   const titleEl = col.querySelector('h3');
+  objectIcons.decorate(col.querySelector('.list-dot'),l);
   titleEl.setAttribute('aria-description', t('app.sidebar.column_shortcuts'));
   bindTitle(titleEl, () => renameList(l, titleEl));
   bindReorderKeys(col, titleEl, 'ArrowLeft', 'ArrowRight', saveColumnOrder);
@@ -2033,6 +2131,7 @@ function renderCard(c){
   i18n.apply(el);
   const code = cardRefs.normalize(c.code);
   if(code) el.querySelector('.btn-card-menu').before(cardRefs.button(code));
+  objectIcons.decorate(el.querySelector('.card-dot'),c);
   renderTaskMeta(el, c);
   el.querySelector('.title').setAttribute('aria-description',t('app.sidebar.card_open'));
   // Only the nearest card owns this gesture. Dot, menu, code and subtask
@@ -2142,7 +2241,7 @@ async function openCard(c, {editTitle=false} = {}){
   populateAssigneeSelect(els.cvAssignee, c);
   setCardStamp('cvCreatedAt', c.created_at);
   setCardStamp('cvRequestedTime', c.requested_at);
-  el('dlgCardViewHeading').textContent = c.title || t('app.dialogs.card.edit');
+  objectIcons.text(el('dlgCardViewHeading'),c.title || t('app.dialogs.card.edit'),c);
   setCardTitleEditing(false);
   setCardDate(els.cvDueAt, c.due_at, true);
   els.cvTitle.value = c.title || '';

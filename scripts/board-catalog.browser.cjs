@@ -36,6 +36,9 @@ const { chromium } = require('playwright');
             this.addEventListener('open',()=>window.catalogObserved.opened++);
             this.addEventListener('message',()=>window.catalogObserved.received++);
             this.addEventListener('error',()=>window.catalogObserved.errors++);
+          } else if(/^\/api\/boards\/\d+\/events$/.test(url)){
+            window.selectedObserved??={opened:0};
+            this.addEventListener('open',()=>window.selectedObserved.opened++);
           }
         }
       }
@@ -62,7 +65,11 @@ const { chromium } = require('playwright');
       await c.p.waitForFunction(()=>window.catalogObserved?.opened>=1,null,{timeout:15000});
     }
     for (const c of [source,same,different,member]) await equalTitle(c.p,f.board,'Browser before');
+    // Selected SSE now performs one initial catch-up snapshot. Await it
+    // before measuring whether unrelated catalog metadata reloads cards.
+    await different.p.waitForFunction(()=>window.selectedObserved?.opened>=1&&boardRequest>=2);
     const unchangedHeading=await different.p.locator('#boardTitle').textContent(), fullBefore=different.requests.full;
+    const selectedOpenedBefore=await different.p.evaluate(()=>window.selectedObserved.opened);
     const foreignBefore=await stranger.p.evaluate(()=>window.catalogObserved.received);
     const emptyBefore=await empty.p.evaluate(()=>window.catalogObserved.received);
     const all=[source,same,different,member];
@@ -82,6 +89,7 @@ const { chromium } = require('playwright');
     for (const c of all) await equalTitle(c.p,f.board,'BrowserAgent');
     await same.p.waitForFunction(()=>document.querySelector('#boardTitle')?.textContent==='BrowserAgent');
 
+    assert.equal(different.requests.full,fullBefore,'catalog-only rename must not reload another selected board');
     console.log('PASS agent rename across open boards');
     // Offline clients catch up automatically when the stream reconnects.
     const before=await different.p.evaluate(()=>window.catalogObserved.opened);
@@ -98,7 +106,8 @@ const { chromium } = require('playwright');
     await equalTitle(different.p,f.board,'WhileOffline');
 
     assert.equal(await different.p.locator('#boardTitle').textContent(),unchangedHeading);
-    assert.equal(different.requests.full,fullBefore,'catalog must not reset cards on the selected board');
+    const selectedOpens=await different.p.evaluate(()=>window.selectedObserved.opened);
+    assert.equal(different.requests.full-fullBefore,selectedOpens-selectedOpenedBefore,'only a real selected-board SSE reconnect may refresh its snapshot');
     assert.equal(await different.p.locator(`.card[data-id="${f.card}"]`).count(),1);
     assert.equal(await stranger.p.evaluate(()=>window.catalogObserved.received),foreignBefore);
     assert.equal(await empty.p.evaluate(()=>window.catalogObserved.received),emptyBefore);

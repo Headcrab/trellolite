@@ -430,7 +430,7 @@ func smartQuery(ctx context.Context, db queryer, p smartActor, rawQuery string) 
  , located as materialized (
  select c.id,c.code,c.title,v.id board_id,v.title board,l.id list_id,l.title list,
  coalesce(u.name,ap.name,'') assignee,c.assignee_user_id assignee_id,c.assignee_agent_id,
- coalesce(rv.reviewer_name,'') reviewer,c.due_at,c.created_at,coalesce(c.color,'') color,c.is_completed,
+ coalesce(rv.reviewer_name,'') reviewer,c.due_at,c.created_at,coalesce(c.color,'') color,c.icon,c.icon_color,c.is_completed,
  `+smartStatus+` status,
  case when e.to_list_id=l.id and not(e.kind='import' and (e.from_list_id is null or e.from_list_id=e.to_list_id))
        and e.occurred_at<=statement_timestamp() then e.occurred_at end entered_at

@@ -44,23 +44,24 @@ func (a *api) handleUpdateList(w http.ResponseWriter, r *http.Request, s boardSc
 		Title *string `json:"title"`
 		Pos   *int64  `json:"pos"`
 		Color *string `json:"color"`
+		iconPatch
 	}
-	if err := readJSON(w, r, &req); err != nil {
+	if err := readJSON(w, r, &req); err != nil || req.iconPatch.validate() != nil {
 		writeError(w, 400, "invalid payload")
 		return
 	}
-	if err := a.store.UpdateList(r.Context(), id, req.Title, req.Pos); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			writeError(w, 404, "not found")
+	if req.Title != nil || req.Pos != nil || req.Color != nil || !req.iconPatch.empty() {
+		res, err := a.store.db.ExecContext(r.Context(), `update lists set title=coalesce($1,title),pos=coalesce($2,pos),
+			color=coalesce($3,color),icon=coalesce($4,icon),icon_color=coalesce($5,icon_color)
+			where id=$6 and board_id=$7`, req.Title, req.Pos, req.Color, req.Icon.value, req.IconColor.value, id, s.boardID)
+		if err != nil {
+			a.log.Error("update list", "err", err)
+			writeError(w, 500, "internal error")
 			return
 		}
-		a.log.Error("update list", "err", err)
-		writeError(w, 500, "internal error")
-		return
-	}
-	if req.Color != nil {
-		if _, err := a.store.db.ExecContext(r.Context(), `update lists set color=$1 where id=$2`, *req.Color, id); err != nil {
-			a.log.Error("update list color", "err", err)
+		if n, _ := res.RowsAffected(); n == 0 {
+			writeError(w, 404, "not found")
+			return
 		}
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})

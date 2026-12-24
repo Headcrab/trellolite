@@ -3,9 +3,11 @@ package main
 import "time"
 
 type Board struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
-	Color string `json:"color,omitempty"`
+	ID        int64  `json:"id"`
+	Title     string `json:"title"`
+	Color     string `json:"color,omitempty"`
+	Icon      string `json:"icon,omitempty"`
+	IconColor string `json:"icon_color,omitempty"`
 	// Pos is used for ordering boards
 	// omitted from JSON to keep payloads small; ordering happens server-side
 	CreatedAt time.Time `json:"created_at"`
@@ -20,6 +22,8 @@ type List struct {
 	BoardID   int64     `json:"board_id"`
 	Title     string    `json:"title"`
 	Color     string    `json:"color,omitempty"`
+	Icon      string    `json:"icon,omitempty"`
+	IconColor string    `json:"icon_color,omitempty"`
 	Pos       int64     `json:"pos"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -34,6 +38,8 @@ type Card struct {
 	Description     string     `json:"description"`
 	DescriptionIsMD bool       `json:"description_is_md"`
 	Color           string     `json:"color,omitempty"`
+	Icon            string     `json:"icon,omitempty"`
+	IconColor       string     `json:"icon_color,omitempty"`
 	Pos             int64      `json:"pos"`
 	IsCompleted     bool       `json:"is_completed"`
 	CompletedAt     *time.Time `json:"completed_at,omitempty"`

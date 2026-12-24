@@ -90,8 +90,9 @@ func (a *api) handleUpdateBoard(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Title *string `json:"title"`
 		Color *string `json:"color"`
+		iconPatch
 	}
-	if err := readJSON(w, r, &req); err != nil {
+	if err := readJSON(w, r, &req); err != nil || req.iconPatch.validate() != nil {
 		writeError(w, 400, "invalid payload")
 		return
 	}
@@ -101,19 +102,20 @@ func (a *api) handleUpdateBoard(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, "title cannot be empty")
 			return
 		}
-		if err := a.store.UpdateBoard(r.Context(), id, title); err != nil {
-			if errors.Is(err, ErrNotFound) {
-				writeError(w, 404, "not found")
-				return
-			}
+		req.Title = &title
+	}
+	if req.Title != nil || req.Color != nil || !req.iconPatch.empty() {
+		res, err := a.store.db.ExecContext(r.Context(), `update boards set title=coalesce($1,title),color=coalesce($2,color),
+			icon=coalesce($3,icon),icon_color=coalesce($4,icon_color) where id=$5 and created_by=$6`,
+			req.Title, req.Color, req.Icon.value, req.IconColor.value, id, u.ID)
+		if err != nil {
 			a.log.Error("update board", "err", err)
 			writeError(w, 500, "internal error")
 			return
 		}
-	}
-	if req.Color != nil {
-		if _, err := a.store.db.ExecContext(r.Context(), `update boards set color=$1 where id=$2`, *req.Color, id); err != nil {
-			a.log.Error("update board color", "err", err)
+		if n, _ := res.RowsAffected(); n == 0 {
+			writeError(w, 403, "forbidden")
+			return
 		}
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
@@ -259,7 +261,10 @@ func (a *api) handleBoardCatalogEvents(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) handleBoardEvents(w http.ResponseWriter, r *http.Request, s boardScope) {
 	id := s.id
-	a.bus.ServeSSE(w, r, id)
+	a.bus.ServeSSE(w, r, id, func() bool {
+		u, err := a.currentUser(r)
+		return err == nil && u.ID == s.user.ID && a.hasBoardAccess(r, u.ID, id)
+	})
 }
 
 func (a *api) handleGetBoardFull(w http.ResponseWriter, r *http.Request, s boardScope) {

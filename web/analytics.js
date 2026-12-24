@@ -181,7 +181,7 @@
 
   function render() {
     rangeSelection();
-    $('boardTitle').textContent = all ? tr('allBoards') + ' · ' + boards.size : data.board.title;
+    objectIcons.text($('boardTitle'),all ? tr('allBoards') + ' · ' + boards.size : data.board.title,all ? null : data.board);
     $('allLink').hidden = all;
     $('allLink').href = reportPath('all');
     $('singleDefinition').hidden = all;
@@ -246,6 +246,7 @@
     const labels = [...table.tHead.rows[0].cells].map(cell => cell.textContent);
     for (const b of boards.values()) {
       const row = body.insertRow(), title = node('th'), link = node('a',b.title);
+      objectIcons.decorate(link,b);
       title.scope = 'row';
       link.href = reportPath(b.id) + '&done=' + b.done;
       title.append(link);
@@ -335,7 +336,7 @@
     const info = node('div',null,'task-info');
     const code = cardRefs.normalize(c.code);
     const link = node('a',code ? code + ' · ' + c.title : c.title,'task-link');
-    link.title = link.textContent;
+    link.title = link.textContent;objectIcons.decorate(link,c);
     link.href = code ? cardRefs.path(code) : '/?board=' + c.boardID + '&card=' + c.id;
     const column = lists.get(c.list_id).title;
     const meta = [all && boards.get(c.boardID).title,!(c.isDone && column === tr('done')) && column,c.who]
@@ -456,7 +457,7 @@
 
   function editDates(card) {
     editing = card;
-    $('taskName').textContent = card.title;
+    objectIcons.text($('taskName'),card.title,card);
     $('startDate').value = card.start_date || '';
     $('dueLabel').textContent = tr('due') + ' · ' + zone;
     $('dueAt').value = localTime(card.due_at);

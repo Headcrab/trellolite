@@ -73,6 +73,7 @@
           row.id = 'cardSuggestion-' + i;
           const name = document.createElement('strong'), hint = document.createElement('small');
           name.textContent = x.code + ' · ' + x.title;
+          window.objectIcons?.decorate(name,x);
           hint.textContent = x.board + (x.archived ? ' · ' + tr('archive') : '');
           if(x.excerpt && ['description','comment'].includes(x.match)) hint.textContent += '\n' + tr(x.match) + ': ' + x.excerpt;
           row.append(name, hint);
