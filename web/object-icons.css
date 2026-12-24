@@ -27,3 +27,15 @@
 @media(max-width:480px){.icon-option span{font-size:10px;letter-spacing:-.015em}.icon-option{padding:4px}}
 /* .btn.icon sets display; explicitly honor the read-only board's hidden action. */
 #btnBoardIcon[hidden]{display:none!important}
+/* Compact, horizontal category rail on narrow screens; all options remain
+   keyboard-focusable with native scrolling. Large catalogs stay in the grid. */
+.icon-result-count{font-size:12px;color:var(--muted);margin:0;line-height:1.25}
+.icon-categories{flex-wrap:wrap;gap:5px}
+.icon-categories button{font-size:12px;min-height:32px;padding:6px 9px}
+.icon-grid{scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+@media(max-width:480px){
+  .icon-categories{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:thin;padding:2px;scroll-padding-inline:3px}
+  .icon-categories button{white-space:nowrap;flex:0 0 auto}
+  .icon-grid{max-height:35vh}
+  .icon-option span{font-size:10px}
+}

@@ -45,15 +45,21 @@ const path=require('node:path');
     if(board===f.board) await p.locator(`.card[data-id="${f.card}"]`).waitFor({state:'attached'});
     return {ctx,p,counters};
   }
-  async function glyph(p,selector,tint){
-    await p.waitForFunction(({selector,tint})=>{
+  async function glyph(p,selector,tint,shape='check'){
+    await p.waitForFunction(({selector,tint,shape})=>{
       const node=document.querySelector(selector);
-      return node?.dataset.icon==='check'&&getComputedStyle(node).color===tint&&node.getAttribute('stroke')==='currentColor';
-    },{selector,tint},{timeout:15000});
+      return node?.dataset.icon===shape&&getComputedStyle(node).color===tint&&node.getAttribute('stroke')==='currentColor';
+    },{selector,tint,shape},{timeout:15000});
   }
-  async function chooser(p,opener,tint,shape='check',screenshot=''){
+  async function chooser(p,opener,tint,shape='check',screenshot='',search=''){
     await opener.click();
     await p.locator('#objectIconPicker').waitFor({state:'visible'});
+    if(search==='автовесовая'||search==='controller'){
+      await p.locator('.icon-categories button[data-category="industry"]').click();
+      assert.equal(await p.locator('#objectIconGrid button[data-icon]').count(),20);
+      if(outDir){await fs.mkdir(outDir,{recursive:true});await p.screenshot({path:path.join(outDir,search==='controller'?'expanded-industry-mobile.png':'expanded-industry-desktop.png')});}
+    }
+    if(search)await p.locator('#objectIconSearch').fill(search);
     if(shape)await p.locator(`#objectIconGrid button[data-icon="${shape}"]`).click();
     if(tint)await p.locator(`.icon-swatch[data-tint="${tint}"]`).click();
     if(outDir&&screenshot){await fs.mkdir(outDir,{recursive:true});await p.screenshot({path:path.join(outDir,screenshot)});}
@@ -86,10 +92,39 @@ const path=require('node:path');
       view(f.owner,1280,'en',f.otherBoard),view(f.member,1280,'en',f.board)
     ]);
     const p=desk.p,m=mobile.p,other=third.p,guest=shared.p;
-    const initialStream=await m.evaluate(()=>window.boardEvents.created);
     const spec=await (await p.request.get('/web/openapi.json')).json();
     assert.deepEqual((await p.evaluate(()=>objectIcons.keys.slice().sort())),spec.components.schemas.WriteIcon.enum.filter(Boolean).sort());
     assert.equal(await guest.locator('#btnBoardIcon').isVisible(),false);
+    assert.equal(spec.components.schemas.WriteIcon.enum.length,133);
+    // New thematic shapes on the real board, column and card. Search both
+    // languages regardless of UI locale; verify the independent tint and
+    // propagation to other authenticated clients, including a different board.
+    await chooser(p,p.locator('#btnBoardIcon'),'#16a34a','weighbridge','expanded-icon-search-desktop.png','автовесовая');
+    for(const page of [p,m,guest])await glyph(page,boardHeading,green,'weighbridge');
+    await glyph(other,boardRow,green,'weighbridge');
+    await chooser(p,await menu(p,`.list[data-id="${f.list}"] .btn-list-menu`),'#dc2626','graduation-cap','','graduation');
+    for(const page of [p,m,guest])await glyph(page,listGlyph,red,'graduation-cap');
+    const newMobileTitle=m.locator(`.card[data-id="${f.card}"] .title`);
+    await newMobileTitle.tap();await newMobileTitle.tap();
+    await m.locator('#dlgCardView').waitFor({state:'visible'});
+    await chooser(m,m.locator('#btnEditCardIcon'),'#16a34a','plc','expanded-icon-search-mobile.png','controller');
+    await glyph(m,dialogGlyph,green,'plc');await glyph(p,cardGlyph,green,'plc');
+    await m.locator('#btnCloseCardView').click();
+    const expandedPatch=await fetch(base.origin+'/api/v1/boards/'+f.board,{
+      method:'PATCH',headers:{Authorization:'Bearer '+f.token,'Content-Type':'application/json','Idempotency-Key':'expanded-agent-shape'},body:JSON.stringify({icon:'music-band'})
+    });assert.equal(expandedPatch.status,200);
+    for(const page of [p,m,guest])await glyph(page,boardHeading,green,'music-band');
+    await glyph(other,boardRow,green,'music-band');
+    await Promise.all([p.reload(),m.reload()]);
+    for(const page of [p,m]){
+      await glyph(page,boardHeading,green,'music-band');await glyph(page,listGlyph,red,'graduation-cap');await glyph(page,cardGlyph,green,'plc');
+    }
+    await reset(p,p.locator('#btnBoardIcon'));await noGlyph(m,boardHeading);
+    await reset(p,await menu(p,`.list[data-id="${f.list}"] .btn-list-menu`));await noGlyph(m,listGlyph);
+    await reset(p,await menu(p,`.card[data-id="${f.card}"] .btn-card-menu`));await noGlyph(m,cardGlyph);
+    await legacy(p,false);
+    console.log('PASS expanded RU+EN search, board/list/card shapes, theme/tint, agent patch, cross-client reload and reset');
+    const expandedInitialStream=await m.evaluate(()=>window.boardEvents.created);
     await chooser(p,p.locator('#btnBoardIcon'),'#16a34a','check','real-icon-picker-desktop.png');
     for(const page of [p,m,guest])await glyph(page,boardHeading,green);
     await glyph(other,boardRow,green);
@@ -103,7 +138,7 @@ const path=require('node:path');
       method:'PATCH',headers:{Authorization:'Bearer '+f.token,'Content-Type':'application/json','Idempotency-Key':'real-icon-agent-list'},body:JSON.stringify({icon_color:'#dc2626'})
     });assert.equal(patch.status,200);
     await glyph(p,listGlyph,red);await glyph(m,listGlyph,red);
-    assert.equal(await m.evaluate(()=>window.boardEvents.created),initialStream,'redraw must not disconnect SSE');
+    assert.equal(await m.evaluate(()=>window.boardEvents.created),expandedInitialStream,'redraw must not disconnect SSE');
     console.log('PASS board/list icons and rapid cross-client tint changes');
 
     const mobileTitle=m.locator(`.card[data-id="${f.card}"] .title`);await mobileTitle.tap();await mobileTitle.tap();

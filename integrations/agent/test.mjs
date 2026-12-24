@@ -319,6 +319,9 @@ test('Glyph shape and tint are independent across the existing patch tools', asy
   const {tools}=await mcp.request('tools/list');
   const spec=JSON.parse(await readFile(new URL('../../web/openapi.json',import.meta.url),'utf8'));
   const shape=spec.components.schemas.WriteIcon.enum;
+  assert.equal(shape.length,133); // Empty reset + 132 glyphs.
+  assert.equal(new Set(shape).size,shape.length);
+  for(const slug of ['plc','sensor','calibration','survey','quarry','translate','film','map','camera','brain','music-band','phone','alarm','weighbridge','resume','domain','graduation-cap']) assert.ok(shape.includes(slug));
   const tint=spec.components.schemas.WriteIconColor.pattern;
   for (const [name,id,route] of [['update_board','board_id','boards'],['update_list','list_id','lists'],['update_card','card_id','cards']]){
     const {inputSchema}=tools.find(x=>x.name===name);
@@ -326,6 +329,9 @@ test('Glyph shape and tint are independent across the existing patch tools', asy
     assert.equal(inputSchema.properties.icon_color.pattern,tint);
     await mcp.call(name,{[id]:1,icon:'check',icon_color:'#00Aa00',request_id:'check-green'});
     assert.deepEqual(seen.at(-1),['PATCH','/api/v1/'+route+'/1','check-green',{icon:'check',icon_color:'#00Aa00'}]);
+    const newShape={boards:'plc',lists:'weighbridge',cards:'graduation-cap'}[route];
+    await mcp.call(name,{[id]:1,icon:newShape,request_id:'expanded-shape'});
+    assert.deepEqual(seen.at(-1),['PATCH','/api/v1/'+route+'/1','expanded-shape',{icon:newShape}]);
     await mcp.call(name,{[id]:1,icon_color:'#bb0000',request_id:'check-red-1'});
     assert.deepEqual(seen.at(-1)[3],{icon_color:'#bb0000'});
     await mcp.call(name,{[id]:1,icon:'',icon_color:'',request_id:'reset-icon-1'});

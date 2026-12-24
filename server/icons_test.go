@@ -11,12 +11,61 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
+
+// The deployed v1 catalog had exactly these shapes and the stable constraint
+// names below. This fixture exercises the real upgrade, not just a fresh DB.
+const legacyIconNames = "folder briefcase check clock flag bolt bug code tool chart person group star book calendar clipboard target settings mail globe home shield lock heart bookmark search lightbulb rocket tag warning question info"
+
+func legacyIconSchemaFixture() string {
+	shapes := "'','" + strings.Join(strings.Fields(legacyIconNames), "','") + "'"
+	var sql strings.Builder
+	for _, table := range []string{"boards", "lists", "cards"} {
+		sql.WriteString("alter table " + table + " add column if not exists icon text not null default '';\n")
+		sql.WriteString("alter table " + table + " add column if not exists icon_color text not null default '';\n")
+		sql.WriteString("do $$ begin alter table " + table + " add constraint " + table + "_icon_shape check(icon in (" + shapes + ")); exception when duplicate_object then null; end $$;\n")
+		sql.WriteString("do $$ begin alter table " + table + " add constraint " + table + "_icon_tint check(icon_color='' or (char_length(icon_color)=7 and icon_color ~ '^#[0-9a-f]{6}$')); exception when duplicate_object then null; end $$;\n")
+	}
+	return sql.String()
+}
+
+func TestIconCatalogContract(t *testing.T) {
+	names := strings.Fields(iconShapeNames)
+	if len(names) != 132 || !slices.Equal(names[:32], strings.Fields(legacyIconNames)) {
+		t.Fatal("catalog count or historical shape identifiers changed")
+	}
+	seen := map[string]bool{}
+	nameRE := regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+	for _, name := range names {
+		if seen[name] || !nameRE.MatchString(name) {
+			t.Fatalf("invalid or duplicate shape %q", name)
+		}
+		seen[name] = true
+		var p iconPatch
+		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"icon":%q}`, name)), &p); err != nil || p.validate() != nil {
+			t.Fatalf("API rejects catalog shape %q", name)
+		}
+	}
+	data, err := os.ReadFile("../web/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct{ Enum []string }
+		}
+	}
+	if err := json.Unmarshal(data, &spec); err != nil || !slices.Equal(spec.Components.Schemas["WriteIcon"].Enum, append([]string{""}, names...)) {
+		t.Fatal("OpenAPI icon enumeration differs from the server allowlist", err)
+	}
+}
 
 func TestEntityIcons(t *testing.T) {
 	port, err := strconv.Atoi(os.Getenv("TRELLOLITE_TEST_PORT"))
@@ -58,8 +107,57 @@ func TestEntityIcons(t *testing.T) {
 	must(db.QueryRow("insert into boards(title,color,created_by) values('Legacy board','#112233',$1) returning id", owner.ID).Scan(&boardID))
 	must(db.QueryRow("insert into lists(board_id,title,color) values($1,'Legacy list','#445566') returning id", boardID).Scan(&listID))
 	must(db.QueryRow("insert into cards(list_id,title,description,color) values($1,'Legacy original','Keep this description','#778899') returning id", listID).Scan(&cardID))
+	// Simulate deployed v1 with old nonempty glyphs and prove the formerly
+	// rejected shape is now valid. Preserve all legacy presentation fields.
+	_, err = db.Exec(legacyIconSchemaFixture())
+	must(err)
+	for i, table := range []string{"boards", "lists", "cards"} {
+		id := []int64{boardID, listID, cardID}[i]
+		_, err = db.Exec("update "+table+" set icon=$1,icon_color=$2 where id=$3", []string{"check", "tool", "folder"}[i], "#22aa77", id)
+		must(err)
+		if _, e := db.Exec("update "+table+" set icon='weighbridge' where id=$1", id); e == nil {
+			t.Fatalf("v1 %s unexpectedly accepts a new icon", table)
+		}
+	}
 	must(s.Migrate(ctx))
-	must(s.Migrate(ctx))
+	for i, table := range []string{"boards", "lists", "cards"} {
+		id := []int64{boardID, listID, cardID}[i]
+		var shape, tint string
+		must(db.QueryRow("select icon,icon_color from "+table+" where id=$1", id).Scan(&shape, &tint))
+		if shape != []string{"check", "tool", "folder"}[i] || tint != "#22aa77" {
+			t.Fatalf("catalog migration damaged existing %s glyph", table)
+		}
+		// Prove every shape is also accepted by PostgreSQL, not only the API.
+		for _, shape := range strings.Fields(iconShapeNames) {
+			_, err = db.Exec("update "+table+" set icon=$1 where id=$2", shape, id)
+			must(err)
+		}
+		if _, e := db.Exec("update "+table+" set icon='unknown-shape' where id=$1", id); e == nil {
+			t.Fatalf("v2 %s accepts unknown icon", table)
+		}
+	}
+	// The older migration reuses the same constraint name and must not try to
+	// narrow the catalog again during rollback, when new icons already exist.
+	_, err = db.Exec(legacyIconSchemaFixture())
+	must(err)
+	for i, table := range []string{"boards", "lists", "cards"} {
+		id := []int64{boardID, listID, cardID}[i]
+		var before, after int64
+		const q = "select oid::bigint from pg_constraint where conrelid=$1::regclass and conname=$2"
+		must(db.QueryRow(q, table, table+"_icon_shape").Scan(&before))
+		must(s.Migrate(ctx))
+		must(db.QueryRow(q, table, table+"_icon_shape").Scan(&after))
+		if before != after {
+			t.Fatalf("unchanged catalog rebuilt %s constraint", table)
+		}
+		var shape string
+		must(db.QueryRow("select icon from "+table+" where id=$1", id).Scan(&shape))
+		if shape != "graduation-cap" {
+			t.Fatalf("restart changed new %s shape %q", table, shape)
+		}
+		_, err = db.Exec("update "+table+" set icon='',icon_color='' where id=$1", id)
+		must(err)
+	}
 	b, err := s.GetBoard(ctx, boardID)
 	must(err)
 	l, err := s.GetList(ctx, listID)
@@ -355,6 +453,35 @@ func TestEntityIcons(t *testing.T) {
 		if _, err := db.Exec("update cards set icon_color='url(evil)' where id=$1", cardID); err == nil {
 			t.Fatal("invalid tint at rest")
 		}
+	})
+	t.Run("expanded catalog writes and ACL", func(t *testing.T) {
+		newShapes := []string{"plc", "weighbridge", "graduation-cap"}
+		colors := []string{"#123abc", "#dc2626", "#16a34a"}
+		v := make([]appearance, 3)
+		for i, p := range paths {
+			body := fmt.Sprintf(`{"icon":%q,"icon_color":%q}`, newShapes[i], colors[i])
+			call(t, outsider, "PATCH", p, "", body, 403, nil)
+			call(t, reader, "PATCH", "v1/"+p, "expanded-denied", body, 403, nil)
+			call(t, stranger, "PATCH", "v1/"+p, "expanded-denied-foreign", body, 403, nil)
+			if i == 0 {
+				call(t, sharedWriter, "PATCH", "v1/"+p, "expanded-denied-shared-board", body, 403, nil)
+			}
+			call(t, own, "PATCH", p, "", body, 200, nil)
+			call(t, writer, "PATCH", "v1/"+p, fmt.Sprintf("expanded-tint-%d", i), `{"icon_color":"#7c3aed"}`, 200, nil)
+			v[i] = appearance{newShapes[i], "#7c3aed", "#abcdef"}
+		}
+		verify(t, read(t, secondary), v)
+		verify(t, read(t, reader), v)
+		for i, p := range paths {
+			call(t, writer, "PATCH", "v1/"+p, fmt.Sprintf("expanded-to-legacy-%d", i), `{"icon":"check"}`, 200, nil)
+			v[i].Icon = "check"
+		}
+		verify(t, read(t, own), v)
+		for i, p := range paths {
+			call(t, own, "PATCH", p, "", `{"icon":"","icon_color":""}`, 200, nil)
+			v[i].Icon, v[i].Tint = "", ""
+		}
+		verify(t, read(t, reader), v)
 	})
 	t.Run("read-only shortcuts archive and share", func(t *testing.T) {
 		call(t, writer, "PATCH", "v1/"+cardPath, "secondary-icon", `{"icon":"star","icon_color":"#7c3aed"}`, 200, nil)

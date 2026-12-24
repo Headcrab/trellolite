@@ -69,7 +69,7 @@ CLI печатает один объект JSON. При ошибке код за
 
 ## Пиктограммы объектов
 
-В существующих `update_board`, `update_list`, `update_card` (PATCH) доступны независимые поля `icon` — идентификатор из [закрытого набора WriteIcon](../../web/openapi.json), и `icon_color` — шестизначный hex, либо пустая строка для цвета темы. Например, одна форма `check` может иметь любой разрешённый оттенок:
+В существующих `update_board`, `update_list`, `update_card` (PATCH) доступны независимые поля `icon` — идентификатор из [закрытого набора WriteIcon](../../web/openapi.json) (132 формы, включая `plc`, `sensor`, `survey`, `translate`, `film`, `map`, `camera`, `brain`) и `icon_color` — шестизначный hex, либо пустая строка для цвета темы. Например, одна форма `check` может иметь любой разрешённый оттенок:
 
 ```sh
 printf '%s\n' '{"board_id":42,"icon":"check","icon_color":"#16a34a","request_id":"icon-check-42"}' | node trellolite.mjs --call update_board
