@@ -278,9 +278,9 @@ func TestAgentAttachmentContract(t *testing.T) {
 	}
 
 	var composed Card
-	cf := map[string]string{"card": fmt.Sprintf(`{"title":"Atomic card","parent_id":%d,"description":"**MD**","description_is_md":true}`, card.ID)}
+	cf := map[string]string{"card": fmt.Sprintf(`{"title":"Atomic card","priority":3,"parent_id":%d,"description":"**MD**","description_is_md":true}`, card.ID)}
 	push(g.Token, create, "card-file", "new.txt", txt, cf, 201, &composed)
-	if composed.ID == 0 || composed.ParentID == nil || *composed.ParentID != card.ID || !composed.DescriptionIsMD || composed.Code == "" {
+	if composed.Priority != 3 || composed.ID == 0 || composed.ParentID == nil || *composed.ParentID != card.ID || !composed.DescriptionIsMD || composed.Code == "" {
 		t.Fatalf("wrong card response %+v", composed)
 	}
 	r = push(g.Token, create, "card-file", "new.txt", txt, cf, 201, nil)

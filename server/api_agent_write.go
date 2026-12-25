@@ -156,10 +156,11 @@ func (c *agentCall) apply(body []byte) error {
 
 func (c *agentCall) writeCard(body []byte) error {
 	var req struct {
-		Title       *string `json:"title"`
-		Description *string `json:"description"`
-		ParentID    *int64  `json:"parent_id"`
-		Color       *string `json:"color"`
+		Priority    optionalCardPriority `json:"priority"`
+		Title       *string              `json:"title"`
+		Description *string              `json:"description"`
+		ParentID    *int64               `json:"parent_id"`
+		Color       *string              `json:"color"`
 		iconPatch
 		assignmentInput
 		DueAt *string `json:"due_at"`
@@ -171,7 +172,7 @@ func (c *agentCall) writeCard(body []byte) error {
 	if create && (req.Title == nil || req.Color != nil || !req.iconPatch.empty()) || !create && req.ParentID != nil || agentColor(req.Color) != nil || req.iconPatch.validate() != nil {
 		return badInput
 	}
-	if req.Title == nil && req.Description == nil && req.assignmentInput.empty() && req.DueAt == nil && req.Color == nil && req.iconPatch.empty() {
+	if req.Title == nil && req.Description == nil && req.assignmentInput.empty() && req.DueAt == nil && req.Color == nil && req.iconPatch.empty() && req.Priority.value == nil {
 		return badInput
 	}
 	if req.Title != nil {
@@ -206,7 +207,7 @@ func (c *agentCall) writeCard(body []byte) error {
 		if req.Description != nil {
 			desc = *req.Description
 		}
-		card, err := createCard(c.ctx, c.tx, c.listID, *req.Title, desc, false, req.ParentID, due)
+		card, err := createCard(c.ctx, c.tx, c.listID, *req.Title, desc, false, req.ParentID, due, req.Priority.value)
 		if err != nil {
 			return err
 		}
@@ -215,12 +216,12 @@ func (c *agentCall) writeCard(body []byte) error {
 	if _, err := req.assignmentInput.apply(c.ctx, c.tx, c.boardID, c.id, false); err != nil {
 		return err
 	}
-	if create || req.Title == nil && req.Description == nil && req.DueAt == nil && req.Color == nil && req.iconPatch.empty() {
+	if create || req.Title == nil && req.Description == nil && req.DueAt == nil && req.Color == nil && req.iconPatch.empty() && req.Priority.value == nil {
 		return nil
 	}
 	_, err := c.tx.ExecContext(c.ctx, `update cards set title=coalesce($1,title),description=coalesce($2,description),
-        due_at=case when $3 then $4 else due_at end,color=coalesce($5,color),icon=coalesce($6,icon),icon_color=coalesce($7,icon_color)
-        where id=$8 and list_id=$9`, req.Title, req.Description, req.DueAt != nil, due, req.Color, req.Icon.value, req.IconColor.value, c.id, c.listID)
+        due_at=case when $3 then $4 else due_at end,color=coalesce($5,color),icon=coalesce($6,icon),icon_color=coalesce($7,icon_color),priority=coalesce($10,priority)
+        where id=$8 and list_id=$9`, req.Title, req.Description, req.DueAt != nil, due, req.Color, req.Icon.value, req.IconColor.value, c.id, c.listID, req.Priority.value)
 	return err
 }
 

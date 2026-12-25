@@ -96,6 +96,7 @@
         '<h2 class="title">'+escapeHTML(c.title||'')+'</h2>'+
         (c.description?('<div class="desc">'+descHtml+'</div>'):'')+
         '<div class="meta">'+
+          (c.priority>0 && c.priority<=4?('<span class="badge">'+escapeHTML(tt('app.dialogs.card.priority','Приоритет задачи')+': '+tt('app.dialogs.card.priority_'+c.priority,String(c.priority)))+'</span>'):'')+
           (assignee?('<span class="badge" title="'+escapeHTML(tt('app.dialogs.card.assignee','Исполнитель'))+'">'+
                        '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5Z"/></svg>'+
                        '<span>'+escapeHTML(assignee)+'</span>'+

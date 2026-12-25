@@ -134,7 +134,7 @@ func (a *api) createAttachedCard(w http.ResponseWriter, r *http.Request, s board
 		writeError(w, 409, "attachment quota reached")
 		return
 	}
-	c, err := createCardTx(ctx, tx, s.id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, boardID, req.assignmentInput, due)
+	c, err := createCardTx(ctx, tx, s.id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, boardID, req.assignmentInput, due, req.Priority.value)
 	if err != nil {
 		var inputErr *agentError
 		if errors.As(err, &inputErr) {

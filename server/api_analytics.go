@@ -21,6 +21,7 @@ type reportCard struct {
 	Color           string     `json:"color,omitempty"`
 	Icon            string     `json:"icon,omitempty"`
 	IconColor       string     `json:"icon_color,omitempty"`
+	Priority        int        `json:"priority"`
 	Pos             int64      `json:"pos"`
 	CreatedAt       time.Time  `json:"created_at"`
 	AssigneeID      *int64     `json:"assignee_id,omitempty"`
@@ -338,7 +339,7 @@ func (p reportWindow) day(t time.Time) int {
 
 func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindow) error {
 	rows, err := tx.QueryContext(ctx, `
-        select l.board_id,c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.icon,c.icon_color,c.pos,c.created_at,
+        select l.board_id,c.code,c.id,c.list_id,c.parent_card_id,c.title,coalesce(c.color,''),c.icon,c.icon_color,c.priority,c.pos,c.created_at,
                c.assignee_user_id,coalesce(u.name,ap.name,''),c.assignee_agent_id,c.requested_at,coalesce(to_char(c.start_date,'YYYY-MM-DD'),''),c.due_at,
                (select e.occurred_at from card_list_events e
                 where e.card_id=c.id and e.board_id=l.board_id and e.to_list_id=l.id and e.kind<>'reorder' order by e.id desc limit 1), c.is_completed,c.completed_at
@@ -352,7 +353,7 @@ func (rep *boardReport) readCards(ctx context.Context, tx *sql.Tx, p reportWindo
 	for rows.Next() {
 		var c reportCard
 		var boardID int64
-		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt, &c.IsCompleted, &c.CompletedAt); err != nil {
+		if err = rows.Scan(&boardID, &c.Code, &c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Color, &c.Icon, &c.IconColor, &c.Priority, &c.Pos, &c.CreatedAt, &c.AssigneeID, &c.Assignee, &c.AssigneeAgentID, &c.RequestedAt, &c.StartDate, &c.DueAt, &c.EnteredAt, &c.IsCompleted, &c.CompletedAt); err != nil {
 			return err
 		}
 		rep.Cards = append(rep.Cards, c)

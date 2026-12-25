@@ -196,3 +196,7 @@ node integrations/agent/demo.mjs --apply qa-01
 ```
 
 [Демо](demo.mjs) через stdio создаёт доску «Agent demo qa-01», две колонки и карточку «Проверить интеграцию», перемещает её в «В работе» и сверяет ID по свежему снимку. Ожидаемый результат: `verified: true`, при повторе - те же ID и `replayed: true`. Для нового сценария используйте другой идентификатор. Доска остаётся в интерфейсе для проверки, затем её можно убрать вручную.
+
+### Task priority
+
+On `create_card` or `update_card`, set integer `priority`: **0** unset, **1** low, **2** normal, **3** high, **4** critical. Omit it to leave an existing priority alone. Reads such as `get_card` return the stored value. Sorting by priority in a column is a local view and does not change positions for other board members.

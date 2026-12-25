@@ -66,6 +66,14 @@ const path=require('node:path');
     await p.locator('#objectIconSave').click();
     await p.locator('#objectIconPicker').waitFor({state:'hidden'});
   }
+  async function doubleTap(p,target){
+    // Two locator.tap calls each repeat scroll/stability waits; on a loaded
+    // runner, that artificially exceeds the app's 420ms human gesture window.
+    await target.scrollIntoViewIfNeeded();
+    const b=await target.boundingBox();assert.ok(b);
+    const x=b.x+b.width/2,y=b.y+b.height/2;
+    await p.touchscreen.tap(x,y);await p.touchscreen.tap(x,y);
+  }
   async function menu(p,selector){
     await p.locator(selector).click();
     return p.locator('.ctx-menu').getByText('Icon…',{exact:true});
@@ -105,7 +113,7 @@ const path=require('node:path');
     await chooser(p,await menu(p,`.list[data-id="${f.list}"] .btn-list-menu`),'#dc2626','graduation-cap','','graduation');
     for(const page of [p,m,guest])await glyph(page,listGlyph,red,'graduation-cap');
     const newMobileTitle=m.locator(`.card[data-id="${f.card}"] .title`);
-    await newMobileTitle.tap();await newMobileTitle.tap();
+    await doubleTap(m,newMobileTitle);
     await m.locator('#dlgCardView').waitFor({state:'visible'});
     await chooser(m,m.locator('#btnEditCardIcon'),'#16a34a','plc','expanded-icon-search-mobile.png','controller');
     await glyph(m,dialogGlyph,green,'plc');await glyph(p,cardGlyph,green,'plc');
@@ -141,7 +149,7 @@ const path=require('node:path');
     assert.equal(await m.evaluate(()=>window.boardEvents.created),expandedInitialStream,'redraw must not disconnect SSE');
     console.log('PASS board/list icons and rapid cross-client tint changes');
 
-    const mobileTitle=m.locator(`.card[data-id="${f.card}"] .title`);await mobileTitle.tap();await mobileTitle.tap();
+    const mobileTitle=m.locator(`.card[data-id="${f.card}"] .title`);await doubleTap(m,mobileTitle);
     await m.locator('#dlgCardView').waitFor({state:'visible'});
     await m.locator('#btnEditCardTitle').click();
     await m.locator('#cvTitle').fill('Unsaved local draft');

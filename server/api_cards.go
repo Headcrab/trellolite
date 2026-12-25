@@ -20,11 +20,12 @@ func (a *api) handleCardsByList(w http.ResponseWriter, r *http.Request, s boardS
 }
 
 type createCardInput struct {
-	Title           string `json:"title"`
-	Description     string `json:"description"`
-	DescriptionIsMD bool   `json:"description_is_md"`
-	ParentID        *int64 `json:"parent_id"`
-	DueAt           string `json:"due_at"`
+	Priority        optionalCardPriority `json:"priority"`
+	Title           string               `json:"title"`
+	Description     string               `json:"description"`
+	DescriptionIsMD bool                 `json:"description_is_md"`
+	ParentID        *int64               `json:"parent_id"`
+	DueAt           string               `json:"due_at"`
 	assignmentInput
 }
 
@@ -66,7 +67,7 @@ func (a *api) handleCreateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		writeError(w, 400, "invalid due date")
 		return
 	}
-	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, s.boardID, req.assignmentInput, due)
+	c, err := a.store.createCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.DescriptionIsMD, req.ParentID, s.boardID, req.assignmentInput, due, req.Priority.value)
 	if err != nil {
 		var inputErr *agentError
 		if errors.As(err, &inputErr) {
@@ -87,11 +88,12 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 	id := s.id
 	var due *sql.NullTime
 	var req struct {
-		Title       *string `json:"title"`
-		Description *string `json:"description"`
-		Pos         *int64  `json:"pos"`
-		DueAt       *string `json:"due_at"`
-		Color       *string `json:"color"`
+		Title       *string              `json:"title"`
+		Description *string              `json:"description"`
+		Pos         *int64               `json:"pos"`
+		DueAt       *string              `json:"due_at"`
+		Color       *string              `json:"color"`
+		Priority    optionalCardPriority `json:"priority"`
 		iconPatch
 		DescriptionIsMD *bool `json:"description_is_md"`
 		assignmentInput
@@ -117,7 +119,7 @@ func (a *api) handleUpdateCard(w http.ResponseWriter, r *http.Request, s boardSc
 		agentFailure(w, err)
 		return
 	}
-	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID, req.Color, req.iconPatch); err != nil {
+	if err := a.store.UpdateCard(humanActor(r.Context(), s.user), id, req.Title, req.Description, req.Pos, due, req.DescriptionIsMD, s.boardID, req.assignmentInput, req.ParentID, req.Color, req.iconPatch, req.Priority.value); err != nil {
 		var inputErr *agentError
 		if errors.As(err, &inputErr) {
 			agentFailure(w, err)

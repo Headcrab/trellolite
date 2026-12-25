@@ -30,7 +30,7 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema+reviewSchema+boardFolderSchema+smartFolderSchema+iconSchema)
+	_, err := s.db.ExecContext(ctx, schema+agentSchema+agentGrantSchema+analyticsSchema+archiveSchema+cardCodeSchema+assignmentSchema+groupAgentSchema+commentAuthorshipSchema+completionSchema+attachmentSchema+reviewSchema+boardFolderSchema+smartFolderSchema+iconSchema+cardPrioritySchema)
 	return err
 }
 
@@ -398,7 +398,7 @@ func (s *Store) DeleteList(ctx context.Context, id int64) error {
 
 func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.icon,c.icon_color,c.pos,c.due_at,
+		`select c.id,c.list_id,c.parent_card_id,c.title,c.description,coalesce(c.color,''),c.icon,c.icon_color,c.priority,c.pos,c.due_at,
         c.assignee_user_id,c.created_at,coalesce(c.description_is_md,false),c.code,
         c.assignee_agent_id,c.requested_at,coalesce(u.name,p.name,''),c.is_completed,c.completed_at,coalesce((select v.reviewer_name from card_review_requests v where v.card_id=c.id and v.closed_at is null),'')
         from cards c left join users u on u.id=c.assignee_user_id left join agent_profiles p on p.id=c.assignee_agent_id
@@ -410,7 +410,7 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 	var out []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt, &c.Reviewer); err != nil {
+		if err := rows.Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Priority, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.AssigneeAgentID, &c.RequestedAt, &c.Assignee, &c.IsCompleted, &c.CompletedAt, &c.Reviewer); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -419,23 +419,23 @@ func (s *Store) CardsByList(ctx context.Context, listID int64) ([]Card, error) {
 }
 
 func (s *Store) CreateCard(ctx context.Context, listID int64, title, description string, isMD bool) (Card, error) {
-	return s.createCard(ctx, listID, title, description, isMD, nil, 0, assignmentInput{}, nil)
+	return s.createCard(ctx, listID, title, description, isMD, nil, 0, assignmentInput{}, nil, nil)
 }
 
-func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time) (Card, error) {
+func (s *Store) createCard(ctx context.Context, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time, priority *int) (Card, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Card{}, err
 	}
 	defer tx.Rollback()
-	out, err := createCardTx(ctx, tx, listID, title, description, isMD, parentID, bid, input, due)
+	out, err := createCardTx(ctx, tx, listID, title, description, isMD, parentID, bid, input, due, priority)
 	if err != nil {
 		return out, err
 	}
 	return out, tx.Commit()
 }
 
-func createCardTx(ctx context.Context, tx *sql.Tx, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time) (Card, error) {
+func createCardTx(ctx context.Context, tx *sql.Tx, listID int64, title, description string, isMD bool, parentID *int64, bid int64, input assignmentInput, due *time.Time, priority *int) (Card, error) {
 	var err error
 	if err = setHumanHistory(ctx, tx); err != nil {
 		return Card{}, err
@@ -446,7 +446,7 @@ func createCardTx(ctx context.Context, tx *sql.Tx, listID int64, title, descript
 			return Card{}, err
 		}
 	}
-	out, err := createCard(ctx, tx, listID, title, description, isMD, parentID, due)
+	out, err := createCard(ctx, tx, listID, title, description, isMD, parentID, due, priority)
 	if err != nil {
 		return out, err
 	}
@@ -463,17 +463,17 @@ func createCardTx(ctx context.Context, tx *sql.Tx, listID int64, title, descript
 	return out, nil
 }
 
-func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64, due *time.Time) (Card, error) {
+func createCard(ctx context.Context, db queryer, listID int64, title, description string, isMD bool, parentID *int64, due *time.Time, priority *int) (Card, error) {
 	var next int64 = 1000
 	_ = db.QueryRowContext(ctx, `select coalesce(max(pos),0)+1000 from cards where list_id=$1`, listID).Scan(&next)
 	var c Card
 	err := db.QueryRowContext(ctx,
-		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id,due_at)
-     select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0),$7
+		`insert into cards(list_id, title, description, pos, description_is_md, parent_card_id,due_at,priority)
+     select $1::bigint,$2,$3,$4,$5,nullif($6::bigint,0),$7,coalesce($8::smallint,0)
      where nullif($6::bigint,0) is null or exists(select 1 from cards where id=$6 and list_id=$1)
-	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code, is_completed, completed_at`,
-		listID, title, description, next, isMD, parentID, due).
-		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.IsCompleted, &c.CompletedAt)
+	  returning id, list_id, parent_card_id, title, description, coalesce(color,''), priority, pos, due_at, assignee_user_id, created_at, coalesce(description_is_md,false), code, is_completed, completed_at`,
+		listID, title, description, next, isMD, parentID, due, priority).
+		Scan(&c.ID, &c.ListID, &c.ParentID, &c.Title, &c.Description, &c.Color, &c.Priority, &c.Pos, &c.DueAt, &c.AssigneeUserID, &c.CreatedAt, &c.DescriptionIsMD, &c.Code, &c.IsCompleted, &c.CompletedAt)
 	return c, err
 }
 
@@ -1071,7 +1071,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, bid int64, input assignmentInput, parentID *int64, color *string, appearance iconPatch) error {
+func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, description *string, pos *int64, dueAt *sql.NullTime, descriptionIsMD *bool, bid int64, input assignmentInput, parentID *int64, color *string, appearance iconPatch, priority *int) error {
 	q := "update cards set "
 	args := []any{}
 	idx := 1
@@ -1094,6 +1094,11 @@ func (s *Store) UpdateCard(ctx context.Context, id int64, title *string, descrip
 	if dueAt != nil {
 		set = append(set, fmt.Sprintf("due_at=$%d", idx))
 		args = append(args, *dueAt)
+		idx++
+	}
+	if priority != nil {
+		set = append(set, fmt.Sprintf("priority=$%d", idx))
+		args = append(args, *priority)
 		idx++
 	}
 	if descriptionIsMD != nil {
@@ -1223,13 +1228,13 @@ func (s *Store) GetOrCreateCardShare(ctx context.Context, cardID int64) (string,
 func (s *Store) CardByShareToken(ctx context.Context, token string) (Card, error) {
 	var c Card
 	err := s.db.QueryRowContext(ctx, `
-	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''),c.icon,c.icon_color, c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
+	select c.id, c.list_id, c.title, c.description, coalesce(c.color,''),c.icon,c.icon_color,c.priority, c.pos, c.due_at, c.description_is_md, c.assignee_user_id, c.parent_card_id,
 		   case when strpos(u.name,'@')=0 then u.name else '' end as assignee
 	from card_shares cs
 	join cards c on c.id = cs.card_id and c.list_id is not null
 	left join users u on u.id = c.assignee_user_id
 	where cs.token=$1`, token).
-		Scan(&c.ID, &c.ListID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Pos, &c.DueAt, &c.DescriptionIsMD, &c.AssigneeUserID, &c.ParentID, &c.Assignee)
+		Scan(&c.ID, &c.ListID, &c.Title, &c.Description, &c.Color, &c.Icon, &c.IconColor, &c.Priority, &c.Pos, &c.DueAt, &c.DescriptionIsMD, &c.AssigneeUserID, &c.ParentID, &c.Assignee)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Card{}, ErrNotFound

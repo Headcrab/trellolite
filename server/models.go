@@ -40,6 +40,7 @@ type Card struct {
 	Color           string     `json:"color,omitempty"`
 	Icon            string     `json:"icon,omitempty"`
 	IconColor       string     `json:"icon_color,omitempty"`
+	Priority        int        `json:"priority"`
 	Pos             int64      `json:"pos"`
 	IsCompleted     bool       `json:"is_completed"`
 	CompletedAt     *time.Time `json:"completed_at,omitempty"`

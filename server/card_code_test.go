@@ -45,7 +45,7 @@ func TestCardCodeMigration(t *testing.T) {
 	snapshot := func() string {
 		t.Helper()
 		var v string
-		check(db.QueryRow(`select (select jsonb_agg(to_jsonb(c)-'code'-'assignee_agent_id'-'requested_at'-'is_completed'-'completed_at'-'icon'-'icon_color' order by c.id) from cards c)::text
+		check(db.QueryRow(`select (select jsonb_agg(to_jsonb(c)-'code'-'assignee_agent_id'-'requested_at'-'is_completed'-'completed_at'-'icon'-'icon_color'-'priority' order by c.id) from cards c)::text
         ||(select jsonb_agg(to_jsonb(e) order by e.id) from card_list_events e)::text`).Scan(&v))
 		return v
 	}
@@ -56,7 +56,7 @@ func TestCardCodeMigration(t *testing.T) {
 		t.Fatal("backfill changed data or history")
 	}
 	var n int
-	check(db.QueryRow("select count(*) from cards where code='TL-'||id::text and requested_at is null and assignee_agent_id is null and not is_completed and completed_at is null and icon='' and icon_color=''").Scan(&n))
+	check(db.QueryRow("select count(*) from cards where code='TL-'||id::text and requested_at is null and assignee_agent_id is null and not is_completed and completed_at is null and icon='' and icon_color='' and priority=0").Scan(&n))
 	if n != 2 {
 		t.Fatal("missing active/archived code or invented assignment, request date, or icon")
 	}

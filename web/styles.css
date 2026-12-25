@@ -215,7 +215,7 @@ button.color-trigger:hover{ background:var(--hover) }
   border:0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; text-align:start}
 .list-sort-reset:hover{text-decoration:underline}
 /* One compact icon row in the column menu, with readable labels on touch. */
-.ctx-menu ul.has-sort{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ctx-menu ul.has-sort{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-width:min(268px,calc(100vw - 32px))}
 .ctx-menu ul.has-sort > li{grid-column:1 / -1}
 .ctx-menu ul.has-sort > li.sort-caption{font-size:12px;color:var(--muted);padding:2px 8px 4px;cursor:default;background:none}
 .ctx-menu ul.has-sort > [data-sort-mode]{grid-column:auto;display:grid;justify-items:center;align-content:center;
@@ -284,6 +284,11 @@ html[data-material="glass"] #boardNav .scope-toggle{
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px;
   width:100%; min-width:0; margin-top:3px; font-size:12px; color:var(--muted)
 }
+.card .priority-badge { display:inline-flex; align-items:center; gap:5px; color:var(--ink); font-weight:600 }
+.card .priority-badge::before { content:""; width:.5em; height:.5em; border-radius:50%; background:var(--priority-dot,var(--muted)) }
+.priority-badge[data-priority="2"] { --priority-dot:var(--accent) }
+.priority-badge[data-priority="3"] { --priority-dot:#d97706 }
+.priority-badge[data-priority="4"] { --priority-dot:#dc2626 }
 .card .assignee {
   display:inline-flex; align-items:center; gap:5px; min-width:0; max-width:100%; font-weight:600;
   color:var(--ink); border-radius:6px; background:var(--hover); padding:3px 7px
@@ -953,7 +958,7 @@ html[data-theme="dark"] .md-preview code { background: rgba(255,255,255,0.1); }
 .card-properties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:8px 14px }
 :is(#dlgCard,#dlgCardView) .card-properties > * { display:grid; gap:4px; min-width:0; margin:0 }
 :is(#dlgCard,#dlgCardView) .card-properties :is(label, input, button) { margin:0; min-width:0 }
-:is(#dlgCard,#dlgCardView) .card-properties :is(input,button) { width:100%; min-height:44px; box-sizing:border-box }
+:is(#dlgCard,#dlgCardView) .card-properties :is(input,button,select) { width:100%; min-height:44px; box-sizing:border-box }
 :is(#dlgCard,#dlgCardView) .card-properties :is(label,.assignee-field > label) { font:500 13px/1.4 system-ui,sans-serif }
 :is(#dlgCard,#dlgCardView) .assignment-hint:empty { display:none }
 #dlgCard .card-form { padding-top:12px }

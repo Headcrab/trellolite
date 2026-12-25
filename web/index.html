@@ -7,7 +7,7 @@
   <title>Trellolite</title>
   <link rel="icon" type="image/png" href="/web/favicon.png" sizes="32x32">
   <script src="/web/material.js?v=2"></script>
-  <link rel="stylesheet" href="/web/styles.css?v=29">
+  <link rel="stylesheet" href="/web/styles.css?v=30">
   <link rel="stylesheet" href="/web/material.css?v=3">
   <link rel="stylesheet" href="/web/object-icons.css?v=3">
   <link rel="stylesheet" href="/web/popups.css?v=1">
@@ -205,6 +205,15 @@
             <label for="cardDueAt" data-t="app.dialogs.card.due">Срок</label>
             <input id="cardDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </div>
+          <div class="priority-field"><label for="cardPriority" data-t="app.dialogs.card.priority">Приоритет задачи</label>
+            <select id="cardPriority" data-keep-native>
+              <option value="0" data-t="app.dialogs.card.priority_0">Без приоритета</option>
+              <option value="1" data-t="app.dialogs.card.priority_1">Низкий</option>
+              <option value="2" data-t="app.dialogs.card.priority_2">Обычный</option>
+              <option value="3" data-t="app.dialogs.card.priority_3">Высокий</option>
+              <option value="4" data-t="app.dialogs.card.priority_4">Критический</option>
+            </select>
+          </div>
           <div class="form-group assignee-field">
             <label id="cardAssigneeLabel" for="cardAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
             <select id="cardAssignee" hidden></select>
@@ -267,6 +276,15 @@
           <label><span data-t="app.dialogs.card.due">Срок</span>
             <input id="cvDueAt" type="text" data-t-placeholder="app.dialogs.card.choose_due" readonly inputmode="none" aria-haspopup="dialog" aria-controls="dlgDateTime">
           </label>
+          <div class="priority-field"><label for="cvPriority" data-t="app.dialogs.card.priority">Приоритет задачи</label>
+            <select id="cvPriority" data-keep-native>
+              <option value="0" data-t="app.dialogs.card.priority_0">Без приоритета</option>
+              <option value="1" data-t="app.dialogs.card.priority_1">Низкий</option>
+              <option value="2" data-t="app.dialogs.card.priority_2">Обычный</option>
+              <option value="3" data-t="app.dialogs.card.priority_3">Высокий</option>
+              <option value="4" data-t="app.dialogs.card.priority_4">Критический</option>
+            </select>
+          </div>
           <div id="assigneeField" class="assignee-field">
             <label id="cvAssigneeLabel" for="cvAssigneeTrigger" data-t="app.dialogs.card.assignee">Исполнитель</label>
             <select id="cvAssignee" hidden></select>
@@ -507,6 +525,7 @@
     </symbol>
     <symbol id="i-sort-manual" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16m-3-3 3 3 3-3M11 6h9m-9 6h7m-7 6h5"/></symbol>
     <symbol id="i-sort-title" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l3-7 3 7M4 9h4m4 4h6l-6 7h6m3-16v6m-2-2 2 2 2-2"/></symbol>
+    <symbol id="i-sort-priority" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 11h7M4 16h4m9-9v12m-4-4 4 4 4-4"/></symbol>
     <symbol id="i-sort-newest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor">
       <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
@@ -589,6 +608,6 @@
   <script src="/web/board-folders.js?v=4" defer></script>
   <script src="/web/card-grouping.js?v=1" defer></script>
   <script src="/web/object-icons.js?v=3" defer></script>
-  <script src="/web/app.js?v=45" defer></script>
+  <script src="/web/app.js?v=46" defer></script>
 </body>
 </html>

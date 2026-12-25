@@ -5,7 +5,7 @@ async function run(browser,{touch,source,dest}){
  const board={id:1,title:'Board',created_by:1}, lists=[3,4].map(id=>({id,title:'Column '+id}));
  const cards={3:[[31,'B'],[32,'A'],[33,'C']],4:[[41,'Z'],[42,'D']]};
  const errors=[],moves=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(6000);page.setDefaultNavigationTimeout(40000);
- const full=()=>({board,lists,cards:Object.fromEntries(Object.entries(cards).map(([k,arr])=>[k,arr.map(([id,title],pos)=>({id,title,pos,list_id:+k,created_at:new Date(Date.UTC(2020,0,id)).toISOString()}))]))});
+ const full=()=>({board,lists,cards:Object.fromEntries(Object.entries(cards).map(([k,arr])=>[k,arr.map(([id,title],pos)=>({id,title,pos,priority:({31:2,32:2,33:4,41:3,42:1}[id]||0),list_id:+k,created_at:new Date(Date.UTC(2020,0,id)).toISOString()}))]))});
  await page.route('**/*',async r=>{
    const {origin,pathname:p}=new URL(r.request().url());if(origin!=='https://board.test')return r.abort();
    if(p==='/'||p.startsWith('/web/'))return r.fulfill({path:path.resolve(__dirname,'../web',p==='/'?'index.html':p.slice(5))});
@@ -61,8 +61,8 @@ async function run(browser,{touch,source,dest}){
    await drop(await coord(first,.5,.02));await $('.list[data-id="4"] .card[data-id="31"]').waitFor();
    assert.deepEqual(moves,[{target_list_id:4,new_index:dest==='manual'?0:2}]);
    await page.reload({waitUntil:'domcontentloaded'});await card(31).waitFor();
-   assert.deepEqual(await ids(4),dest==='manual'?[31,41,42]:dest==='title'?[31,42,41]:[42,41,31]);
-   assert.deepEqual(await ids(3),source==='newest'?[33,32]:[32,33]);
+   assert.deepEqual(await ids(4),dest==='manual'?[31,41,42]:dest==='title'?[31,42,41]:dest==='priority'?[41,31,42]:[42,41,31]);
+   assert.deepEqual(await ids(3),(source==='newest'||source==='priority')?[33,32]:[32,33]);
    if(dest!=='manual'){
      await $('.list[data-id="4"] .list-sort-reset').click();assert.deepEqual(await ids(4),[41,42,31]);
    }
@@ -70,6 +70,6 @@ async function run(browser,{touch,source,dest}){
  }finally{await cdp?.detach();await page.close();}
 }
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
-try{let errors=0;for(const touch of [false,true])for(const [source,dest] of [['title','newest'],['newest','manual'],['manual','title'],['manual','manual']]){
+try{let errors=0;for(const touch of [false,true])for(const [source,dest] of [['title','newest'],['newest','manual'],['manual','title'],['manual','manual'],['priority','priority']]){
 try{await run(b,{touch,source,dest});}catch(e){errors++;console.error('FAIL',touch?'touch':'mouse',source,'->',dest,e.message);}
 }if(errors)process.exitCode=1;}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

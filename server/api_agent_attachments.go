@@ -344,7 +344,7 @@ func (c *agentCall) createFileCard(body []byte) (Card, error) {
 	if err := setHistoryActor(c.ctx, c.tx, historyActor{"agent", c.key.Name, c.key.ownerID, c.key.ID}); err != nil {
 		return Card{}, err
 	}
-	card, err := createCardTx(c.ctx, c.tx, c.listID, strings.TrimSpace(req.Title), req.Description, req.DescriptionIsMD, req.ParentID, c.boardID, req.assignmentInput, due)
+	card, err := createCardTx(c.ctx, c.tx, c.listID, strings.TrimSpace(req.Title), req.Description, req.DescriptionIsMD, req.ParentID, c.boardID, req.assignmentInput, due, req.Priority.value)
 	if errors.Is(err, sql.ErrNoRows) && req.ParentID != nil {
 		return Card{}, problem(400, "invalid_parent", "Select a parent in this list.")
 	}

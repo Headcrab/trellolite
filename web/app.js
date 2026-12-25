@@ -91,7 +91,7 @@ const els = { boards: el('boards'), boardTitle: el('boardTitle'), lists: el('lis
   btnNewBoard: el('btnNewBoard'), btnNewList: el('btnNewList'),
   btnDeleteBoard: el('btnDeleteBoard'),
   dlgCardView: el('dlgCardView'), cvTitle: el('cvTitle'), cvDescription: el('cvDescription'),
-  cardAssignee: el('cardAssignee'),
+  cardAssignee: el('cardAssignee'), cardPriority: el('cardPriority'), cvPriority: el('cvPriority'),
   cvAssignee: el('cvAssignee'), cvDueAt: el('cvDueAt'), cvComments: el('cvComments'), cvCommentText: el('cvCommentText'),
   btnAddComment: el('btnAddComment'), btnCloseCardView: el('btnCloseCardView'), btnSaveCardView: el('btnSaveCardView'),
   dlgConfirm: el('dlgConfirm'), formConfirm: el('formConfirm'), confirmMessage: el('confirmMessage'),
@@ -536,6 +536,7 @@ function bindUI(){
       const selected=cardFiles.newFileSelection();
       if(!title||!listId||selected.invalid)return;
       const fields={...assignmentChanges(els.cardAssignee),...dueDateChange(els.cardDueAt)};
+      if(+els.cardPriority.value) fields.priority = +els.cardPriority.value;
       createAttempt={listId,file:selected.file,key:selected.file?crypto.randomUUID():null,
         payload:{title,description:fd.get('description')||'',description_is_md:true,...fields}};
     }
@@ -667,6 +668,7 @@ function bindUI(){
   els.btnCloseCardView.addEventListener('click', () => els.dlgCardView.close());
   for(const field of [els.cvTitle, els.cvDescription]) field.addEventListener('input', syncCardEditActions);
   els.cvAssignee.addEventListener('change', syncCardEditActions);
+  els.cvPriority.addEventListener('change', syncCardEditActions);
   el('cvCardBody').addEventListener('focusin', () => requestAnimationFrame(keepCardFieldVisible));
   if(window.visualViewport){
     for(const event of ['resize','scroll']) window.visualViewport.addEventListener(event, syncCardViewport);
@@ -686,6 +688,7 @@ function bindUI(){
     }
     if(els.btnSaveCardView.disabled) return;
     Object.assign(payload, assignmentChanges(els.cvAssignee), dueDateChange(els.cvDueAt));
+    if(+els.cvPriority.value !== (c.priority || 0)) payload.priority = +els.cvPriority.value;
     if(Object.keys(payload).length===0){ els.dlgCardView.close(); return; }
     els.btnSaveCardView.disabled = true;
     try {
@@ -1393,7 +1396,7 @@ function renderContextMenu(items, x, y, trigger){
 // Display preference only; never change shared card positions. Store one enum per
 // authenticated user, board and list. Memory fallback keeps controls usable when
 // the browser blocks storage. Never read a previous user's key on account switch.
-const sortModes = ['manual','title','newest'];
+const sortModes = ['manual','title','newest','priority'];
 const listSortCache = new Map();
 function listSortKey(id){
   const parts = [state.user?.id, state.currentBoardId, id];
@@ -1405,7 +1408,7 @@ function listSortMode(id){
   if(!listSortCache.has(key)){
     let mode;
     try{ mode = localStorage.getItem(key); }catch{}
-    listSortCache.set(key, mode === 'title' || mode === 'newest' ? mode : null);
+    listSortCache.set(key, sortModes.includes(mode) && mode !== 'manual' ? mode : null);
   }
   return listSortCache.get(key);
 }
@@ -1541,7 +1544,8 @@ async function duplicateCard(cardId, sourceListId, targetListId){
     const created = await api.createCardAdvanced(destListId, {
       title: src.title || '',
       description: src.description || '',
-      description_is_md: !!src.description_is_md
+      description_is_md: !!src.description_is_md,
+      ...(src.priority ? {priority:src.priority} : {})
     });
     const payload = {};
     if(src.due_at) payload.due_at = src.due_at;
@@ -2219,6 +2223,7 @@ function syncCardEditActions(){
     els.cvTitle.value.trim() !== (card.title || '').trim() ||
     els.cvDescription.value !== (card.description || '').replace(/\r\n?/g, '\n') ||
     els.cvDueAt.dataset.iso !== els.cvDueAt.dataset.original ||
+    +els.cvPriority.value !== (card.priority || 0) ||
     (!els.cvAssignee.disabled && els.cvAssignee.value !== els.cvAssignee.dataset.original));
 }
 
@@ -2239,6 +2244,7 @@ async function openCard(c, {editTitle=false} = {}){
   el('activeCardHistory').open = false;
   window.cardHistory.clear(el('historyActive'));
   populateAssigneeSelect(els.cvAssignee, c);
+  els.cvPriority.value = String(c.priority || 0);
   setCardStamp('cvCreatedAt', c.created_at);
   setCardStamp('cvRequestedTime', c.requested_at);
   objectIcons.text(el('dlgCardViewHeading'),c.title || t('app.dialogs.card.edit'),c);
@@ -2320,9 +2326,17 @@ function assigneeLabel(c){
 }
 
 function renderTaskMeta(card, c){
-  if(!c.reviewer && !c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
+  if(!c.priority && !c.reviewer && !c.assignee_id && !c.assignee_agent_id && !c.requested_at && !c.is_completed) return;
   const row = document.createElement('div');
   row.className = 'task-meta';
+  if(c.priority >= 1 && c.priority <= 4){
+    const badge = document.createElement('span');
+    badge.className = 'priority-badge';
+    badge.dataset.priority = String(c.priority);
+    badge.textContent = t('app.dialogs.card.priority_'+c.priority);
+    badge.title = t('app.dialogs.card.priority') + ': ' + badge.textContent;
+    row.append(badge);
+  }
   if(c.reviewer){
     const badge = document.createElement('span');
     badge.textContent = t('cardReview.pending',{name:c.reviewer});
@@ -3210,10 +3224,14 @@ function ensureCardDnDInitialized(){
           active.views.set(listId, {compare:viewOrder(sorted), models:new Map((state.cards.get(listId)||[]).map(c=>[c.id,c]))});
         }
         const {compare,models} = active.views.get(listId);
+        // Transfers append in shared order: preview after equal-priority peers,
+        // not at the unrelated manual position from the source list.
+        const previewCard = sorted === 'priority' && active.listId !== listId
+          ? {...active.model,pos:Number.MAX_SAFE_INTEGER} : active.model;
         before = [...zone.children].find(el => {
           if(el === active.card) return false;
           const other = models.get(Number(el.dataset.id));
-          return other && compare(active.model,other) < 0;
+          return other && compare(previewCard,other) < 0;
         }) || null;
       }
       return {listId, parentId, beforeId:0, zone, before};
@@ -3510,6 +3528,7 @@ function viewOrder(mode){
     const collator = new Intl.Collator(document.documentElement.lang || undefined, {numeric:true,sensitivity:'base'});
     return (a,b) => collator.compare(a.title,b.title);
   }
+  if(mode === 'priority') return (a,b) => (b.priority || 0)-(a.priority || 0) || (a.pos || 0)-(b.pos || 0) || a.id-b.id;
   if(mode === 'newest') return (a,b) => (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || b.id-a.id;
   return null;
 }

@@ -92,7 +92,7 @@ func TestAgentCardLifecycle(t *testing.T) {
 	check(e)
 	kid, e := s.CreateCard(ctx, l1.ID, "Child", "Child content", false)
 	check(e)
-	exec("update cards set parent_card_id=$1 where id=$2", card.ID, kid.ID)
+	exec("update cards set parent_card_id=$1,priority=3 where id=$2", card.ID, kid.ID)
 	com, e := s.AddComment(ctx, card.ID, "kept", &owner.ID)
 	check(e)
 	exec("insert into card_attachments(card_id,comment_id,filename,media_type,size_bytes,payload) values($1,$2,'fixture.txt','text/plain',3,'abc')", card.ID, com.ID)
@@ -129,7 +129,11 @@ func TestAgentCardLifecycle(t *testing.T) {
 		t.Helper()
 		for _, id := range []int64{card.ID, kid.ID} {
 			var got sql.NullInt64
-			check(db.QueryRow("select list_id from cards where id=$1", id).Scan(&got))
+			var priority int
+			check(db.QueryRow("select list_id, priority from cards where id=$1", id).Scan(&got, &priority))
+			if id == kid.ID && priority != 3 {
+				t.Fatal("moving/archive/restore discarded child priority")
+			}
 			if got.Int64 != list {
 				t.Fatalf("card %d in %v want %d", id, got, list)
 			}

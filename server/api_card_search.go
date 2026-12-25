@@ -22,6 +22,7 @@ type cardSuggestion struct {
 	Title               string `json:"title"`
 	Icon                string `json:"icon,omitempty"`
 	IconColor           string `json:"icon_color,omitempty"`
+	Priority            int    `json:"priority"`
 	Board               string `json:"board"`
 	Archived            bool   `json:"archived,omitempty"`
 	Match               string `json:"match"`
@@ -45,7 +46,7 @@ func searchCardsInGrant(ctx context.Context, db queryer, uid int64, term string,
 		select b.id,b.title from boards b where `+workspaceBoardACL+`
 		and ($5::boolean or exists (select 1 from agent_boards g where g.agent_id=$4 and g.board_id=b.id))
 	), hits as (
-		select c.code,c.title,c.icon,c.icon_color,b.title as board,c.archived_at is not null as archived,c.id,
+		select c.code,c.title,c.icon,c.icon_color,c.priority,b.title as board,c.archived_at is not null as archived,c.id,
 			b.id as bid,coalesce(l.id,0) as lid,
 			case when card_search_fold(c.code)=card_search_fold($3) then 0
 			when $3<>'' and strpos(card_search_fold(c.code),card_search_fold($3))>0 then 1
@@ -59,7 +60,7 @@ func searchCardsInGrant(ctx context.Context, db queryer, uid int64, term string,
 			where cm.card_id=c.id and strpos(card_search_fold(cm.body),card_search_fold($2))>0
 			order by cm.id limit 1) m on true
 	)
-	select id,bid,lid,code,title,icon,icon_color,board,archived,case rank when 4 then 'comment' when 3 then 'description'
+	select id,bid,lid,code,title,icon,icon_color,priority,board,archived,case rank when 4 then 'comment' when 3 then 'description'
 		when 2 then 'title' else 'code' end,coalesce(substr(case rank when 4 then body when 3 then description end,
 		greatest(1,strpos(card_search_fold(case rank when 4 then body when 3 then description end),card_search_fold($2))-28),120),'')
 	from hits where rank<5 order by rank,id desc limit 10`, uid, term, strings.TrimPrefix(term, "#"), agentID, all)
@@ -69,7 +70,7 @@ func searchCardsInGrant(ctx context.Context, db queryer, uid int64, term string,
 	defer rows.Close()
 	for rows.Next() {
 		var v cardSuggestion
-		if err := rows.Scan(&v.id, &v.boardID, &v.listID, &v.Code, &v.Title, &v.Icon, &v.IconColor, &v.Board, &v.Archived, &v.Match, &v.Excerpt); err != nil {
+		if err := rows.Scan(&v.id, &v.boardID, &v.listID, &v.Code, &v.Title, &v.Icon, &v.IconColor, &v.Priority, &v.Board, &v.Archived, &v.Match, &v.Excerpt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

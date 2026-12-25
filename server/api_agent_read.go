@@ -193,7 +193,7 @@ func (c *agentCall) search(raw string) (any, error) {
 // Suffixes are private SQL constants. All caller input is passed as parameters.
 func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
 	rows, err := c.tx.QueryContext(c.ctx, `select x.code,x.id,x.list_id,x.parent_card_id,x.title,x.description,
-        coalesce(x.color,''),x.icon,x.icon_color,x.pos,x.due_at,x.assignee_user_id,x.created_at,coalesce(x.description_is_md,false),
+        coalesce(x.color,''),x.icon,x.icon_color,x.priority,x.pos,x.due_at,x.assignee_user_id,x.created_at,coalesce(x.description_is_md,false),
         x.assignee_agent_id,x.requested_at,coalesce(u.name,p.name,''),x.is_completed,x.completed_at,coalesce((select v.reviewer_name from card_review_requests v where v.card_id=x.id and v.closed_at is null),'')
         from cards x join lists l on l.id=x.list_id left join users u on u.id=x.assignee_user_id
         left join agent_profiles p on p.id=x.assignee_agent_id where l.board_id=$1`+suffix, append([]any{c.boardID}, args...)...)
@@ -204,7 +204,7 @@ func (c *agentCall) cards(suffix string, args ...any) ([]Card, error) {
 	out := []Card{}
 	for rows.Next() {
 		var x Card
-		if err := rows.Scan(&x.Code, &x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Icon, &x.IconColor, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD, &x.AssigneeAgentID, &x.RequestedAt, &x.Assignee, &x.IsCompleted, &x.CompletedAt, &x.Reviewer); err != nil {
+		if err := rows.Scan(&x.Code, &x.ID, &x.ListID, &x.ParentID, &x.Title, &x.Description, &x.Color, &x.Icon, &x.IconColor, &x.Priority, &x.Pos, &x.DueAt, &x.AssigneeUserID, &x.CreatedAt, &x.DescriptionIsMD, &x.AssigneeAgentID, &x.RequestedAt, &x.Assignee, &x.IsCompleted, &x.CompletedAt, &x.Reviewer); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

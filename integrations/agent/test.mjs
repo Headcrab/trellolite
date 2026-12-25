@@ -67,8 +67,8 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
   await write('create_board', { title: 'Доска', lists: ['A', 'B'] });
   await write('create_list', { board_id: 1, title: 'C' });
   await write('rename_list', { list_id: 2, title: 'X' });
-  await write('create_card', { list_id: 2, title: 'Task', description: 'Тест', assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' });
-  await write('update_card', { card_id: 3, due_at: '', assignee_id: 0, requested_at: '' });
+  await write('create_card', { list_id: 2, title: 'Task', description: 'Тест', priority: 4, assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' });
+  await write('update_card', { card_id: 3, due_at: '', priority: 0, assignee_id: 0, requested_at: '' });
   await write('move_card', { card_id: 3, target_list_id: 4, expected_list_id: 2, new_index: 0 });
   await write('add_comment', { card_id: 3, body: 'OK' });
   const paths = ['/me', '/boards', '/boards/1', '/boards/1/members', '/boards/1/agents', '/boards/1/cards?q=A+%26+B&limit=5&after=2', '/card-refs/TL-3', '/cards/3', '/cards/3/comments'];
@@ -77,13 +77,14 @@ test('legacy stdio: all routes, arguments, idempotency and errors', async t => {
     ['POST', '/api/v1/boards', key + '-create_board', { title: 'Доска', lists: ['A', 'B'] }],
     ['POST', '/api/v1/boards/1/lists', key + '-create_list', { title: 'C' }],
     ['PATCH', '/api/v1/lists/2', key + '-rename_list', { title: 'X' }],
-    ['POST', '/api/v1/lists/2/cards', key + '-create_card', { title: 'Task', description: 'Тест', assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' }],
-    ['PATCH', '/api/v1/cards/3', key + '-update_card', { due_at: '', assignee_id: 0, requested_at: '' }],
+    ['POST', '/api/v1/lists/2/cards', key + '-create_card', { title: 'Task', description: 'Тест', priority: 4, assignee_agent_id: 3, requested_at: '2026-12-14T14:13:38+05:00' }],
+    ['PATCH', '/api/v1/cards/3', key + '-update_card', { due_at: '', priority: 0, assignee_id: 0, requested_at: '' }],
     ['POST', '/api/v1/cards/3/move', key + '-move_card', { target_list_id: 4, expected_list_id: 2, new_index: 0 }],
     ['POST', '/api/v1/cards/3/comments', key + '-add_comment', { body: 'OK' }],
   ]);
   await assert.rejects(mcp.call('create_board', { title: 'No key' }), /invalid_arguments/);
   await assert.rejects(write('move_card', { card_id: 3, target_list_id: 4 }), /invalid_arguments/);
+  for (const priority of [-1, 5, 0.5, null, true, '3']) await assert.rejects(write('update_card', {card_id:3,priority}), /invalid_arguments/);
   await assert.rejects(write('update_card', { card_id: 3 }), /invalid_arguments/);
   await assert.rejects(mcp.call('search_cards', { board_id: 1, limit: 101 }), /invalid_arguments/);
   await assert.rejects(mcp.call('get_card', { card_id: -1 }), /invalid_arguments/);
