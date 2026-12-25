@@ -234,5 +234,6 @@ const path=require('node:path');
     assert.deepEqual(failures,[]);
     console.log('PASS real desktop/mobile: same check glyph green/red, independent legacy color, human and agent writes, four clients, persistent SSE, native reconnect and resume, board switch, revocation without disclosure, draft preserved, reload, search/SmartFolder shortcut, reset');
     await Promise.all([desk,mobile,third,shared].map(v=>v.ctx.close()));
+    await require('./entity-icons-viewport.browser.cjs')(browser,f,outDir);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e.stack||e.message);process.exitCode=1;});

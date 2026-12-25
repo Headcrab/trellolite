@@ -296,7 +296,12 @@
     const dialog=document.createElement('dialog');dialog.id='objectIconPicker';dialog.className='object-icon-picker';dialog.setAttribute('aria-labelledby','objectIconHeading');
     const wrap=document.createElement('div');wrap.className='icon-picker-body';
     const make=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
+    const content=make('div',null,'icon-picker-content');
     const head=make('h2',tr('choose'));head.id='objectIconHeading';
+    const touch=window.matchMedia('(pointer:coarse)').matches;
+    // Focus a non-editable heading on touch. Opening the picker must not open
+    // a keyboard (showModal itself focuses the first autofocus/focusable node).
+    if(touch){head.tabIndex=-1;head.autofocus=true}
     const search=make('input');search.type='search';search.id='objectIconSearch';search.placeholder=tr('search');search.setAttribute('aria-label',tr('search'));
     const categories=make('div',null,'icon-categories'),grid=make('div',null,'icon-grid');grid.id='objectIconGrid';
     categories.setAttribute('role','group');categories.setAttribute('aria-label',tr('categories'));
@@ -328,14 +333,31 @@
     tintRow.append(neutral,colorInput);
     grid.addEventListener('keydown',e=>{const delta={ArrowRight:1,ArrowLeft:-1,ArrowDown:Math.max(1,Math.round(grid.clientWidth/(grid.firstElementChild?.clientWidth||60))),ArrowUp:-Math.max(1,Math.round(grid.clientWidth/(grid.firstElementChild?.clientWidth||60))),Home:-999,End:999}[e.key];if(delta===undefined)return;const arr=[...grid.querySelectorAll('button')],i=arr.indexOf(document.activeElement);if(i<0)return;e.preventDefault();arr[Math.max(0,Math.min(arr.length-1,i+delta))]?.focus()});
     search.oninput=()=>{category='all';for(const b of categories.children)b.setAttribute('aria-pressed',String(b.dataset.category==='all'));draw()};
-    footer.append(reset,cancel,save);wrap.append(head,search,categories,resultCount,grid,preview,make('small',tr('tintHint')),tintRow,footer);dialog.append(wrap);document.body.append(dialog);draw();
+    const selection=make('div',null,'icon-selection');selection.append(preview,reset);
+    content.append(search,categories,resultCount,grid,selection,make('small',tr('tintHint')),tintRow);
+    footer.append(cancel,save);wrap.append(head,content,footer);dialog.append(wrap);document.body.append(dialog);draw();
     return new Promise(resolve=>{
       active=dialog;let value;
       cancel.onclick=()=>dialog.close();
       reset.onclick=()=>{value={icon:'',icon_color:''};dialog.close()};
       save.onclick=()=>{value={icon:selected,icon_color:tint};dialog.close()};
-      dialog.addEventListener('close',()=>{active=null;dialog.remove();resolve(value)},{once:true});
-      dialog.showModal();search.focus();
+      const vv=window.visualViewport;
+      // Some mobile keyboards resize only the visual viewport, not CSS dvh.
+      // At pinch zoom leave the browser in control of magnification and pan.
+      function fitViewport(){
+        if(!vv)return;
+        if(Math.abs(vv.scale-1)>.01){
+          dialog.style.removeProperty('--icon-vh');dialog.style.removeProperty('--icon-vtop');return;
+        }
+        dialog.style.setProperty('--icon-vh',vv.height+'px');
+        dialog.style.setProperty('--icon-vtop',vv.offsetTop+'px');
+      }
+      vv?.addEventListener('resize',fitViewport);vv?.addEventListener('scroll',fitViewport);
+      dialog.addEventListener('close',()=>{
+        vv?.removeEventListener('resize',fitViewport);vv?.removeEventListener('scroll',fitViewport);
+        active=null;dialog.remove();resolve(value);
+      },{once:true});
+      fitViewport();dialog.showModal();(touch?head:search).focus({preventScroll:true});
     });
   }
   window.objectIcons={glyph,decorate,text,choose,keys:Object.freeze(Object.keys(paths))};
