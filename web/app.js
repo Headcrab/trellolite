@@ -1253,7 +1253,8 @@ async function editBoardColor(b, li){
 // Metadata is committed independently of the legacy color marker and card drafts.
 async function editObjectIcon(kind,item){
   if(!item || (kind==='board'&&item.created_by!==state.user?.id))return;
-  const change=await objectIcons.choose(item);
+  const boardTitle=kind==='list'?state.boards.find(b=>b.id===state.currentBoardId)?.title:'';
+  const change=await objectIcons.choose(item,kind,boardTitle);
   if(!change)return;
   try{
     if(kind==='board'){

@@ -15,6 +15,8 @@ module.exports=async function viewportCases(browser,f,outDir){
       await p.waitForFunction(()=>typeof catalogSSE!=='undefined'&&catalogSSE?.readyState===1);
       const open=p.locator('#btnBoardIcon');
       await open.click();await p.locator('#objectIconPicker[open]').waitFor();
+      assert.equal(await p.locator('#objectIconHeading').textContent(),locale==='ru'?'Пиктограмма доски: Legacy board':'Board icon: Legacy board');
+
       const geo=async()=>p.evaluate(()=>{
         function rect(el){
           const {x,y,right,bottom,width,height}=el.getBoundingClientRect();
@@ -78,6 +80,17 @@ module.exports=async function viewportCases(browser,f,outDir){
       await p.locator('#objectIconPicker').waitFor({state:'detached'});assert.equal((await read()).icon,'plc');
       await open.click();await p.locator('#objectIconReset').tap();await p.locator('#objectIconPicker').waitFor({state:'detached'});
       await p.waitForFunction(()=>!document.querySelector('#boardTitle > .object-glyph')); assert.ok(!(await read()).icon);
+      // Long literal titles remain accessible and cannot push actions out of
+      // a short viewport, nor can title text become markup.
+      const longTitle='<img src=x onerror=alert(1)> '+('Long title / длинный заголовок ').repeat(20);
+      await p.evaluate(title=>{void objectIcons.choose({id:999,code:'TEST-999',title},'card')},longTitle);
+      const expected=(locale==='ru'?'Пиктограмма карточки: ':'Card icon: ')+'TEST-999 · '+longTitle;
+      assert.equal(await p.locator('#objectIconHeading').textContent(),expected);
+      assert.equal(await p.locator('#objectIconHeading').getAttribute('title'),expected);
+      assert.equal(await p.locator('#objectIconHeading img').count(),0);
+      await expectReachable(true);
+      await p.locator('.icon-footer button:not(#objectIconSave)').tap();
+      await p.locator('#objectIconPicker').waitFor({state:'detached'});
       console.log(`PASS picker ${width}x${height}, ${locale}/${theme}: visible title and two 44px+ actions, scroll, keyboard-height and visual-only resize, browser zoom, touch save/re-read, cancel/reset`);
     }finally{await ctx.close()}
   }

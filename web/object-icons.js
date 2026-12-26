@@ -289,7 +289,7 @@
   }
   function text(node,value,obj){node.textContent=value??'';decorate(node,obj)}
   let active=null;
-  function choose(item){
+  function choose(item,kind,boardTitle){
     if(active)return Promise.resolve(undefined);
     let selected=Object.hasOwn(paths,item?.icon)?item.icon:'';
     let tint=valid(item?.icon_color)?item.icon_color.toLowerCase():'';
@@ -297,7 +297,13 @@
     const wrap=document.createElement('div');wrap.className='icon-picker-body';
     const make=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
     const content=make('div',null,'icon-picker-content');
-    const head=make('h2',tr('choose'));head.id='objectIconHeading';
+    // Identify the exact persisted entity, never an unsaved editor draft.
+    const title=String(item?.title??'');
+    const target=kind==='card'&&item.code?item.code+' · '+title
+      :kind==='list'&&boardTitle?boardTitle+' → '+title:title;
+    const heading=['board','list','card'].includes(kind)&&target
+      ?t('objectIcons.chooseTarget.'+kind,{name:target}):tr('choose');
+    const head=make('h2',heading);head.id='objectIconHeading';head.title=heading;
     const touch=window.matchMedia('(pointer:coarse)').matches;
     // Focus a non-editable heading on touch. Opening the picker must not open
     // a keyboard (showModal itself focuses the first autofocus/focusable node).

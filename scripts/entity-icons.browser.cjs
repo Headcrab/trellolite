@@ -52,8 +52,23 @@ const path=require('node:path');
     },{selector,tint,shape},{timeout:15000});
   }
   async function chooser(p,opener,tint,shape='check',screenshot='',search=''){
+    const isBoard=await opener.getAttribute('id')==='btnBoardIcon';
+    const isCardDialog=await opener.getAttribute('id')==='btnEditCardIcon';
     await opener.click();
     await p.locator('#objectIconPicker').waitFor({state:'visible'});
+    const heading=p.locator('#objectIconHeading');
+    const actual=await heading.textContent();
+    const lang=await p.locator('html').getAttribute('lang');
+    const boardExpected=lang==='ru'?'Пиктограмма доски: Legacy board':'Board icon: Legacy board';
+    const listExpected=lang==='ru'?'Пиктограмма столбца: Legacy board → Legacy list':'Column icon: Legacy board → Legacy list';
+    const cardExpected=(lang==='ru'?'Пиктограмма карточки: ':'Card icon: ')+f.code+' · Legacy original';
+    const correct=isBoard?boardExpected:isCardDialog?cardExpected:
+      // Menus share a rendered menu container; assertions below explicitly
+      // check the selected list/card path in the dedicated scenarios.
+      [listExpected,cardExpected];
+    assert.ok(Array.isArray(correct)?correct.includes(actual):correct===actual,'wrong icon target: '+actual);
+    assert.equal(await heading.getAttribute('title'),actual);
+    assert.equal(await p.locator('#objectIconPicker').getAttribute('aria-labelledby'),'objectIconHeading');
     if(search==='автовесовая'||search==='controller'){
       await p.locator('.icon-categories button[data-category="industry"]').click();
       assert.equal(await p.locator('#objectIconGrid button[data-icon]').count(),20);
@@ -107,6 +122,27 @@ const path=require('node:path');
     // New thematic shapes on the real board, column and card. Search both
     // languages regardless of UI locale; verify the independent tint and
     // propagation to other authenticated clients, including a different board.
+    // Check the real entry points, including the board context and exact
+    // original title rather than the unsaved card input.
+    for(const [opener,expected] of [
+      [()=>p.locator('#btnBoardIcon'), 'Board icon: Legacy board'],
+      [()=>menu(p,`.list[data-id="${f.list}"] .btn-list-menu`), 'Column icon: Legacy board → Legacy list'],
+      [()=>menu(p,`.card[data-id="${f.card}"] .btn-card-menu`), 'Card icon: '+f.code+' · Legacy original']
+    ]){
+      await (await opener()).click();
+      await p.locator('#objectIconPicker[open]').waitFor();
+      assert.equal(await p.locator('#objectIconHeading').textContent(),expected);
+      await p.locator('.icon-footer button:not(#objectIconSave)').click();
+      await p.locator('#objectIconPicker').waitFor({state:'detached'});
+    }
+    await p.locator(`#boards [data-id="${f.otherBoard}"] .t`).click({button:'right'});
+    await p.locator('.ctx-menu').getByText('Icon…',{exact:true}).click();
+    await p.locator('#objectIconPicker[open]').waitFor();
+    assert.equal(await p.locator('#objectIconHeading').textContent(),'Board icon: Another board');
+    assert.equal(await p.locator('#boardTitle').getAttribute('title'),'Legacy board');
+    await p.locator('.icon-footer button:not(#objectIconSave)').click();
+    await p.locator('#objectIconPicker').waitFor({state:'detached'});
+    console.log('PASS exact board, list, card and unselected sidebar board icon headings');
     await chooser(p,p.locator('#btnBoardIcon'),'#16a34a','weighbridge','expanded-icon-search-desktop.png','автовесовая');
     for(const page of [p,m,guest])await glyph(page,boardHeading,green,'weighbridge');
     await glyph(other,boardRow,green,'weighbridge');
