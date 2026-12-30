@@ -1726,7 +1726,7 @@ function updateBoardHeaderActions(){
   const enabled = !!state.currentBoardId;
   el('emptyBoard').hidden = enabled;
   el('boardHeader').hidden = !enabled;
-  for(const [id,route] of [['btnAnalytics','analytics'],['btnArchive','archive']]){
+  for(const [id,route] of [['btnAnalytics','analytics'],['btnArchive','archive'],['btnWorkJournal','work-journal']]){
     if(enabled) el(id).href = '/web/' + route + '.html?board=' + state.currentBoardId;
     else el(id).removeAttribute('href');
   }

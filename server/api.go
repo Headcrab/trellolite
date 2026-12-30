@@ -60,6 +60,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/boards/{id}/analytics", a.withBoardAccess(boardResourceID, a.handleAnalytics))
 	a.agentAnalyticsRoutes(mux)
 	mux.HandleFunc("GET /api/boards/{id}/full", a.withBoardAccess(boardResourceID, a.handleGetBoardFull))
+	mux.HandleFunc("POST /api/boards/{id}/work-journal", a.withBoardAccess(boardResourceID, a.handleWorkJournal))
 	mux.HandleFunc("GET /api/boards/{id}/events", a.withBoardAccess(boardResourceID, a.handleBoardEvents))
 	mux.HandleFunc("GET /api/boards/{id}/members", a.withBoardAccess(boardResourceID, a.handleBoardMembers))
 	mux.HandleFunc("PATCH /api/boards/{id}", a.requireAuth(a.handleUpdateBoard))

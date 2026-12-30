@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title data-t="journal.title">Журнал работ | Trellolite</title>
+<link rel="icon" href="/web/favicon.png">
+<script src="/web/material.js?v=2"></script>
+<link rel="stylesheet" href="/web/styles.css?v=30">
+<link rel="stylesheet" href="/web/material.css?v=3">
+<link rel="stylesheet" href="/web/work-journal.css?v=1">
+<script src="/web/i18n/i18n.js" defer></script>
+<script src="/web/work-journal.js?v=1" defer></script>
+</head>
+<body class="journal-page">
+<header class="journal-mast"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Trellolite</a><a id="journalBack" class="btn" href="/" data-t="report.back">К доске</a></header>
+<main class="journal-main">
+  <div class="journal-heading"><div><div class="journal-kicker" data-t="journal.title">Журнал работ</div><h1 id="journalBoard"></h1></div><button type="button" class="btn primary" disabled id="journalExport" data-t="journal.download">Скачать XLSX</button></div>
+  <p id="journalStatus" role="status" data-t="settings.loading">Загрузка…</p>
+  <div id="journalWorkspace" hidden>
+    <section class="journal-panel">
+      <h2 data-t="journal.choose">1. Выберите карточки</h2><p class="muted" data-t="journal.chooseHint"></p>
+      <div class="journal-filters">
+        <label><span data-t="journal.search">Поиск</span><input id="journalSearch" type="search" data-t-placeholder="journal.search" maxlength="200"></label>
+        <label><span data-t="journal.column">Колонка</span><select id="journalColumn"></select></label>
+        <label><span data-t="journal.status">Статус</span><select id="journalFilter"><option value="all" data-t="journal.all">Все</option><option value="done" data-t="report.completed">Завершено</option><option value="open" data-t="report.open">Открыто</option><option value="archived" data-t="archive.title">Архив</option></select></label>
+        <label><span data-t="journal.from">Завершено с</span><input type="date" id="journalFrom" min="1900-01-01" max="9999-12-31"></label>
+        <label><span data-t="journal.to">Завершено по</span><input type="date" id="journalTo" min="1900-01-01" max="9999-12-31"></label>
+      </div>
+      <div class="journal-actions"><button type="button" id="journalSelect" class="btn" data-t="journal.selectVisible">Выбрать найденные</button><button type="button" id="journalClear" class="btn" data-t="journal.clear">Снять выбор</button><span id="journalCount" role="status"></span></div>
+      <div id="journalCards" class="journal-cards"></div>
+    </section>
+    <section class="journal-panel">
+      <h2 data-t="journal.preview">2. Предпросмотр и заполнение</h2>
+      <p class="muted" data-t="journal.previewHint"></p>
+      <div id="journalRows" class="journal-rows"></div>
+      <p id="journalEmpty" data-t="journal.empty">Выберите карточки выше.</p>
+    </section>
+  </div>
+</main>
+</body></html>
