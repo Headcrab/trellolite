@@ -192,3 +192,30 @@ Routes: `GET /api/boards/{id}/archive`, `GET /api/boards/{id}/archive/export`,
 `POST /api/cards/{id}/archive`, `POST /api/cards/{id}/restore`,
 `GET /api/cards/{id}/archive/comments`, and
 `GET /api/cards/{id}/history?before=<event_id>` (at most 100 events per page).
+
+## Work journal (XLSX)
+
+Open **Work journal** using the spreadsheet icon in a board's header.
+Select the specific active or archived cards to include. Search by code,
+title, description or assignee, filter by column/status or completion date,
+and choose individual matching cards. Changing filters does not clear earlier
+selections. The export is limited to 500 cards.
+
+The preview has five editable fields per selected card, matching the journal
+format: Дата, Исполнитель, Заявитель, Оборудование, Описание работ. The completion
+date is prefilled only when the card has an actual completed timestamp and is
+marked complete, using the browser's local calendar date. The assignee is a
+suggested executor; the title and description form an editable draft. Unknown
+requester, equipment and completion dates remain blank. Editing the preview
+does not update any original card or persist report data.
+
+Download produces an ordinary Excel workbook with typed dates, text cells,
+borders, wrapping, an autofilter, frozen headings, and the original five-column
+layout. Formula-like text is exported as text, not a formula. No original
+journal records or document metadata are embedded.
+
+`POST /api/boards/{id}/work-journal` is session-only: each selected card ID must
+belong to the authenticated board, including archived cards. The JSON body is
+`{"rows":[{"card_id":123,"date":"2026-12-30","executor":"","applicant":"","equipment":"","description":"Work performed"}]}`.
+The workbook is returned as a private, no-store attachment; changes are not
+persisted. Re-select cards if they have been moved or deleted.
